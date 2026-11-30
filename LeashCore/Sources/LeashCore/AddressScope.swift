@@ -32,6 +32,27 @@ public enum LocalNetworks {
     }
 }
 
+/// Classifies an address the packet parser read, without building a string.
+public func addressScope(of address: IPAddressBits) -> AddressScope {
+    let isLocal = LocalNetworks.bitRanges.contains { base, prefix in
+        guard base.isIPv6 == address.isIPv6 else { return false }
+        if !address.isIPv6 {
+            let mask: UInt64 = prefix == 0 ? 0 : (0xffff_ffff << UInt64(32 - prefix)) & 0xffff_ffff
+            return address.low & mask == base.low & mask
+        }
+        let highMask: UInt64 = prefix == 0 ? 0 : prefix >= 64 ? ~0 : ~0 << UInt64(64 - prefix)
+        let lowMask: UInt64 = prefix <= 64 ? 0 : prefix >= 128 ? ~0 : ~0 << UInt64(128 - prefix)
+        return address.high & highMask == base.high & highMask && address.low & lowMask == base.low & lowMask
+    }
+    return isLocal ? .local : .internet
+}
+
+extension LocalNetworks {
+    fileprivate static let bitRanges: [(base: IPAddressBits, prefix: Int)] = ranges.compactMap { range in
+        IPAddressBits(bytes: range.base).map { (base: $0, prefix: range.prefix) }
+    }
+}
+
 /// Classifies an IP address literal, or returns nil when the text isn't one.
 public func addressScope(of address: String) -> AddressScope? {
     guard let bytes = addressBytes(address) else { return nil }
