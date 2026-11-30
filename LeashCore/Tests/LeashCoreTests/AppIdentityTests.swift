@@ -81,11 +81,47 @@ struct AppIdentityTests {
         #expect(displayPath("/usr/bin/curl") == "/usr/bin/curl")
     }
 
-    @Test func appleBasicsAreTheFourServices() {
+    @Test func appleBasicsAreTheFourServicesSignedByApple() {
+        let identifiers = ["com.apple.mDNSResponder", "com.apple.trustd", "com.apple.apsd", "com.apple.timed"]
+        #expect(AppleBasics.essentials == Set(identifiers.map { AppKey.signed(team: "apple", identifier: $0) }))
+    }
+
+    @Test func unverifiedAppleIdentifierIsNotEssential() {
+        let spoof = snapshot("/Users/me/bin/mDNSResponder", .unverified, "com.apple.mDNSResponder")
+        #expect(!AppleBasics.essentials.contains(appKey(for: spoof)))
+    }
+
+    @Test func kernelIdentifierKeepsClaudeCodeStableAcrossVersions() {
+        let old = snapshot("/Users/me/.local/share/claude/versions/2.1.332", .unverified, "com.anthropic.claude-code")
+        let new = snapshot("/Users/me/.local/share/claude/versions/2.1.333", .unverified, "com.anthropic.claude-code")
+        #expect(appKey(for: old) == .identifier("com.anthropic.claude-code"))
+        #expect(appKey(for: old) == appKey(for: new))
+    }
+
+    @Test func kernelIdentifierThatIsNotReverseDNSFallsBackToTheName() {
+        #expect(appKey(for: snapshot("/opt/homebrew/Cellar/gh/2.80.0/bin/gh", .unverified, "a.out")) == .named("gh"))
         #expect(
-            AppleBasics.essentials
-                == Set(
-                    ["com.apple.mDNSResponder", "com.apple.trustd", "com.apple.apsd", "com.apple.timed"]
-                        .map { AppKey.signed(team: "apple", identifier: $0) }))
+            appKey(for: snapshot("/opt/homebrew/Cellar/curl/8.23.0/bin/curl", .unverified, "curl-55554944a1b2"))
+                == .named("curl"))
+        #expect(appKey(for: snapshot("/usr/local/bin/tool", .unverified, nil)) == .named("tool"))
+        #expect(appKey(for: snapshot("/usr/local/bin/tool", .unverified, "Com.Example.Tool")) == .named("tool"))
+        #expect(appKey(for: snapshot("/usr/local/bin/tool", .unverified, "com..tool")) == .named("tool"))
+    }
+
+    @Test func unverifiedHelperInsideAnAppGroupsUnderTheApp() {
+        let helper = snapshot(
+            "/Users/me/Applications/Dia.app/Contents/Frameworks/Dia Helper.app/Contents/MacOS/Dia Helper", .unverified,
+            "company.thebrowser.dia.helper")
+        #expect(appKey(for: helper) == .named("Dia"))
+    }
+
+    @Test func otherIsItsOwnKey() {
+        #expect(AppKey.other != .named("Other"))
+    }
+
+    @Test func appleCodeNeverTakesItsBundlesIdentifier() {
+        let fake = BundleSignature(signer: .apple, identifier: "com.apple.mDNSResponder")
+        let helper = snapshot("/Users/me/mDNSResponder.app/Contents/MacOS/curl", .apple, "com.apple.curl", outer: fake)
+        #expect(appKey(for: helper) == .signed(team: "apple", identifier: "com.apple.curl"))
     }
 }

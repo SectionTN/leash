@@ -3,6 +3,8 @@ public enum Signer: Hashable, Codable, Sendable {
     case apple
     case team(String)
     case adHoc, unsigned
+    /// The sandbox blocked reading the signature, so the identifier came from the kernel.
+    case unverified
 }
 
 /// A bundle's signing identifier and who signed it, read from a valid code signature.
@@ -35,8 +37,12 @@ public struct ProcessSnapshot: Hashable, Sendable {
 /// The identity rules and usage attach to. Apple code uses the team `"apple"`.
 public enum AppKey: Hashable, Codable, Sendable {
     case signed(team: String, identifier: String)
+    /// A reverse-DNS signing identifier from the kernel, with no team to back it.
+    case identifier(String)
     case named(String)
     case simulator
+    /// Bytes that never linked to an app.
+    case other
 }
 
 public func appKey(for process: ProcessSnapshot) -> AppKey {
@@ -44,13 +50,18 @@ public func appKey(for process: ProcessSnapshot) -> AppKey {
     if path.contains("/Library/Developer/CoreSimulator/") || path.contains(".simruntime/") {
         return .simulator
     }
-    let outer = process.outerBundle.flatMap { $0.signer == process.signer ? $0.identifier : nil }
+    // Apple binaries can be copied into any bundle, so Apple code keeps its own identifier.
+    let outer = process.outerBundle.flatMap {
+        $0.signer == process.signer && process.signer != .apple ? $0.identifier : nil
+    }
     let identifier = outer ?? process.signingIdentifier
     switch (process.signer, identifier) {
     case (.apple, let identifier?):
         return .signed(team: "apple", identifier: identifier)
     case (.team(let team), let identifier?):
         return .signed(team: team, identifier: identifier)
+    case (.unverified, let identifier?) where isReverseDNS(identifier) && outermostAppBundle(of: path) == nil:
+        return .identifier(identifier)
     default:
         if let bundle = outermostAppBundle(of: path) {
             return .named(String(lastComponent(of: bundle).dropLast(".app".count)))
@@ -83,11 +94,18 @@ public func displayPath(_ path: String) -> String {
 }
 
 public enum AppleBasics {
-    /// DNS, certificate checks, push and time.
+    /// DNS, certificate checks, push and time. Only Apple's signature counts, never a bare identifier.
     public static let essentials: Set<AppKey> = Set(
-        ["com.apple.mDNSResponder", "com.apple.trustd", "com.apple.apsd", "com.apple.timed"]
-            .map { AppKey.signed(team: "apple", identifier: $0) }
-    )
+        ["com.apple.mDNSResponder", "com.apple.trustd", "com.apple.apsd", "com.apple.timed"].map {
+            AppKey.signed(team: "apple", identifier: $0)
+        })
+}
+
+/// At least three non-empty dot-separated parts, the first in lowercase ASCII letters: `com.anthropic.claude-code`, not `a.out`.
+private func isReverseDNS(_ identifier: String) -> Bool {
+    let parts = identifier.split(separator: ".", omittingEmptySubsequences: false)
+    guard parts.count >= 3, parts.allSatisfy({ !$0.isEmpty }) else { return false }
+    return parts[0].utf8.allSatisfy { (UInt8(ascii: "a")...UInt8(ascii: "z")).contains($0) }
 }
 
 private func lastComponent(of path: String) -> String {
