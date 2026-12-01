@@ -59,6 +59,17 @@ final class FilterControl: NSObject, OSSystemExtensionRequestDelegate {
             case "--packets": await setPacketFiltering(remaining.next() == "on")
             case "--configure-json": await configure(json: remaining.next() ?? "")
             case "--snapshot": await printSnapshot()
+            case "--used-so-far":
+                await refresh()
+                guard let gigabytes = Double(remaining.next() ?? ""), gigabytes >= 0 else {
+                    say("--used-so-far needs gigabytes")
+                    break
+                }
+                guard let planID = snapshot?.planID else {
+                    say("used so far wasn't set: no plan on this network")
+                    break
+                }
+                await setUsedSoFar(Bytes((gigabytes * Double(Bytes.gigabyte)).rounded()), planID: planID)
             default: break
             }
         }
@@ -165,28 +176,53 @@ final class FilterControl: NSObject, OSSystemExtensionRequestDelegate {
 
     // MARK: Plan and rules
 
-    /// Apple's basics start Essential. This app and Claude Code start Allowed, so development keeps working.
-    func markPlan(_ network: NetworkID, name: String, size: Bytes, periodDays: Int, startDay: CalendarDay) async {
+    /// Apple's basics start Essential. Debug builds also allow this app and Claude Code, so development keeps working.
+    func markPlan(
+        _ network: NetworkID, name: String, size: Bytes, periodDays: Int, startDay: CalendarDay, usedSoFar: Bytes? = nil
+    ) async {
         guard !configuration.plans.contains(where: { $0.covers(network) }) else {
             return say("this network already has a plan")
         }
         let plan = Plan(name: name, size: size, periodDays: periodDays, startDay: startDay, networks: [network])
         var rules: [AppKey: AppRule] = [:]
         for app in AppleBasics.essentials { rules[app] = AppRule(state: .essential) }
-        for app in Self.allowedFromTheStart { rules[app] = AppRule(state: .allowed) }
+        #if DEBUG
+            for app in Self.allowedFromTheStart { rules[app] = AppRule(state: .allowed) }
+        #endif
         await update {
             $0.plans.append(plan)
             $0.rules[plan.id] = rules
         }
+        if let usedSoFar { await setUsedSoFar(usedSoFar, planID: plan.id) }
     }
 
-    /// Keeps the plan's id, so the usage already counted for it still applies.
-    func editPlan(_ plan: Plan, name: String, size: Bytes, periodDays: Int, startDay: CalendarDay) async {
-        let edited = Plan(
-            id: plan.id, name: name, size: size, periodDays: periodDays, startDay: startDay, networks: plan.networks)
+    /// Keeps the plan's id and correction, so the usage already counted for it still applies.
+    func editPlan(
+        _ plan: Plan, name: String, size: Bytes, periodDays: Int, startDay: CalendarDay, usedSoFar: Bytes? = nil
+    ) async {
         await update { configuration in
             guard let index = configuration.plans.firstIndex(where: { $0.id == plan.id }) else { return }
-            configuration.plans[index] = edited
+            let current = configuration.plans[index]
+            configuration.plans[index] = Plan(
+                id: current.id, name: name, size: size, periodDays: periodDays, startDay: startDay,
+                networks: current.networks, correction: current.correction)
+        }
+        if let usedSoFar { await setUsedSoFar(usedSoFar, planID: plan.id) }
+    }
+
+    /// Makes the period's total, today included, read `used`. Only the plan this Mac is on has a count to correct.
+    func setUsedSoFar(_ used: Bytes, planID: UUID) async {
+        guard let snapshot else { return say("used so far wasn't set: Leash can't reach its extension") }
+        guard snapshot.planID == planID, let period = snapshot.period else {
+            return say("used so far wasn't set: this Mac isn't on that plan's network")
+        }
+        let correction = UsageCorrection.reaching(used, period: period, todayTotal: snapshot.todayTotal.total)
+        await update { configuration in
+            guard let index = configuration.plans.firstIndex(where: { $0.id == planID }) else { return }
+            let plan = configuration.plans[index]
+            configuration.plans[index] = Plan(
+                id: plan.id, name: plan.name, size: plan.size, periodDays: plan.periodDays, startDay: plan.startDay,
+                networks: plan.networks, correction: correction)
         }
     }
 
@@ -229,17 +265,19 @@ final class FilterControl: NSObject, OSSystemExtensionRequestDelegate {
         }
     }
 
-    /// Claude Code gets one key when the sandbox can read its signature and another when it can't.
-    private static var allowedFromTheStart: [AppKey] {
-        var apps: [AppKey] = [
-            .identifier("com.anthropic.claude-code"),
-            .signed(team: "Q6L2SF6YDW", identifier: "com.anthropic.claude-code"),
-        ]
-        if let team = CodeSigning.ownTeamIdentifier() {
-            apps.append(.signed(team: team, identifier: LeashIDs.appBundleID))
+    #if DEBUG
+        /// Claude Code gets one key when the sandbox can read its signature and another when it can't.
+        private static var allowedFromTheStart: [AppKey] {
+            var apps: [AppKey] = [
+                .identifier("com.anthropic.claude-code"),
+                .signed(team: "Q6L2SF6YDW", identifier: "com.anthropic.claude-code"),
+            ]
+            if let team = CodeSigning.ownTeamIdentifier() {
+                apps.append(.signed(team: team, identifier: LeashIDs.appBundleID))
+            }
+            return apps
         }
-        return apps
-    }
+    #endif
 
     private func update(_ change: (inout FilterConfiguration) -> Void) async {
         var next = configuration
