@@ -8,19 +8,30 @@ private let logger = Logger(subsystem: "me.sectiontn.leash", category: "identity
 
 /// The app behind a flow, from its audit token. Cached by pid and pid version, so a reused pid is looked up again.
 final class IdentityCache: Sendable {
-    private let cache = Mutex<[UInt64: AppKey]>([:])
+    private let cache = Mutex(ProcessCache<ProcessToken, AppKey>())
 
     func appKey(forAuditToken token: Data) -> AppKey? {
         guard token.count == MemoryLayout<audit_token_t>.size else { return nil }
-        let words = token.withUnsafeBytes { raw in
-            (0..<8).map { raw.loadUnaligned(fromByteOffset: $0 * 4, as: UInt32.self) }
-        }
-        let key = UInt64(words[5]) << 32 | UInt64(words[7])
+        let key = ProcessToken(
+            words: token.withUnsafeBytes { raw in
+                (0..<8).map { raw.loadUnaligned(fromByteOffset: $0 * 4, as: UInt32.self) }
+            })
         if let hit = cache.withLock({ $0[key] }) { return hit }
         guard let snapshot = Self.snapshot(token: token) else { return nil }
         let app = LeashCore.appKey(for: snapshot)
-        cache.withLock { $0[key] = app }
+        cache.withLock { $0.insert(app, for: key, isRunning: Self.isRunning) }
         return app
+    }
+
+    /// The kernel refuses a token whose process exited, even when its pid now belongs to another one.
+    private static func isRunning(_ process: ProcessToken) -> Bool {
+        var audit = audit_token_t()
+        withUnsafeMutableBytes(of: &audit) { raw in
+            for (index, word) in process.words.enumerated() {
+                raw.storeBytes(of: word, toByteOffset: index * 4, as: UInt32.self)
+            }
+        }
+        return processPath(audit) != nil
     }
 
     private static let systemVolume = SystemVolume(
@@ -125,5 +136,19 @@ final class IdentityCache: Sendable {
         var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
         guard proc_pidpath_audittoken(&token, &buffer, UInt32(buffer.count)) > 0 else { return nil }
         return buffer.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }
+    }
+}
+
+/// A process as its audit token names it, equal by pid and pid version, the two words that tell processes apart.
+struct ProcessToken: Hashable, Sendable {
+    let words: [UInt32]
+
+    static func == (one: ProcessToken, other: ProcessToken) -> Bool {
+        one.words[5] == other.words[5] && one.words[7] == other.words[7]
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(words[5])
+        hasher.combine(words[7])
     }
 }
