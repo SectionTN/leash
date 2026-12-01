@@ -22,8 +22,9 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     }
 
     override func stopFilter(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {
-        watcher.stop()
+        // The engine stops first, so the last second's bytes still reach the plan the Mac was on.
         engine.stop()
+        watcher.stop()
         completionHandler()
     }
 
