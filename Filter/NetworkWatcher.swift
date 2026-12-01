@@ -18,13 +18,18 @@ final class NetworkWatcher: Sendable {
     private let queue = DispatchQueue(label: "me.sectiontn.leash.network")
     private let onChange: @Sendable (NetworkState) -> Void
     private let stopped = Atomic<Bool>(false)
+    /// Counts path updates. A retry for an older path stops.
+    private let generation = Atomic<Int>(0)
 
     init(onChange: @escaping @Sendable (NetworkState) -> Void) {
         self.onChange = onChange
     }
 
     func start() {
-        monitor.pathUpdateHandler = { [weak self] path in self?.update(path, retries: 3) }
+        monitor.pathUpdateHandler = { [weak self] path in
+            guard let self else { return }
+            update(path, attempt: 0, generation: generation.add(1, ordering: .relaxed).newValue)
+        }
         monitor.start(queue: queue)
     }
 
@@ -37,16 +42,15 @@ final class NetworkWatcher: Sendable {
         onChange(.none)
     }
 
-    /// Right after joining a network the gateway may not be in the ARP table yet, so a missing MAC is retried.
-    private func update(_ path: NWPath, retries: Int) {
-        guard !stopped.load(ordering: .relaxed) else { return }
+    /// A gateway missing from the ARP table is looked up every 2 s for 30 s, then every 30 s, until the path changes.
+    private func update(_ path: NWPath, attempt: Int, generation current: Int) {
+        guard !stopped.load(ordering: .relaxed), generation.load(ordering: .relaxed) == current else { return }
         let state = Self.state(for: path)
         onChange(state)
-        if state.network == nil, state.interfaceIndex != nil, retries > 0 {
-            queue.asyncAfter(deadline: .now() + 2) { [weak self] in
-                guard let self else { return }
-                self.update(self.monitor.currentPath, retries: retries - 1)
-            }
+        guard state.network == nil, state.interfaceIndex != nil else { return }
+        queue.asyncAfter(deadline: .now() + (attempt < 15 ? 2 : 30)) { [weak self] in
+            guard let self else { return }
+            update(monitor.currentPath, attempt: attempt + 1, generation: current)
         }
     }
 
