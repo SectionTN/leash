@@ -21,6 +21,8 @@ final class Engine: @unchecked Sendable {
     let onPlan = Atomic<Bool>(false)
     /// True until there is a configuration and a first network report, and while a network isn't identified yet.
     let undecided = Atomic<Bool>(true)
+    /// False during any pause, so flows are watched and none is dropped.
+    let blocking = Atomic<Bool>(true)
 
     private let lock = NSLock()
     private let calendar = Calendar.autoupdatingCurrent
@@ -45,6 +47,8 @@ final class Engine: @unchecked Sendable {
     /// Counts filter stops, so a flow bound while one runs isn't kept.
     private var stops = 0
     private var cuts: [AppKey: DropReason] = [:]
+    /// The pause in force at the last plan choice, checked again every tick so a pause ends on time.
+    private var pauseMode: Pause.Mode?
     private var digest = BlockedDigest()
     private var cut: (@Sendable (NEFilterSocketFlow) -> Void)?
     private var settingsChanged: (@Sendable () -> Void)?
@@ -95,7 +99,9 @@ final class Engine: @unchecked Sendable {
         let now = Date()
         let drained = meter.withMeter { $0.drain(at: now) }
         locked {
-            if let planID = active?.plan.id { archive.record(drained, planID: planID, at: now, calendar: calendar) }
+            if let planID = active?.plan.id, pauseMode != .full {
+                archive.record(drained, planID: planID, at: now, calendar: calendar)
+            }
             registry = FlowRegistry()
             waiting = [:]
             stops += 1
@@ -118,7 +124,7 @@ final class Engine: @unchecked Sendable {
                     $0.saturatingAdd(
                         appTopUps(configuration.topUps, planID: active.plan.id, day: active.today.day)[app] ?? 0)
                 })
-            return decide(state: rule?.state, onPlan: true, usage: usage)
+            return decide(state: rule?.state, onPlan: true, blocking: pauseMode == nil, usage: usage)
         }
     }
 
@@ -198,7 +204,7 @@ final class Engine: @unchecked Sendable {
             }
             return FilterSnapshot(
                 configured: configured, network: network.network, planID: active?.plan.id,
-                counting: active == nil ? .off : packetsRunning ? .packets : .statistics,
+                counting: active == nil || pauseMode == .full ? .off : packetsRunning ? .packets : .statistics,
                 todayTotal: active?.today.total ?? .zero,
                 todayLimit: active?.todayLimit(topUps: configuration.topUps, calendar: calendar), apps: apps,
                 blockedAttempts: digest.lastAttempts, period: active?.periodSnapshot(calendar: calendar),
@@ -213,21 +219,27 @@ final class Engine: @unchecked Sendable {
         let drained = meter.withMeter { $0.drain(at: now) }
         let (flows, cut, newDay) = locked {
             () -> ([NEFilterSocketFlow], (@Sendable (NEFilterSocketFlow) -> Void)?, Bool) in
+            // These bytes came under the mode before this tick, so a full pause that just ended still drops them.
+            let counted = pauseMode != .full ? drained : [:]
+            if configuration.activePause(at: now)?.mode != pauseMode { choosePlan() }
             guard var day = active else { return ([], nil, false) }
-            archive.record(drained, planID: day.plan.id, at: now, calendar: calendar)
+            archive.record(counted, planID: day.plan.id, at: now, calendar: calendar)
             let newDay = !day.holds(now, calendar: calendar)
             if newDay || retryReadAt.map({ now >= $0 }) == true {
-                day = load(day.plan, at: now, current: day, drained: drained)
+                day = load(day.plan, at: now, current: day, drained: counted)
             } else {
-                day.add(drained, at: now, calendar: calendar)
+                day.add(counted, at: now, calendar: calendar)
             }
             active = day
-            cuts = appsToCut(
-                rules: configuration.rules[day.plan.id] ?? [:], appToday: day.today.perApp.mapValues(\.total),
-                appsWithFlows: registry.appsWithUncutFlows,
-                appTopUps: appTopUps(configuration.topUps, planID: day.plan.id, day: day.today.day),
-                todayBytes: day.today.total.total,
-                todayLimit: day.todayLimit(topUps: configuration.topUps, calendar: calendar))
+            cuts =
+                pauseMode != nil
+                ? [:]
+                : appsToCut(
+                    rules: configuration.rules[day.plan.id] ?? [:], appToday: day.today.perApp.mapValues(\.total),
+                    appsWithFlows: registry.appsWithUncutFlows,
+                    appTopUps: appTopUps(configuration.topUps, planID: day.plan.id, day: day.today.day),
+                    todayBytes: day.today.total.total,
+                    todayLimit: day.todayLimit(topUps: configuration.topUps, calendar: calendar))
             return (cuts.keys.flatMap { registry.takeUncut(for: $0) }, self.cut, newDay)
         }
         for flow in flows { cut?(flow) }
@@ -289,10 +301,14 @@ final class Engine: @unchecked Sendable {
         if chosen != active?.plan {
             active = chosen.map { load($0, at: Date(), current: active) }
         }
+        pauseMode = configuration.activePause(at: Date())?.mode
+        // A paused plan still watches its flows, so the first tick after the pause can cut them.
         onPlan.store(active != nil, ordering: .relaxed)
+        blocking.store(pauseMode == nil, ordering: .relaxed)
         let unidentified = network.network == nil && network.interfaceIndex != nil
         undecided.store(active == nil && (!configured || !networkKnown || unidentified), ordering: .relaxed)
-        planInterface.store(active != nil ? network.interfaceIndex ?? 0 : 0, ordering: .relaxed)
+        let counting = active != nil && pauseMode != .full
+        planInterface.store(counting ? network.interfaceIndex ?? 0 : 0, ordering: .relaxed)
     }
 
     /// The store's figures, or an estimate from memory while the store can't be read. `drained` is already in the archive.

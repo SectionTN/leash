@@ -34,7 +34,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
             let token = flow.sourceAppAuditToken ?? flow.sourceProcessAuditToken
         else { return .allow() }
         guard let app = identities.appKey(forAuditToken: token) else {
-            guard onPlan else { return .allow() }
+            guard onPlan, engine.blocking.load(ordering: .relaxed) else { return .allow() }
             logger.notice("dropped a flow from pid \(Self.pid(token), privacy: .public), its app is unknown")
             return .drop()
         }
