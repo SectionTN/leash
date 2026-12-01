@@ -1,30 +1,56 @@
 import AppKit
 import LeashCore
+import Network
 import NetworkExtension
-import SystemExtensions
 
-/// Installs the system extension, turns the filter on and off, and keeps the extension's configuration in step.
+/// Turns the filter on and off, keeps the extension's configuration in step, and gathers what the app's status needs.
 @MainActor @Observable
-final class FilterControl: NSObject, OSSystemExtensionRequestDelegate {
-    var status = "Idle"
+final class FilterControl {
+    /// The last thing that happened, for the debug window and the scripts.
+    private(set) var lastMessage = "Idle"
+    /// The last snapshot that arrived. It stays while the extension can't be reached, with its time.
     private(set) var snapshot: FilterSnapshot?
+    private(set) var snapshotTime: Date?
+    /// Nil until the first snapshot call answers or fails.
+    private(set) var reachable: Bool?
     private(set) var configuration: FilterConfiguration
     private(set) var filterEnabled = false
+    /// The filter has a saved configuration, so it was set up at least once.
+    private(set) var filterConfigured = false
+    /// The user clicked Don't Allow on Apple's prompt the last time the filter was turned on.
+    private(set) var filterDeclined = false
+    private(set) var connected = true
+    /// Moves on every refresh, so a pause shows as over when its time comes.
+    private(set) var now = Date()
     /// Set when the saved configuration couldn't be read. The extension keeps its plan until the user edits one.
     private(set) var storeProblem: String?
+    /// Where the unreadable configuration was moved.
+    private(set) var setAsideURL: URL?
+    let setup = ExtensionSetup()
     let client = FilterClient()
-    /// dev.sh launches the app with arguments. Then only those run, so the window can't undo a timed revert.
+    /// dev.sh launches the app with arguments. Then only those run, so the app can't undo a timed revert.
     let scripted = CommandLine.arguments.dropFirst().contains { $0.hasPrefix("--") }
     private let file: ConfigurationFile?
-    @ObservationIgnored private var pending: CheckedContinuation<Void, Never>?
     @ObservationIgnored private var managerQueue: Task<Void, Never>?
     @ObservationIgnored private var packetFiltering: Bool?
     /// A packet switch that failed is tried again only when the wanted state or the filter changes.
     @ObservationIgnored private var failedPacketSwitch: Bool?
     @ObservationIgnored private var filterObserver: (any NSObjectProtocol)?
+    @ObservationIgnored private var pathMonitor: NWPathMonitor?
+    @ObservationIgnored private var poller: Task<Void, Never>?
+    @ObservationIgnored private var visible: Set<Surface> = []
+    @ObservationIgnored private var refreshSoon = false
+
+    var status: LeashStatus {
+        LeashStatus(
+            StatusInputs(
+                extensionActive: setup.isActive, filterConfigured: filterConfigured, filterEnabled: filterEnabled,
+                reachable: reachable, snapshot: snapshot, configuration: configuration, connected: connected),
+            now: now, calendar: .autoupdatingCurrent)
+    }
 
     /// An unreadable store is moved aside, or kept and never saved over when it can't be moved.
-    override init() {
+    init() {
         var file = ConfigurationFile.app
         var problem: String?
         do {
@@ -32,6 +58,7 @@ final class FilterControl: NSObject, OSSystemExtensionRequestDelegate {
         } catch {
             configuration = .empty
             if let aside = try? file?.setAside() {
+                setAsideURL = aside
                 problem = "Leash couldn't read its saved settings and moved them to \(aside.lastPathComponent)."
             } else {
                 problem =
@@ -41,7 +68,7 @@ final class FilterControl: NSObject, OSSystemExtensionRequestDelegate {
         }
         self.file = file
         storeProblem = problem
-        super.init()
+        setup.log = { [weak self] in self?.say($0) }
         if let problem { say(problem) }
     }
 
@@ -50,9 +77,8 @@ final class FilterControl: NSObject, OSSystemExtensionRequestDelegate {
         var remaining = arguments.dropFirst().makeIterator()
         while let argument = remaining.next() {
             switch argument {
-            case "--activate": await activate()
-            case "--deactivate":
-                await submit(.deactivationRequest(forExtensionWithIdentifier: LeashIDs.filterBundleID, queue: .main))
+            case "--activate": await setup.install()
+            case "--deactivate": await setup.uninstall()
             case "--enable": await setEnabled(true)
             case "--disable": await setEnabled(false)
             case "--ping": await ping()
@@ -79,9 +105,54 @@ final class FilterControl: NSObject, OSSystemExtensionRequestDelegate {
         if arguments.contains("--quit") { NSApplication.shared.terminate(nil) }
     }
 
-    func activate() async {
-        await submit(.activationRequest(forExtensionWithIdentifier: LeashIDs.filterBundleID, queue: .main))
+    // MARK: Live state
+
+    /// Reads the filter, the extension and the network, then asks for a snapshot every second while a surface shows and
+    /// every five seconds otherwise.
+    func start() {
+        guard poller == nil else { return }
+        followFilterChanges()
+        followPath()
+        poller = Task { [weak self] in
+            await self?.loadState()
+            await self?.setup.check()
+            while !Task.isCancelled {
+                guard let self else { return }
+                await self.refresh()
+                await self.waitForNextRefresh()
+            }
+        }
     }
+
+    /// The first surface to appear gets fresh numbers at once.
+    func surface(_ surface: Surface, visible isVisible: Bool) {
+        if isVisible {
+            if visible.isEmpty { refreshSoon = true }
+            visible.insert(surface)
+        } else {
+            visible.remove(surface)
+        }
+    }
+
+    private func waitForNextRefresh() async {
+        let deadline = ContinuousClock.now + (visible.isEmpty ? .seconds(5) : .seconds(1))
+        while ContinuousClock.now < deadline, !refreshSoon, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        refreshSoon = false
+    }
+
+    private func followPath() {
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { [weak self] path in
+            let satisfied = path.status == .satisfied
+            MainActor.assumeIsolated { self?.connected = satisfied }
+        }
+        monitor.start(queue: .main)
+        pathMonitor = monitor
+    }
+
+    // MARK: Filter
 
     /// Keeps the saved provider configuration, so turning the filter on doesn't reset packet filtering.
     func setEnabled(_ enabled: Bool) async {
@@ -99,10 +170,16 @@ final class FilterControl: NSObject, OSSystemExtensionRequestDelegate {
                 manager.isEnabled = enabled
                 try await manager.saveToPreferences()
                 self.filterEnabled = enabled
+                self.filterConfigured = manager.providerConfiguration != nil
+                self.filterDeclined = false
                 self.packetFiltering = manager.providerConfiguration?.filterPackets
                 self.failedPacketSwitch = nil
                 self.say(enabled ? "filter enabled" : "filter disabled")
             } catch {
+                let nsError = error as NSError
+                self.filterDeclined =
+                    enabled && nsError.domain == NEFilterErrorDomain
+                    && nsError.code == NEFilterManagerError.configurationPermissionDenied.rawValue
                 self.say("filter \(enabled ? "enable" : "disable") failed: \(error)")
             }
         }
@@ -133,16 +210,24 @@ final class FilterControl: NSObject, OSSystemExtensionRequestDelegate {
         }
     }
 
+    /// The statistics warning's Try Again: switches packet filtering off and on, even after a failure.
+    func retryPacketCounting() async {
+        failedPacketSwitch = nil
+        await setPacketFiltering(false)
+        await setPacketFiltering(true)
+    }
+
     func loadState() async {
         await managed {
             let manager = NEFilterManager.shared()
             try? await manager.loadFromPreferences()
             self.filterEnabled = manager.isEnabled
+            self.filterConfigured = manager.providerConfiguration != nil
             self.packetFiltering = manager.providerConfiguration?.filterPackets
         }
     }
 
-    /// Follows filter changes made outside this window, such as the switch in System Settings.
+    /// Follows filter changes made outside the app, such as the switch in System Settings.
     func followFilterChanges() {
         guard filterObserver == nil else { return }
         filterObserver = NotificationCenter.default.addObserver(
@@ -154,6 +239,7 @@ final class FilterControl: NSObject, OSSystemExtensionRequestDelegate {
 
     /// Sends the configuration to a new connection or a restarted extension, and counts packets only on a plan.
     func refresh() async {
+        now = Date()
         do {
             if client.needsResync, storeProblem == nil { try await send() }
             var snapshot = try await client.snapshot()
@@ -163,12 +249,17 @@ final class FilterControl: NSObject, OSSystemExtensionRequestDelegate {
                 snapshot = try await client.snapshot()
             }
             self.snapshot = snapshot
+            snapshotTime = Date()
+            reachable = true
             let wanted = snapshot.planID != nil
             if filterEnabled, packetFiltering != wanted, failedPacketSwitch != wanted {
                 await setPacketFiltering(wanted)
             }
         } catch {
-            snapshot = nil
+            // The extension may have been turned off, so its state is read again once on the way in.
+            let wasReachable = reachable
+            reachable = false
+            if wasReachable != false { await setup.check() }
         }
     }
 
@@ -215,7 +306,9 @@ final class FilterControl: NSObject, OSSystemExtensionRequestDelegate {
 
     /// Makes the period's total, today included, read `used`. Only the plan this Mac is on has a count to correct.
     func setUsedSoFar(_ used: Bytes, planID: UUID) async {
-        guard let snapshot else { return say("used so far wasn't set: Leash can't reach its extension") }
+        guard let snapshot, reachable == true else {
+            return say("used so far wasn't set: Leash can't reach its extension")
+        }
         guard snapshot.planID == planID, let period = snapshot.period else {
             return say("used so far wasn't set: this Mac isn't on that plan's network")
         }
@@ -237,7 +330,7 @@ final class FilterControl: NSObject, OSSystemExtensionRequestDelegate {
 
     /// Keeps the app's limit. Nil removes the rule and its limit, so the app is unknown, or Essential for a basic.
     func setState(_ state: AppState?, for app: AppKey) async {
-        guard let planID = snapshot?.planID else { return }
+        guard let planID = editablePlanID else { return }
         await update { configuration in
             let limit = configuration.rules[planID]?[app]?.dailyLimit
             configuration.rules[planID, default: [:]][app] = state.map { AppRule(state: $0, dailyLimit: limit) }
@@ -246,26 +339,37 @@ final class FilterControl: NSObject, OSSystemExtensionRequestDelegate {
 
     /// Keeps the app's state. A limit on an app without a rule allows it up to that limit.
     func setLimit(_ limit: Bytes?, for app: AppKey) async {
-        guard let planID = snapshot?.planID else { return }
+        guard let planID = editablePlanID else { return }
         await update { configuration in
             let state = effectiveRule(for: app, in: configuration.rules[planID] ?? [:])?.state ?? .allowed
             configuration.rules[planID, default: [:]][app] = AppRule(state: state, dailyLimit: limit)
         }
     }
 
-    func addTopUp() async {
-        guard let planID = snapshot?.planID else { return }
+    /// Adds the default top-up for today, to the whole plan or to one app's own limit.
+    func addTopUp(for app: AppKey? = nil) async {
+        guard let planID = editablePlanID else { return }
         let day = CalendarDay(Date(), calendar: .current)
-        await update { $0.topUps.append(TopUp(planID: planID, day: day, app: nil, bytes: .defaultTopUp)) }
+        await update { $0.topUps.append(TopUp(planID: planID, day: day, app: app, bytes: .defaultTopUp)) }
+    }
+
+    /// Nil resumes counting and blocking.
+    func pause(_ pause: Pause?) async {
+        await update { $0.pause = pause }
     }
 
     func removePlan() async {
-        guard let planID = snapshot?.planID else { return }
+        guard let planID = editablePlanID else { return }
         await update { configuration in
             configuration.plans.removeAll { $0.id == planID }
             configuration.rules[planID] = nil
             configuration.topUps.removeAll { $0.planID == planID }
         }
+    }
+
+    /// Edits for "the plan this Mac is on" wait for an answer from the extension, so they can't land on a plan the Mac left.
+    private var editablePlanID: UUID? {
+        reachable == true ? snapshot?.planID : nil
     }
 
     #if DEBUG
@@ -296,6 +400,7 @@ final class FilterControl: NSObject, OSSystemExtensionRequestDelegate {
             try file.save(next)
             configuration = next
             storeProblem = nil
+            setAsideURL = nil
             try await send()
             say("configuration applied")
         } catch {
@@ -344,52 +449,8 @@ final class FilterControl: NSObject, OSSystemExtensionRequestDelegate {
         await task.value
     }
 
-    /// One request at a time, so a second click can't leave the first one waiting forever.
-    private func submit(_ request: OSSystemExtensionRequest) async {
-        guard pending == nil else { return say("a request is already running") }
-        await withCheckedContinuation { continuation in
-            pending = continuation
-            request.delegate = self
-            OSSystemExtensionManager.shared.submitRequest(request)
-            say("submitted \(request.identifier)")
-        }
-    }
-
-    private func finish(_ message: String) {
-        say(message)
-        pending?.resume()
-        pending = nil
-    }
-
     private func say(_ message: String) {
-        status = message
+        lastMessage = message
         FileHandle.standardError.write(Data("leash: \(message)\n".utf8))
-    }
-
-    nonisolated func request(
-        _ request: OSSystemExtensionRequest, actionForReplacingExtension existing: OSSystemExtensionProperties,
-        withExtension ext: OSSystemExtensionProperties
-    ) -> OSSystemExtensionRequest.ReplacementAction {
-        let (old, new) = (existing.bundleVersion, ext.bundleVersion)
-        MainActor.assumeIsolated { say("replacing build \(old) with \(new)") }
-        return .replace
-    }
-
-    nonisolated func requestNeedsUserApproval(_ request: OSSystemExtensionRequest) {
-        MainActor.assumeIsolated {
-            say("needs approval in System Settings > General > Login Items & Extensions > Network Extensions")
-        }
-    }
-
-    nonisolated func request(
-        _ request: OSSystemExtensionRequest, didFinishWithResult result: OSSystemExtensionRequest.Result
-    ) {
-        MainActor.assumeIsolated {
-            finish(result == .completed ? "request completed" : "request completes after reboot")
-        }
-    }
-
-    nonisolated func request(_ request: OSSystemExtensionRequest, didFailWithError error: any Error) {
-        MainActor.assumeIsolated { finish("request failed: \(error)") }
     }
 }

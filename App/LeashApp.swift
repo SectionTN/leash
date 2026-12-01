@@ -7,7 +7,13 @@ struct LeashApp: App {
     var body: some Scene {
         Window("Leash", id: "main") {
             DebugView(control: control)
-                .task { await control.runArguments(CommandLine.arguments) }
+                .task {
+                    if control.scripted {
+                        await control.runArguments(CommandLine.arguments)
+                    } else {
+                        control.start()
+                    }
+                }
         }
         .defaultSize(width: 640, height: 720)
         .windowResizability(.contentMinSize)
