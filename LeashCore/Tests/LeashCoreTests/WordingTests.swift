@@ -1,0 +1,98 @@
+import Foundation
+import Testing
+
+@testable import LeashCore
+
+struct WordingTests {
+    let sample = SampleDay()
+    let w = Wording(locale: Locale(identifier: "en_GB"), timeZone: TimeZone(identifier: "UTC")!)
+
+    @Test func headerLine() throws {
+        #expect(try #require(sample.digest()).headerLine(w) == "Plan · Wi\u{2011}Fi · renews 14 Dec")
+        var configuration = sample.configuration
+        configuration.pause = Pause(mode: .countOnly)
+        #expect(try #require(sample.digest(nil, configuration)).headerLine(w) == "Plan · Wi\u{2011}Fi · counting only")
+    }
+
+    @Test func usedLine() throws {
+        #expect(try #require(sample.digest()).usedLine(w) == "600 MB of 1 GB used")
+        var snapshot = sample.snapshot
+        snapshot.todayLimit = 1_200 * .megabyte
+        #expect(try #require(sample.digest(snapshot)).usedLine(w) == "600 MB of 1.2 GB used")
+    }
+
+    @Test func sumLine() throws {
+        #expect(try #require(sample.digest()).sumLine(w) == "13 GB left this morning ÷ 13 days = 1 GB a day")
+        var snapshot = sample.snapshot
+        snapshot.period?.daysLeft = 1
+        snapshot.period?.usedBeforeToday = 29 * .gigabyte
+        #expect(try #require(sample.digest(snapshot)).sumLine(w) == "1 GB left this morning ÷ 1 day = 1 GB a day")
+        snapshot.period = nil
+        #expect(try #require(sample.digest(snapshot)).sumLine(w) == nil)
+    }
+
+    @Test func topUpLine() throws {
+        #expect(try #require(sample.digest()).topUpLine(w) == nil)
+        var configuration = sample.configuration
+        configuration.topUps = [
+            TopUp(planID: sample.planID, day: calendarDay("2026-12-01"), app: nil, bytes: .defaultTopUp)
+        ]
+        #expect(
+            try #require(sample.digest(nil, configuration)).topUpLine(w)
+                == "Includes a 200 MB top-up. Tomorrow's allowance is worked out again from what's left.")
+    }
+
+    @Test func gaugeForVoiceOver() throws {
+        #expect(
+            try #require(sample.digest()).gaugeAccessibility(w)
+                == "Today: 600 megabytes used of 1 gigabyte. 400 megabytes left.")
+    }
+
+    @Test func noticeLines() {
+        let new = Notice.newApp(sample.dropbox, triedAt: sample.at("14:31"))
+        #expect(new.title(name: "Dropbox", wording: w) == "Dropbox is new here")
+        #expect(new.detail(w) == "Blocked · tried at 14:31")
+        let limit = Notice.limitReached(sample.xcode, limit: 200 * .megabyte, triedAt: sample.at("14:20"))
+        #expect(limit.title(name: "Xcode", wording: w) == "Xcode reached its 200 MB limit")
+        #expect(limit.detail(w) == "Cut until midnight · tried at 14:20")
+        #expect(
+            Notice.limitReached(sample.xcode, limit: 200 * .megabyte, triedAt: nil).detail(w) == "Cut until midnight")
+    }
+
+    @Test func rowNotes() {
+        func line(_ app: AppKey, _ rule: AppRule?, _ cut: DropReason?, _ time: String?) -> AppLine {
+            AppLine(app: app, today: 0, rule: rule, cut: cut, triedAt: time.map(sample.at))
+        }
+        let allowed = AppRule(state: .allowed)
+        #expect(
+            line(sample.dropbox, nil, .unknown, "14:31").note(over: false, wording: w)
+                == "Blocked: new app · tried at 14:31")
+        #expect(
+            line(sample.slack, AppRule(state: .blocked), nil, "14:02").note(over: false, wording: w) == "Tried at 14:02"
+        )
+        #expect(
+            line(sample.xcode, AppRule(state: .allowed, dailyLimit: 200 * .megabyte), .appLimit, "14:20")
+                .note(over: false, wording: w) == "Cut: reached its 200 MB limit")
+        #expect(
+            line(sample.mail, allowed, .allowance, "16:12").note(over: true, wording: w)
+                == "Cut: today's allowance used up · tried at 16:12")
+        #expect(
+            line(sample.dns, AppRule(state: .essential), nil, nil).note(over: true, wording: w)
+                == "Essential · still working")
+        #expect(line(sample.node, allowed, nil, nil).note(over: false, wording: w) == "Command-line tool")
+        #expect(line(sample.safari, allowed, nil, nil).note(over: false, wording: w) == nil)
+    }
+
+    @Test func setupSumLine() {
+        #expect(
+            w.setupSumLine(left: 13 * .gigabyte, days: 13, perDay: .gigabyte)
+                == "13 GB left for 13 days. About 1 GB a day.")
+    }
+
+    @Test func twelveHourClock() {
+        let us = Wording(locale: Locale(identifier: "en_US"), timeZone: TimeZone(identifier: "UTC")!)
+        #expect(
+            Notice.newApp(sample.dropbox, triedAt: sample.at("14:31")).detail(us) == "Blocked · tried at 2:31\u{202F}PM"
+        )
+    }
+}

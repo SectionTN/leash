@@ -1,5 +1,15 @@
 public enum InterfaceType: String, Codable, Sendable {
     case wifi, wired, cellular, other
+
+    /// The name macOS shows, with a non-breaking hyphen in Wi‑Fi.
+    public var displayName: String {
+        switch self {
+        case .wifi: "Wi\u{2011}Fi"
+        case .wired: "Ethernet"
+        case .cellular: "Cellular"
+        case .other: "Network"
+        }
+    }
 }
 
 /// A network, known by the interface type and the MAC address of its default gateway.
