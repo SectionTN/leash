@@ -24,6 +24,7 @@ Usage: scripts/dev.sh <command>
   ping         Ask the extension for its version over XPC
   configure JSON   Send a FilterConfiguration as JSON
   snapshot     Print what the extension counts right now, as JSON
+  packets on|off   Switch packet counting
   log          Stream the extension's log
   arm SECONDS  Turn the filter off after SECONDS unless `keep` runs first
   keep         Cancel a pending `arm`
@@ -114,6 +115,7 @@ case "${1:-}" in
   ping) run_app --ping ;;
   configure) run_app --configure-json "${2:?configure needs JSON}" ;;
   snapshot) run_app --snapshot ;;
+  packets) run_app --packets "${2:?packets needs on or off}" ;;
   log) /usr/bin/log stream --predicate "subsystem BEGINSWITH \"$SUBSYSTEM\"" --info ;;
   arm) cmd_arm "${2:-}" ;;
   keep) cmd_disarm; echo "kept" ;;
