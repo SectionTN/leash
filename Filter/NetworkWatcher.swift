@@ -1,6 +1,7 @@
 import Foundation
 import LeashCore
 import Network
+import Synchronization
 import SystemConfiguration
 
 struct NetworkState: Equatable, Sendable {
@@ -16,6 +17,7 @@ final class NetworkWatcher: Sendable {
     private let monitor = NWPathMonitor()
     private let queue = DispatchQueue(label: "me.sectiontn.leash.network")
     private let onChange: @Sendable (NetworkState) -> Void
+    private let stopped = Atomic<Bool>(false)
 
     init(onChange: @escaping @Sendable (NetworkState) -> Void) {
         self.onChange = onChange
@@ -26,12 +28,18 @@ final class NetworkWatcher: Sendable {
         monitor.start(queue: queue)
     }
 
+    /// Updates and retries run on the queue, so after this returns the last state reported is none.
     func stop() {
-        monitor.cancel()
+        queue.sync {
+            stopped.store(true, ordering: .relaxed)
+            monitor.cancel()
+        }
+        onChange(.none)
     }
 
     /// Right after joining a network the gateway may not be in the ARP table yet, so a missing MAC is retried.
     private func update(_ path: NWPath, retries: Int) {
+        guard !stopped.load(ordering: .relaxed) else { return }
         let state = Self.state(for: path)
         onChange(state)
         if state.network == nil, state.interfaceIndex != nil, retries > 0 {
