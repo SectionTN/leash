@@ -39,7 +39,8 @@ final class FilterControl {
     @ObservationIgnored private var pathMonitor: NWPathMonitor?
     @ObservationIgnored private var poller: Task<Void, Never>?
     @ObservationIgnored private var visible: Set<Surface> = []
-    @ObservationIgnored private var refreshSoon = false
+    @ObservationIgnored private var sleeper: Task<Void, Never>?
+    @ObservationIgnored private var lastExtensionCheck: Date?
 
     var status: LeashStatus {
         LeashStatus(
@@ -107,15 +108,14 @@ final class FilterControl {
 
     // MARK: Live state
 
-    /// Reads the filter, the extension and the network, then asks for a snapshot every second while a surface shows and
-    /// every five seconds otherwise.
+    /// Reads the filter, extension and network, then polls every second while a surface shows, else every five.
     func start() {
         guard poller == nil else { return }
         followFilterChanges()
         followPath()
         poller = Task { [weak self] in
             await self?.loadState()
-            await self?.setup.check()
+            self?.checkExtension()
             while !Task.isCancelled {
                 guard let self else { return }
                 await self.refresh()
@@ -127,19 +127,27 @@ final class FilterControl {
     /// The first surface to appear gets fresh numbers at once.
     func surface(_ surface: Surface, visible isVisible: Bool) {
         if isVisible {
-            if visible.isEmpty { refreshSoon = true }
+            if visible.isEmpty { sleeper?.cancel() }
             visible.insert(surface)
         } else {
             visible.remove(surface)
         }
     }
 
+    /// One sleep per interval, cut short when a surface appears.
     private func waitForNextRefresh() async {
-        let deadline = ContinuousClock.now + (visible.isEmpty ? .seconds(5) : .seconds(1))
-        while ContinuousClock.now < deadline, !refreshSoon, !Task.isCancelled {
-            try? await Task.sleep(for: .milliseconds(250))
-        }
-        refreshSoon = false
+        let interval: Duration = visible.isEmpty ? .seconds(5) : .seconds(1)
+        let sleep = Task { _ = try? await Task.sleep(for: interval) }
+        sleeper = sleep
+        await sleep.value
+        sleeper = nil
+    }
+
+    /// Reads the extension's state again, at most every ten seconds, until macOS reports it on.
+    private func checkExtension() {
+        guard lastExtensionCheck.map({ Date().timeIntervalSince($0) >= 10 }) ?? true else { return }
+        lastExtensionCheck = Date()
+        Task { await setup.check() }
     }
 
     private func followPath() {
@@ -251,6 +259,8 @@ final class FilterControl {
             self.snapshot = snapshot
             snapshotTime = Date()
             reachable = true
+            // An approval made while Leash runs, or an update from elsewhere, shows once the extension answers.
+            if setup.isActive != true { checkExtension() }
             let wanted = snapshot.planID != nil
             if filterEnabled, packetFiltering != wanted, failedPacketSwitch != wanted {
                 await setPacketFiltering(wanted)

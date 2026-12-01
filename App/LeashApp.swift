@@ -2,20 +2,25 @@ import SwiftUI
 
 @main
 struct LeashApp: App {
-    @State private var control = FilterControl()
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
 
     var body: some Scene {
-        Window("Leash", id: "main") {
-            DebugView(control: control)
-                .task {
-                    if control.scripted {
-                        await control.runArguments(CommandLine.arguments)
-                    } else {
-                        control.start()
-                    }
-                }
+        MenuBarExtra(isInserted: .constant(!delegate.control.scripted)) {
+            PopoverView(control: delegate.control)
+        } label: {
+            MenuBarLabel(control: delegate.control)
+        }
+        .menuBarExtraStyle(.window)
+
+        Window("Leash", id: WindowID.main.rawValue) {
+            DebugView(control: delegate.control)
         }
         .defaultSize(width: 640, height: 720)
         .windowResizability(.contentMinSize)
+        .defaultLaunchBehavior(.suppressed)
+
+        Settings {
+            SettingsView()
+        }
     }
 }

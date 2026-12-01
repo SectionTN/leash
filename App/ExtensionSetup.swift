@@ -26,7 +26,9 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
         await submit(.propertiesRequest(forExtensionWithIdentifier: LeashIDs.filterBundleID, queue: .main), .properties)
     }
 
+    /// Waits for a state check in flight instead of being refused by it.
     func install() async {
+        while pending != nil, kind == .properties { try? await Task.sleep(for: .milliseconds(100)) }
         await submit(.activationRequest(forExtensionWithIdentifier: LeashIDs.filterBundleID, queue: .main), .activation)
     }
 
@@ -39,7 +41,8 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
     private func submit(_ request: OSSystemExtensionRequest, _ kind: Kind) async {
         guard pending == nil else { return log("a request is already running") }
         self.kind = kind
-        if kind == .activation { phase = .installing }
+        // An update keeps the running extension, so it stays active while macOS replaces it.
+        if kind == .activation, phase != .active { phase = .installing }
         await withCheckedContinuation { continuation in
             pending = continuation
             request.delegate = self
