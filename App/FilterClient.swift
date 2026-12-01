@@ -1,0 +1,76 @@
+import Foundation
+import Synchronization
+
+/// Talks to the filter extension over the Mach service its Info.plist names. Plain options reach it from the
+/// sandboxed app, so the connection never asks for the privileged bootstrap.
+@MainActor final class FilterClient {
+    enum ClientError: Error {
+        case noService, unsigned, noProxy
+    }
+
+    private var connection: NSXPCConnection?
+
+    func ping() async throws -> String {
+        try await call { service, reply in service.ping(reply: reply) }
+    }
+
+    private func call<Value: Sendable>(
+        _ body: (LeashFilterService, @escaping @Sendable (Value) -> Void) -> Void
+    ) async throws -> Value {
+        let connection = try currentConnection()
+        return try await withCheckedThrowingContinuation { continuation in
+            let once = ResumeOnce(continuation)
+            let proxy = connection.remoteObjectProxyWithErrorHandler { [weak self] error in
+                once.resume(throwing: error)
+                Task { @MainActor in self?.drop(connection) }
+            }
+            guard let service = proxy as? LeashFilterService else {
+                once.resume(throwing: ClientError.noProxy)
+                return
+            }
+            body(service) { once.resume(returning: $0) }
+        }
+    }
+
+    private func currentConnection() throws -> NSXPCConnection {
+        if let connection { return connection }
+        let path = "Contents/Library/SystemExtensions/\(LeashIDs.filterBundleID).systemextension"
+        let networkExtension =
+            Bundle(url: Bundle.main.bundleURL.appendingPathComponent(path))?
+            .object(forInfoDictionaryKey: "NetworkExtension") as? [String: Any]
+        guard let name = networkExtension?["NEMachServiceName"] as? String else { throw ClientError.noService }
+        guard let requirement = CodeSigning.requirement(identifier: LeashIDs.filterBundleID) else {
+            throw ClientError.unsigned
+        }
+        let connection = NSXPCConnection(machServiceName: name, options: [])
+        connection.setCodeSigningRequirement(requirement)
+        connection.remoteObjectInterface = NSXPCInterface(with: LeashFilterService.self)
+        connection.invalidationHandler = { [weak self] in Task { @MainActor in self?.drop(connection) } }
+        connection.resume()
+        self.connection = connection
+        return connection
+    }
+
+    private func drop(_ connection: NSXPCConnection) {
+        guard self.connection === connection else { return }
+        connection.invalidate()
+        self.connection = nil
+    }
+}
+
+/// XPC can call both the reply and the error handler, so only the first one resumes.
+private final class ResumeOnce<Value: Sendable>: Sendable {
+    private let continuation: Mutex<CheckedContinuation<Value, any Error>?>
+
+    init(_ continuation: CheckedContinuation<Value, any Error>) {
+        self.continuation = Mutex(continuation)
+    }
+
+    func resume(returning value: Value) {
+        continuation.withLock { $0.take() }?.resume(returning: value)
+    }
+
+    func resume(throwing error: any Error) {
+        continuation.withLock { $0.take() }?.resume(throwing: error)
+    }
+}

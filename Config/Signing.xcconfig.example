@@ -1,0 +1,2 @@
+// Copy to Config/Signing.xcconfig and set the team that signs Leash. Never commit the copy.
+DEVELOPMENT_TEAM =

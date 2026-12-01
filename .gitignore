@@ -5,3 +5,9 @@ DerivedData/
 xcuserdata/
 *.xcuserstate
 Signing.xcconfig
+build/
+Config/profiles/
+*.cer
+*.certSigningRequest
+*.xcodeproj/*
+!*.xcodeproj/project.pbxproj
