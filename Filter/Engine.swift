@@ -16,7 +16,7 @@ final class Engine: @unchecked Sendable {
     let undecided = Atomic<Bool>(true)
 
     private let lock = NSLock()
-    private let calendar = Calendar.current
+    private let calendar = Calendar.autoupdatingCurrent
     private let queue = DispatchQueue(label: "me.sectiontn.leash.engine")
     private var timer: DispatchSourceTimer?
     private var configuration = FilterConfiguration.empty
@@ -27,7 +27,7 @@ final class Engine: @unchecked Sendable {
     private var registry = FlowRegistry<NEFilterSocketFlow>()
     private var waiting: [FlowID: AppKey] = [:]
     private var ledger = UsageLedger()
-    private var today = TodayUsage(day: CalendarDay(Date(), calendar: .current))
+    private var today = TodayUsage(day: CalendarDay(Date(), calendar: .autoupdatingCurrent))
     private var usedBeforeToday: Bytes = 0
     private var cuts: [AppKey: DropReason] = [:]
     private var digest = BlockedDigest()
