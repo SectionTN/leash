@@ -68,4 +68,11 @@ struct UsageLedgerTests {
         #expect(
             ledger.totals(planID: plan, from: .distantPast, to: .distantFuture) == UsageTotals(bytesIn: 0, bytesOut: 7))
     }
+
+    @Test func appUsageRoundTripsThroughJSON() throws {
+        let usage = AppUsage(
+            app: .identifier("com.anthropic.claude-code"), totals: UsageTotals(bytesIn: 12, bytesOut: 34))
+        let decoded = try JSONDecoder().decode(AppUsage.self, from: JSONEncoder().encode(usage))
+        #expect(decoded == usage)
+    }
 }

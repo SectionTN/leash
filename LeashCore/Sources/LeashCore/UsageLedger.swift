@@ -18,9 +18,14 @@ public struct UsageTotals: Equatable, Codable, Sendable {
     }
 }
 
-public struct AppUsage: Equatable, Sendable {
+public struct AppUsage: Equatable, Codable, Sendable {
     public let app: AppKey
     public let totals: UsageTotals
+
+    public init(app: AppKey, totals: UsageTotals) {
+        self.app = app
+        self.totals = totals
+    }
 }
 
 /// Bytes summed per app, per plan and per hour.
