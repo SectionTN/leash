@@ -26,6 +26,8 @@ final class Engine: @unchecked Sendable {
     private var packetsRunning = false
     private var registry = FlowRegistry<NEFilterSocketFlow>()
     private var waiting: [FlowID: AppKey] = [:]
+    /// Counts filter stops, so a flow bound while one runs isn't kept.
+    private var stops = 0
     private var ledger = UsageLedger()
     private var today = TodayUsage(day: CalendarDay(Date(), calendar: .autoupdatingCurrent))
     private var usedBeforeToday: Bytes = 0
@@ -45,6 +47,16 @@ final class Engine: @unchecked Sendable {
             timer.resume()
             self.timer = timer
         }
+    }
+
+    /// A stopped filter can't cut its flows or hear them close. Their sockets can outlive it, so their apps stay linked.
+    func stop() {
+        locked {
+            registry = FlowRegistry()
+            waiting = [:]
+            stops += 1
+        }
+        meter.withMeter { $0.forgetAllFlows() }
     }
 
     // MARK: Data provider
@@ -74,9 +86,15 @@ final class Engine: @unchecked Sendable {
     /// The flow's first outbound bytes named its connection. Nil key: the socket had no local port, so its packets go to Other.
     func bound(_ flow: NEFilterSocketFlow, id: FlowID, key: ConnectionKey?) {
         let now = Date()
-        guard let app = locked({ waiting.removeValue(forKey: id) }) else { return }
+        guard let (app, stopsBefore) = locked({ waiting.removeValue(forKey: id).map { ($0, stops) } }) else { return }
         if let key { meter.withMeter { $0.link(key, flow: id, app: app, at: now) } }
-        locked { registry.register(flow, id: id, app: app) }
+        // A stop between those steps already forgot every flow, so this one is forgotten too.
+        let registered = locked { () -> Bool in
+            guard stops == stopsBefore else { return false }
+            registry.register(flow, id: id, app: app)
+            return true
+        }
+        if !registered { meter.withMeter { $0.forget(flow: id) } }
     }
 
     func flowTotals(_ id: FlowID, bytesIn: Bytes, bytesOut: Bytes) {
