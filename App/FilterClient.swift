@@ -11,6 +11,8 @@ import Synchronization
     }
 
     private var connection: NSXPCConnection?
+    /// True until the configuration reaches a fresh connection, or after a send the extension may have missed.
+    var needsResync = true
 
     func ping() async throws -> String {
         try await call { service, reply in service.ping(reply: reply) }
@@ -59,6 +61,7 @@ import Synchronization
         connection.setCodeSigningRequirement(requirement)
         connection.remoteObjectInterface = NSXPCInterface(with: LeashFilterService.self)
         connection.invalidationHandler = { [weak self] in Task { @MainActor in self?.drop(connection) } }
+        connection.interruptionHandler = { [weak self] in Task { @MainActor in self?.drop(connection) } }
         connection.resume()
         self.connection = connection
         return connection
@@ -68,6 +71,7 @@ import Synchronization
         guard self.connection === connection else { return }
         connection.invalidate()
         self.connection = nil
+        needsResync = true
     }
 }
 

@@ -55,6 +55,8 @@ public struct AppSnapshot: Codable, Equatable, Sendable {
 
 /// What the extension reports to the app. It names apps, never hosts.
 public struct FilterSnapshot: Codable, Equatable, Sendable {
+    /// False until the app sends a configuration, which a restarted extension no longer has.
+    public var configured: Bool
     public var network: NetworkID?
     public var planID: UUID?
     public var counting: CountingSource
@@ -64,9 +66,10 @@ public struct FilterSnapshot: Codable, Equatable, Sendable {
     public var blockedAttempts: [AppKey: Date]
 
     public init(
-        network: NetworkID?, planID: UUID?, counting: CountingSource, todayTotal: UsageTotals, todayLimit: Bytes?,
-        apps: [AppSnapshot], blockedAttempts: [AppKey: Date]
+        configured: Bool, network: NetworkID?, planID: UUID?, counting: CountingSource, todayTotal: UsageTotals,
+        todayLimit: Bytes?, apps: [AppSnapshot], blockedAttempts: [AppKey: Date]
     ) {
+        self.configured = configured
         self.network = network
         self.planID = planID
         self.counting = counting

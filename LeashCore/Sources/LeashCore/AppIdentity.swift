@@ -111,3 +111,16 @@ private func isReverseDNS(_ identifier: String) -> Bool {
 private func lastComponent(of path: String) -> String {
     path.split(separator: "/").last.map(String.init) ?? path
 }
+
+extension AppKey {
+    /// A name to show when no app bundle gives a better one: the last part of an identifier, or the name itself.
+    public var shortName: String {
+        switch self {
+        case .signed(_, let identifier), .identifier(let identifier):
+            identifier.split(separator: ".").last.map(String.init) ?? identifier
+        case .named(let name): name
+        case .simulator: "iOS Simulator"
+        case .other: "Other"
+        }
+    }
+}
