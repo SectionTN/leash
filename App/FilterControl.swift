@@ -21,6 +21,7 @@ final class FilterControl: NSObject, OSSystemExtensionRequestDelegate {
             case "--enable": await setEnabled(true)
             case "--disable": await setEnabled(false)
             case "--ping": await ping()
+            case "--packets": await setPacketFiltering(remaining.next() == "on")
             case "--configure-json": await configure(json: remaining.next() ?? "")
             case "--snapshot": await printSnapshot()
             default: break
@@ -50,6 +51,22 @@ final class FilterControl: NSObject, OSSystemExtensionRequestDelegate {
             say(enabled ? "filter enabled" : "filter disabled")
         } catch {
             say("filter \(enabled ? "enable" : "disable") failed: \(error)")
+        }
+    }
+
+    /// Saves `filterPackets` only when it changes, so joining the same network twice costs nothing.
+    func setPacketFiltering(_ on: Bool) async {
+        let manager = NEFilterManager.shared()
+        do {
+            try await manager.loadFromPreferences()
+            guard let configuration = manager.providerConfiguration, configuration.filterPackets != on else { return }
+            configuration.filterPackets = on
+            configuration.filterPacketProviderBundleIdentifier = on ? LeashIDs.filterBundleID : nil
+            manager.providerConfiguration = configuration
+            try await manager.saveToPreferences()
+            say(on ? "packet counting on" : "packet counting off")
+        } catch {
+            say("packet counting switch failed: \(error)")
         }
     }
 
