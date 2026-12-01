@@ -86,6 +86,17 @@ public struct TrafficMeter: Sendable {
         connections[state.key] = connection
     }
 
+    /// For a flow the filter can no longer see. Its connection keeps its app while busy and goes once it idles.
+    public mutating func forget(flow: FlowID) {
+        guard let state = flows.removeValue(forKey: flow) else { return }
+        connections[state.key]?.flows.remove(flow)
+    }
+
+    /// For a filter that stops: its sockets can outlive it, but it never reports their closes.
+    public mutating func forgetAllFlows() {
+        for flow in Array(flows.keys) { forget(flow: flow) }
+    }
+
     /// Bytes per app since the last drain. Unlinked bytes go to `.other` once they are older than the link grace.
     public mutating func drain(at date: Date) -> [AppKey: UsageTotals] {
         for (key, var connection) in connections {

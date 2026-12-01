@@ -79,12 +79,12 @@ public struct ConnectionKey: Hashable, Sendable {
     }
 }
 
-/// Reads a frame from the packet filter: an optional link header, then an IPv4 or IPv6 packet.
 /// How a frame starts. The packet provider knows it from the interface type, so only unknown interfaces guess.
 public enum LinkLayer: Sendable {
     case ethernet, detect
 }
 
+/// Reads a frame from the packet filter: an optional link header, then an IPv4 or IPv6 packet.
 public func parsePacket(
     _ frame: UnsafeRawBufferPointer, direction: TrafficDirection, link: LinkLayer = .detect
 ) -> PacketInfo? {

@@ -83,6 +83,25 @@ struct TrafficMeterTests {
         #expect(meter.drain(at: t0 + 26) == [.other: UsageTotals(bytesIn: 100, bytesOut: 0)])
     }
 
+    @Test func aForgottenFlowsConnectionKeepsItsAppWhileBusy() {
+        var meter = TrafficMeter()
+        meter.link(key, flow: flowA, app: claude, at: t0)
+        meter.forgetAllFlows()
+        meter.recordFlowTotals(flow: flowA, bytesIn: 500, bytesOut: 0)
+        meter.record(tcp(in: 100), at: t0 + 20)
+        #expect(meter.drain(at: t0 + 21) == [claude: UsageTotals(bytesIn: 100, bytesOut: 0)])
+    }
+
+    @Test func aForgottenFlowsConnectionIsEvictedOnceIdle() {
+        var meter = TrafficMeter()
+        meter.link(key, flow: flowA, app: claude, at: t0)
+        meter.forgetAllFlows()
+        #expect(meter.drain(at: t0 + 200) == [:])
+        meter.record(tcp(in: 100), at: t0 + 201)
+        #expect(meter.drain(at: t0 + 202) == [:])
+        #expect(meter.drain(at: t0 + 207) == [.other: UsageTotals(bytesIn: 100, bytesOut: 0)])
+    }
+
     @Test func udpTwoFlowsOfOneAppOnOnePort() {
         var meter = TrafficMeter()
         meter.link(.udp(localPort: 5353), flow: flowA, app: dia, at: t0)

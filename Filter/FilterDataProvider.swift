@@ -23,6 +23,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
 
     override func stopFilter(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {
         watcher.stop()
+        engine.stop()
         completionHandler()
     }
 
