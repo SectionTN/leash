@@ -46,6 +46,16 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
             return .drop()
         case .watch:
             engine.watching(flow.identifier, app: app)
+            // Data filtering stalls QUIC downloads, so a UDP flow that already has its port is linked and allowed now.
+            if let socket = flow as? NEFilterSocketFlow, socket.socketProtocol == IPPROTO_UDP,
+                let key = Self.connectionKey(socket)
+            {
+                engine.bound(socket, id: flow.identifier, key: key)
+                let verdict = NEFilterNewFlowVerdict.allow()
+                verdict.statisticsReportFrequency = .medium
+                verdict.shouldReport = true
+                return verdict
+            }
             let verdict = NEFilterNewFlowVerdict.filterDataVerdict(
                 withFilterInbound: false, peekInboundBytes: 0, filterOutbound: true, peekOutboundBytes: 1)
             verdict.statisticsReportFrequency = .medium
