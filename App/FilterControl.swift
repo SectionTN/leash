@@ -3,12 +3,46 @@ import LeashCore
 import NetworkExtension
 import SystemExtensions
 
-/// Installs the system extension and turns the filter on and off.
+/// Installs the system extension, turns the filter on and off, and keeps the extension's configuration in step.
 @MainActor @Observable
 final class FilterControl: NSObject, OSSystemExtensionRequestDelegate {
     var status = "Idle"
+    private(set) var snapshot: FilterSnapshot?
+    private(set) var configuration: FilterConfiguration
+    private(set) var filterEnabled = false
+    /// Set when the saved configuration couldn't be read. The extension keeps its plan until the user edits one.
+    private(set) var storeProblem: String?
     let client = FilterClient()
+    /// dev.sh launches the app with arguments. Then only those run, so the window can't undo a timed revert.
+    let scripted = CommandLine.arguments.dropFirst().contains { $0.hasPrefix("--") }
+    private let file: ConfigurationFile?
     @ObservationIgnored private var pending: CheckedContinuation<Void, Never>?
+    @ObservationIgnored private var managerQueue: Task<Void, Never>?
+    @ObservationIgnored private var packetFiltering: Bool?
+    /// A packet switch that failed is tried again only when the wanted state or the filter changes.
+    @ObservationIgnored private var failedPacketSwitch: Bool?
+
+    /// An unreadable store is moved aside, or kept and never saved over when it can't be moved.
+    override init() {
+        var file = ConfigurationFile.app
+        var problem: String?
+        do {
+            configuration = try file?.load() ?? .empty
+        } catch {
+            configuration = .empty
+            if let aside = try? file?.setAside() {
+                problem = "Leash couldn't read its saved settings and moved them to \(aside.lastPathComponent)."
+            } else {
+                problem =
+                    "Leash couldn't read its saved settings and won't save over them. Move or delete \(file?.url.path ?? "the file")."
+                file = nil
+            }
+        }
+        self.file = file
+        storeProblem = problem
+        super.init()
+        if let problem { say(problem) }
+    }
 
     /// Runs the arguments scripts/dev.sh passes, in order, and quits after --quit.
     func runArguments(_ arguments: [String]) async {
@@ -34,41 +68,191 @@ final class FilterControl: NSObject, OSSystemExtensionRequestDelegate {
         await submit(.activationRequest(forExtensionWithIdentifier: LeashIDs.filterBundleID, queue: .main))
     }
 
+    /// Keeps the saved provider configuration, so turning the filter on doesn't reset packet filtering.
     func setEnabled(_ enabled: Bool) async {
-        let manager = NEFilterManager.shared()
-        do {
-            try await manager.loadFromPreferences()
-            if enabled {
-                let configuration = NEFilterProviderConfiguration()
-                configuration.filterSockets = true
-                configuration.filterPackets = false
-                configuration.filterDataProviderBundleIdentifier = LeashIDs.filterBundleID
-                manager.providerConfiguration = configuration
-                manager.localizedDescription = "Leash"
+        await managed {
+            let manager = NEFilterManager.shared()
+            do {
+                try await manager.loadFromPreferences()
+                if enabled {
+                    let provider = manager.providerConfiguration ?? NEFilterProviderConfiguration()
+                    provider.filterSockets = true
+                    provider.filterDataProviderBundleIdentifier = LeashIDs.filterBundleID
+                    manager.providerConfiguration = provider
+                    manager.localizedDescription = "Leash"
+                }
+                manager.isEnabled = enabled
+                try await manager.saveToPreferences()
+                self.filterEnabled = enabled
+                self.packetFiltering = manager.providerConfiguration?.filterPackets
+                self.failedPacketSwitch = nil
+                self.say(enabled ? "filter enabled" : "filter disabled")
+            } catch {
+                self.say("filter \(enabled ? "enable" : "disable") failed: \(error)")
             }
-            manager.isEnabled = enabled
-            try await manager.saveToPreferences()
-            say(enabled ? "filter enabled" : "filter disabled")
-        } catch {
-            say("filter \(enabled ? "enable" : "disable") failed: \(error)")
         }
     }
 
     /// Saves `filterPackets` only when it changes, so joining the same network twice costs nothing.
     func setPacketFiltering(_ on: Bool) async {
-        let manager = NEFilterManager.shared()
-        do {
-            try await manager.loadFromPreferences()
-            guard let configuration = manager.providerConfiguration, configuration.filterPackets != on else { return }
-            configuration.filterPackets = on
-            configuration.filterPacketProviderBundleIdentifier = on ? LeashIDs.filterBundleID : nil
-            manager.providerConfiguration = configuration
-            try await manager.saveToPreferences()
-            say(on ? "packet counting on" : "packet counting off")
-        } catch {
-            say("packet counting switch failed: \(error)")
+        await managed {
+            let manager = NEFilterManager.shared()
+            do {
+                try await manager.loadFromPreferences()
+                guard let provider = manager.providerConfiguration else {
+                    return self.say("packet counting needs the filter enabled first")
+                }
+                self.packetFiltering = provider.filterPackets
+                self.failedPacketSwitch = nil
+                guard provider.filterPackets != on else { return }
+                provider.filterPackets = on
+                provider.filterPacketProviderBundleIdentifier = on ? LeashIDs.filterBundleID : nil
+                manager.providerConfiguration = provider
+                try await manager.saveToPreferences()
+                self.packetFiltering = on
+                self.say(on ? "packet counting on" : "packet counting off")
+            } catch {
+                self.failedPacketSwitch = on
+                self.say("packet counting switch failed: \(error)")
+            }
         }
     }
+
+    func loadState() async {
+        await managed {
+            let manager = NEFilterManager.shared()
+            try? await manager.loadFromPreferences()
+            self.filterEnabled = manager.isEnabled
+            self.packetFiltering = manager.providerConfiguration?.filterPackets
+        }
+    }
+
+    /// Sends the configuration to a new connection or a restarted extension, and counts packets only on a plan.
+    func refresh() async {
+        do {
+            if client.needsResync, storeProblem == nil { try await send() }
+            var snapshot = try await client.snapshot()
+            // An extension with no configuration has nothing to lose, even to an empty one.
+            if !snapshot.configured {
+                try await send()
+                snapshot = try await client.snapshot()
+            }
+            self.snapshot = snapshot
+            let wanted = snapshot.planID != nil
+            if filterEnabled, packetFiltering != wanted, failedPacketSwitch != wanted {
+                await setPacketFiltering(wanted)
+            }
+        } catch {
+            snapshot = nil
+        }
+    }
+
+    private func send() async throws {
+        try await client.setConfiguration(configuration)
+        client.needsResync = false
+    }
+
+    // MARK: Plan and rules
+
+    /// Apple's basics start Essential. This app and Claude Code start Allowed, so development keeps working.
+    func markPlan(_ network: NetworkID, name: String, size: Bytes, periodDays: Int, startDay: CalendarDay) async {
+        guard !configuration.plans.contains(where: { $0.covers(network) }) else {
+            return say("this network already has a plan")
+        }
+        let plan = Plan(name: name, size: size, periodDays: periodDays, startDay: startDay, networks: [network])
+        var rules: [AppKey: AppRule] = [:]
+        for app in AppleBasics.essentials { rules[app] = AppRule(state: .essential) }
+        for app in Self.allowedFromTheStart { rules[app] = AppRule(state: .allowed) }
+        await update {
+            $0.plans.append(plan)
+            $0.rules[plan.id] = rules
+        }
+    }
+
+    /// Keeps the plan's id, so the usage already counted for it still applies.
+    func editPlan(_ plan: Plan, name: String, size: Bytes, periodDays: Int, startDay: CalendarDay) async {
+        let edited = Plan(
+            id: plan.id, name: name, size: size, periodDays: periodDays, startDay: startDay, networks: plan.networks)
+        await update { configuration in
+            guard let index = configuration.plans.firstIndex(where: { $0.id == plan.id }) else { return }
+            configuration.plans[index] = edited
+        }
+    }
+
+    /// The rule for an app on this plan, read from the configuration so an edit shows before the extension answers.
+    func rule(for app: AppKey) -> AppRule? {
+        guard let planID = snapshot?.planID else { return nil }
+        return effectiveRule(for: app, in: configuration.rules[planID] ?? [:])
+    }
+
+    /// Keeps the app's limit. Nil removes the rule and its limit, so the app is unknown, or Essential for a basic.
+    func setState(_ state: AppState?, for app: AppKey) async {
+        guard let planID = snapshot?.planID else { return }
+        await update { configuration in
+            let limit = configuration.rules[planID]?[app]?.dailyLimit
+            configuration.rules[planID, default: [:]][app] = state.map { AppRule(state: $0, dailyLimit: limit) }
+        }
+    }
+
+    /// Keeps the app's state. A limit on an app without a rule allows it up to that limit.
+    func setLimit(_ limit: Bytes?, for app: AppKey) async {
+        guard let planID = snapshot?.planID else { return }
+        await update { configuration in
+            let state = effectiveRule(for: app, in: configuration.rules[planID] ?? [:])?.state ?? .allowed
+            configuration.rules[planID, default: [:]][app] = AppRule(state: state, dailyLimit: limit)
+        }
+    }
+
+    func addTopUp() async {
+        guard let planID = snapshot?.planID else { return }
+        let day = CalendarDay(Date(), calendar: .current)
+        await update { $0.topUps.append(TopUp(planID: planID, day: day, app: nil, bytes: .defaultTopUp)) }
+    }
+
+    func removePlan() async {
+        guard let planID = snapshot?.planID else { return }
+        await update { configuration in
+            configuration.plans.removeAll { $0.id == planID }
+            configuration.rules[planID] = nil
+            configuration.topUps.removeAll { $0.planID == planID }
+        }
+    }
+
+    /// Claude Code gets one key when the sandbox can read its signature and another when it can't.
+    private static var allowedFromTheStart: [AppKey] {
+        var apps: [AppKey] = [
+            .identifier("com.anthropic.claude-code"),
+            .signed(team: "Q6L2SF6YDW", identifier: "com.anthropic.claude-code"),
+        ]
+        if let team = CodeSigning.ownTeamIdentifier() {
+            apps.append(.signed(team: team, identifier: LeashIDs.appBundleID))
+        }
+        return apps
+    }
+
+    private func update(_ change: (inout FilterConfiguration) -> Void) async {
+        var next = configuration
+        change(&next)
+        await apply(next)
+        await refresh()
+    }
+
+    /// Saves first. A send that fails is repeated by the next refresh.
+    private func apply(_ next: FilterConfiguration) async {
+        do {
+            guard let file else { throw CocoaError(.fileNoSuchFile) }
+            try file.save(next)
+            configuration = next
+            storeProblem = nil
+            try await send()
+            say("configuration applied")
+        } catch {
+            client.needsResync = true
+            say("configuration failed: \(error)")
+        }
+    }
+
+    // MARK: Scripts
 
     func ping() async {
         do {
@@ -80,8 +264,7 @@ final class FilterControl: NSObject, OSSystemExtensionRequestDelegate {
 
     func configure(json: String) async {
         do {
-            try await client.setConfiguration(JSONDecoder.leash.decode(FilterConfiguration.self, from: Data(json.utf8)))
-            say("configuration applied")
+            await apply(try JSONDecoder.leash.decode(FilterConfiguration.self, from: Data(json.utf8)))
         } catch {
             say("configuration failed: \(error)")
         }
@@ -94,6 +277,19 @@ final class FilterControl: NSObject, OSSystemExtensionRequestDelegate {
         } catch {
             say("snapshot failed: \(error)")
         }
+    }
+
+    // MARK: Helpers
+
+    /// One NEFilterManager load and save at a time, so a refresh can't interleave with an enable or a disable.
+    private func managed(_ operation: @escaping @MainActor () async -> Void) async {
+        let previous = managerQueue
+        let task = Task { @MainActor in
+            await previous?.value
+            await operation()
+        }
+        managerQueue = task
+        await task.value
     }
 
     private func submit(_ request: OSSystemExtensionRequest) async {

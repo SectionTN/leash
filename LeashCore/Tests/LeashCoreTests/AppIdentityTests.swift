@@ -124,4 +124,12 @@ struct AppIdentityTests {
         let helper = snapshot("/Users/me/mDNSResponder.app/Contents/MacOS/curl", .apple, "com.apple.curl", outer: fake)
         #expect(appKey(for: helper) == .signed(team: "apple", identifier: "com.apple.curl"))
     }
+
+    @Test func shortNamesReadLikeTheApp() {
+        #expect(AppKey.identifier("com.anthropic.claude-code").shortName == "claude-code")
+        #expect(AppKey.signed(team: "apple", identifier: "com.apple.mDNSResponder").shortName == "mDNSResponder")
+        #expect(AppKey.named("curl").shortName == "curl")
+        #expect(AppKey.simulator.shortName == "iOS Simulator")
+        #expect(AppKey.other.shortName == "Other")
+    }
 }
