@@ -137,7 +137,7 @@ final class Engine: @unchecked Sendable {
                     cut: cuts[app])
             }
             return FilterSnapshot(
-                network: network.network, planID: plan?.id,
+                configured: configured, network: network.network, planID: plan?.id,
                 counting: plan == nil ? .off : packetsRunning ? .packets : .statistics,
                 todayTotal: today.total, todayLimit: plan.map(todayLimit), apps: apps,
                 blockedAttempts: digest.lastAttempts)

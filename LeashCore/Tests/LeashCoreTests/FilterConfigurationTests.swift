@@ -41,7 +41,7 @@ struct FilterConfigurationTests {
 
     var snapshot: FilterSnapshot {
         FilterSnapshot(
-            network: hotspot, planID: plan.id, counting: .packets,
+            configured: true, network: hotspot, planID: plan.id, counting: .packets,
             todayTotal: UsageTotals(bytesIn: 900, bytesOut: 100), todayLimit: .gigabyte,
             apps: [
                 AppSnapshot(
@@ -56,6 +56,13 @@ struct FilterConfigurationTests {
     @Test func snapshotRoundTripsThroughJSON() throws {
         let decoded = try JSONDecoder.leash.decode(FilterSnapshot.self, from: JSONEncoder.leash.encode(snapshot))
         #expect(decoded == snapshot)
+    }
+
+    @Test func snapshotTellsAnUnconfiguredExtension() throws {
+        var unconfigured = snapshot
+        unconfigured.configured = false
+        let decoded = try JSONDecoder.leash.decode(FilterSnapshot.self, from: JSONEncoder.leash.encode(unconfigured))
+        #expect(!decoded.configured)
     }
 
     @Test func snapshotHasNoHostField() throws {
