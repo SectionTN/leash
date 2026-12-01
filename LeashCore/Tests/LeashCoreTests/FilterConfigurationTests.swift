@@ -99,6 +99,14 @@ struct FilterConfigurationTests {
         let decoded = try JSONDecoder.leash.decode(FilterConfiguration.self, from: Data(json.utf8))
         #expect(decoded.plans.first?.correction == nil)
         #expect(decoded.plans.first?.name == "Home 4G")
+        #expect(decoded.pause == nil)
+    }
+
+    @Test func aPauseRoundTrips() throws {
+        var configuration = FilterConfiguration.empty
+        configuration.pause = Pause(mode: .countOnly, until: Date(timeIntervalSince1970: 1_800_000_000))
+        let data = try JSONEncoder.leash.encode(configuration)
+        #expect(try JSONDecoder.leash.decode(FilterConfiguration.self, from: data) == configuration)
     }
 
     @Test func snapshotHasNoHostField() throws {

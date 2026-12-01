@@ -26,6 +26,21 @@ struct DecisionTests {
         #expect(decide(state: .essential, onPlan: true, usage: spent) == .watch)
     }
 
+    @Test func countOnlyWatchesANewApp() {
+        #expect(decide(state: nil, onPlan: true, blocking: false, usage: spent) == .watch)
+    }
+
+    @Test func countOnlyWatchesABlockedAppOverItsLimit() {
+        var usage = spent
+        usage.appLimit = 200 * .megabyte
+        usage.appTodayBytes = 300 * .megabyte
+        #expect(decide(state: .blocked, onPlan: true, blocking: false, usage: usage) == .watch)
+    }
+
+    @Test func countOnlyStillPassesOffThePlan() {
+        #expect(decide(state: nil, onPlan: false, blocking: false, usage: spent) == .pass)
+    }
+
     @Test func appLimitStopsEvenEssentialApps() {
         var usage = fresh
         usage.appLimit = 500 * .megabyte
