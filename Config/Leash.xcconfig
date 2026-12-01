@@ -1,0 +1,2 @@
+// Shared settings. Signing.xcconfig is untracked: copy Signing.xcconfig.example to set your team.
+#include? "Signing.xcconfig"

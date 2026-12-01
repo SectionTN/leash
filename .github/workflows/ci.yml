@@ -13,6 +13,16 @@ jobs:
         with:
           persist-credentials: false
       - name: Lint
-        run: swift format lint --strict --recursive LeashCore
+        run: swift format lint --strict --recursive LeashCore App Filter Shared
       - name: Test
         run: swift test --package-path LeashCore
+  app:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build unsigned
+        run: >-
+          xcodebuild -project Leash.xcodeproj -scheme Leash -configuration Debug -arch arm64
+          -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO build
