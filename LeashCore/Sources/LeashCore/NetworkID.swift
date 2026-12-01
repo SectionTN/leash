@@ -34,3 +34,9 @@ public struct NetworkID: Hashable, Codable, Sendable {
         case interfaceType, gatewayMAC
     }
 }
+
+/// The MAC an IPv6 address's EUI-64 interface identifier was built from: ff:fe in the middle, the U/L bit flipped.
+public func macAddress(fromEUI64 address: [UInt8]) -> [UInt8]? {
+    guard address.count == 16, address[11] == 0xff, address[12] == 0xfe else { return nil }
+    return [address[8] ^ 0x02, address[9], address[10], address[13], address[14], address[15]]
+}

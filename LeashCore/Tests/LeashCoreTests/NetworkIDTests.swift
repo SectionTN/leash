@@ -43,4 +43,15 @@ struct NetworkIDTests {
         #expect(decode("router") == nil)
         #expect(try JSONDecoder().decode(NetworkID.self, from: JSONEncoder().encode(router)) == router)
     }
+
+    @Test func eui64LinkLocalGivesTheRoutersMAC() {
+        let iPhone: [UInt8] = [0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0x48, 0x35, 0x2b, 0xff, 0xfe, 0x5c, 0xc3, 0x64]
+        #expect(macAddress(fromEUI64: iPhone) == [0x4a, 0x35, 0x2b, 0x5c, 0xc3, 0x64])
+    }
+
+    @Test func randomInterfaceIdentifiersGiveNoMAC() {
+        let random: [UInt8] = [0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0x1c, 0x76, 0x1f, 0xbe, 0x75, 0xa7, 0x8f, 0x51]
+        #expect(macAddress(fromEUI64: random) == nil)
+        #expect(macAddress(fromEUI64: [192, 0, 0, 1]) == nil)
+    }
 }
