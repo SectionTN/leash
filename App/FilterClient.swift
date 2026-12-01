@@ -1,4 +1,5 @@
 import Foundation
+import LeashCore
 import Synchronization
 
 /// Talks to the filter extension over the Mach service its Info.plist names. Plain options reach it from the
@@ -6,12 +7,24 @@ import Synchronization
 @MainActor final class FilterClient {
     enum ClientError: Error {
         case noService, unsigned, noProxy
+        case refused(String)
     }
 
     private var connection: NSXPCConnection?
 
     func ping() async throws -> String {
         try await call { service, reply in service.ping(reply: reply) }
+    }
+
+    func setConfiguration(_ configuration: FilterConfiguration) async throws {
+        let json = try JSONEncoder.leash.encode(configuration)
+        let refusal: String? = try await call { service, reply in service.setConfiguration(json, reply: reply) }
+        if let refusal { throw ClientError.refused(refusal) }
+    }
+
+    func snapshot() async throws -> FilterSnapshot {
+        let json: Data = try await call { service, reply in service.snapshot(reply: reply) }
+        return try JSONDecoder.leash.decode(FilterSnapshot.self, from: json)
     }
 
     private func call<Value: Sendable>(
