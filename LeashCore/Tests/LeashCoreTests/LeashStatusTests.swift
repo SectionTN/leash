@@ -32,6 +32,16 @@ struct LeashStatusTests {
         #expect(status(inputs) == .setupNeeded)
     }
 
+    @Test func anUnreadFilterIsLoadingEvenWithNoPlan() {
+        var inputs = ready
+        inputs.filterConfigured = nil
+        inputs.filterEnabled = false
+        inputs.configuration = .empty
+        #expect(status(inputs) == .loading)
+        inputs.configuration = sample.configuration
+        #expect(status(inputs) == .loading)
+    }
+
     @Test func aFilterNeverSetUpWithNoPlanIsSetup() {
         var inputs = ready
         inputs.filterConfigured = false

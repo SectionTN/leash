@@ -15,9 +15,9 @@ public enum LeashStatus: Equatable, Sendable {
 
     /// The first true case wins. Filter off comes before unreachable, since a disabled filter can stop the extension.
     public init(_ inputs: StatusInputs, now: Date, calendar: Calendar) {
-        if inputs.extensionActive == false || (!inputs.filterConfigured && inputs.configuration.plans.isEmpty) {
+        if inputs.extensionActive == false || (inputs.filterConfigured == false && inputs.configuration.plans.isEmpty) {
             self = .setupNeeded
-        } else if inputs.extensionActive == nil {
+        } else if inputs.extensionActive == nil || inputs.filterConfigured == nil {
             self = .loading
         } else if !inputs.filterEnabled {
             self = .filterOff

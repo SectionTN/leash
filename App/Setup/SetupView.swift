@@ -1,0 +1,92 @@
+import ServiceManagement
+import SwiftUI
+
+/// The Set Up Leash window: a welcome, then a three-step checklist read from the live state, then Done.
+struct SetupView: View {
+    static let postponedKey = "setupPostponed"
+
+    let control: FilterControl
+    @AppStorage(Self.postponedKey) private var postponed = false
+    /// A skip counts as finished, so step 3 stays done at the next launch.
+    @AppStorage("setupSkippedPlan") private var skippedPlan = false
+    /// After the first Done, the login switch shows the real setting instead of turning it back on.
+    @AppStorage("setupFinished") private var finishedBefore = false
+    @Environment(\.dismissWindow) private var dismissWindow
+    @State private var started = false
+
+    private var done: [Bool] {
+        [
+            control.setup.phase == .active, control.filterEnabled,
+            skippedPlan || !control.configuration.plans.isEmpty,
+        ]
+    }
+
+    var body: some View {
+        Group {
+            if done.allSatisfy({ $0 }) {
+                SetupDoneView(
+                    glyph: control.status.glyph,
+                    openAtLogin: !finishedBefore || SMAppService.mainApp.status == .enabled, done: finish)
+            } else if !started, !done.contains(true) {
+                WelcomeView(notNow: postpone) { started = true }
+            } else {
+                checklist
+            }
+        }
+        .padding(20)
+        .frame(width: 380)
+        .fixedSize(horizontal: false, vertical: true)
+        .onAppear { control.surface(.setup, visible: true) }
+        .onDisappear { control.surface(.setup, visible: false) }
+    }
+
+    private var checklist: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            StepRow(
+                number: 1, title: "Turn on the Leash extension", doneTitle: "The Leash extension is on", state: state(0)
+            ) {
+                ExtensionStep(setup: control.setup, later: postpone)
+            }
+            Divider()
+            StepRow(
+                number: 2, title: "Allow Leash to filter network content", doneTitle: "Filtering is allowed",
+                state: state(1)
+            ) {
+                FilterStep(control: control, later: postpone)
+            }
+            Divider()
+            StepRow(
+                number: 3, title: "Mark this network as a plan", doneTitle: "Mark this network as a plan",
+                state: state(2)
+            ) {
+                PlanStep(control: control) { skippedPlan = true }
+            }
+        }
+    }
+
+    /// The first step that isn't done is the current one.
+    private func state(_ index: Int) -> StepState {
+        if done[index] { return .done }
+        return done[..<index].allSatisfy({ $0 }) ? .current : .later
+    }
+
+    private func postpone() {
+        postponed = true
+        dismissWindow(id: WindowID.setup.rawValue)
+    }
+
+    private func finish(openAtLogin: Bool) {
+        do {
+            if openAtLogin {
+                try SMAppService.mainApp.register()
+            } else if SMAppService.mainApp.status == .enabled {
+                try SMAppService.mainApp.unregister()
+            }
+        } catch {
+            FileHandle.standardError.write(Data("leash: open at login wasn't changed: \(error)\n".utf8))
+        }
+        finishedBefore = true
+        postponed = false
+        dismissWindow(id: WindowID.setup.rawValue)
+    }
+}

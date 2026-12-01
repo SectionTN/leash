@@ -13,6 +13,9 @@ struct PopoverView: View {
             Text(control.status.accessibilityLabel(locale: .autoupdatingCurrent))
                 .font(.headline)
             Divider()
+            if control.status == .setupNeeded || control.status == .filterOff {
+                Button("Continue Setup") { closeThen { WindowPresenter.show(.setup, using: openWindow) } }
+            }
             Button("Open Leash") { closeThen { WindowPresenter.show(.main, using: openWindow) } }
                 .keyboardShortcut("o")
             Button("Settings…") { closeThen { WindowPresenter.showSettings(using: openSettings) } }
