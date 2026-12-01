@@ -40,6 +40,7 @@ struct DebugView: View {
         .task {
             guard !control.scripted else { return }
             await control.loadState()
+            control.followFilterChanges()
             while !Task.isCancelled {
                 await control.refresh()
                 try? await Task.sleep(for: .seconds(1))

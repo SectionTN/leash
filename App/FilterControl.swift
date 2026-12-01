@@ -21,6 +21,7 @@ final class FilterControl: NSObject, OSSystemExtensionRequestDelegate {
     @ObservationIgnored private var packetFiltering: Bool?
     /// A packet switch that failed is tried again only when the wanted state or the filter changes.
     @ObservationIgnored private var failedPacketSwitch: Bool?
+    @ObservationIgnored private var filterObserver: (any NSObjectProtocol)?
 
     /// An unreadable store is moved aside, or kept and never saved over when it can't be moved.
     override init() {
@@ -124,6 +125,16 @@ final class FilterControl: NSObject, OSSystemExtensionRequestDelegate {
             try? await manager.loadFromPreferences()
             self.filterEnabled = manager.isEnabled
             self.packetFiltering = manager.providerConfiguration?.filterPackets
+        }
+    }
+
+    /// Follows filter changes made outside this window, such as the switch in System Settings.
+    func followFilterChanges() {
+        guard filterObserver == nil else { return }
+        filterObserver = NotificationCenter.default.addObserver(
+            forName: .NEFilterConfigurationDidChange, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in await self?.loadState() }
         }
     }
 
