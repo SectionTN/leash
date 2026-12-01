@@ -2,11 +2,11 @@ public enum AppState: String, Codable, Sendable {
     case allowed, essential, blocked
 }
 
-public enum DropReason: Equatable, Sendable {
+public enum DropReason: Codable, Equatable, Sendable {
     case unknown, blocked, appLimit, allowance
 }
 
-/// `pass` leaves a flow alone. `watch` counts it window by window.
+/// `pass` leaves a flow alone. `watch` links the flow's connection to its app so its packets count, and keeps the flow so it can be cut.
 public enum Verdict: Equatable, Sendable {
     case pass, watch
     case drop(DropReason)
