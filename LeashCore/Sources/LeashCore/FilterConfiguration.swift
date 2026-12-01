@@ -53,9 +53,31 @@ public struct AppSnapshot: Codable, Equatable, Sendable {
     }
 }
 
+/// The plan period the extension works today's allowance out from.
+public struct PeriodSnapshot: Codable, Equatable, Sendable {
+    public var start: CalendarDay
+    /// The day after the period's last.
+    public var end: CalendarDay
+    /// Today included.
+    public var daysLeft: Int
+    /// Leash's own count from the period's first day to today's start.
+    public var countedBeforeToday: Bytes
+    /// The same with the plan's correction. The allowance is worked out from this.
+    public var usedBeforeToday: Bytes
+
+    public init(start: CalendarDay, end: CalendarDay, daysLeft: Int, countedBeforeToday: Bytes, usedBeforeToday: Bytes)
+    {
+        self.start = start
+        self.end = end
+        self.daysLeft = daysLeft
+        self.countedBeforeToday = countedBeforeToday
+        self.usedBeforeToday = usedBeforeToday
+    }
+}
+
 /// What the extension reports to the app. It names apps, never hosts.
 public struct FilterSnapshot: Codable, Equatable, Sendable {
-    /// False until the app sends a configuration, which a restarted extension no longer has.
+    /// False while the extension has no configuration: none was ever sent, or its saved copy couldn't be read.
     public var configured: Bool
     public var network: NetworkID?
     public var planID: UUID?
@@ -64,10 +86,18 @@ public struct FilterSnapshot: Codable, Equatable, Sendable {
     public var todayLimit: Bytes?
     public var apps: [AppSnapshot]
     public var blockedAttempts: [AppKey: Date]
+    /// Nil off a plan.
+    public var period: PeriodSnapshot?
+    /// An interface is up and its network isn't identified yet.
+    public var checkingNetwork: Bool
+    /// macOS marks the current path as expensive, as it does for a hotspot.
+    public var isExpensive: Bool
+    public var storage: StorageHealth
 
     public init(
         configured: Bool, network: NetworkID?, planID: UUID?, counting: CountingSource, todayTotal: UsageTotals,
-        todayLimit: Bytes?, apps: [AppSnapshot], blockedAttempts: [AppKey: Date]
+        todayLimit: Bytes?, apps: [AppSnapshot], blockedAttempts: [AppKey: Date], period: PeriodSnapshot? = nil,
+        checkingNetwork: Bool = false, isExpensive: Bool = false, storage: StorageHealth = .saved
     ) {
         self.configured = configured
         self.network = network
@@ -77,6 +107,28 @@ public struct FilterSnapshot: Codable, Equatable, Sendable {
         self.todayLimit = todayLimit
         self.apps = apps
         self.blockedAttempts = blockedAttempts
+        self.period = period
+        self.checkingNetwork = checkingNetwork
+        self.isExpensive = isExpensive
+        self.storage = storage
+    }
+
+    /// Fields added after the first release decode to their defaults when missing.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            configured: try container.decode(Bool.self, forKey: .configured),
+            network: try container.decodeIfPresent(NetworkID.self, forKey: .network),
+            planID: try container.decodeIfPresent(UUID.self, forKey: .planID),
+            counting: try container.decode(CountingSource.self, forKey: .counting),
+            todayTotal: try container.decode(UsageTotals.self, forKey: .todayTotal),
+            todayLimit: try container.decodeIfPresent(Bytes.self, forKey: .todayLimit),
+            apps: try container.decode([AppSnapshot].self, forKey: .apps),
+            blockedAttempts: try container.decode([AppKey: Date].self, forKey: .blockedAttempts),
+            period: try container.decodeIfPresent(PeriodSnapshot.self, forKey: .period),
+            checkingNetwork: try container.decodeIfPresent(Bool.self, forKey: .checkingNetwork) ?? false,
+            isExpensive: try container.decodeIfPresent(Bool.self, forKey: .isExpensive) ?? false,
+            storage: try container.decodeIfPresent(StorageHealth.self, forKey: .storage) ?? .saved)
     }
 }
 

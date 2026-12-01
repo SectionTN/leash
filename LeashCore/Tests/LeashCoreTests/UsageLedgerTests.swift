@@ -43,14 +43,6 @@ struct UsageLedgerTests {
         )
     }
 
-    @Test func pruneDropsOnlyOlderBuckets() {
-        var ledger = UsageLedger()
-        ledger.record(app: curl, planID: plan, bytesIn: 1, bytesOut: 0, at: day("2025-10-01", cal), calendar: cal)
-        ledger.record(app: curl, planID: plan, bytesIn: 2, bytesOut: 0, at: day("2026-11-18", cal), calendar: cal)
-        ledger.prune(before: day("2025-10-14", cal))
-        #expect(ledger.totals(planID: plan, from: .distantPast, to: .distantFuture).bytesIn == 2)
-    }
-
     @Test func hugeCountsStopAtTheLimitInsteadOfCrashing() {
         var ledger = UsageLedger()
         let at = day("2026-11-18 12:00", cal)

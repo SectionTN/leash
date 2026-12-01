@@ -98,4 +98,19 @@ struct PlanTests {
         #expect(Bytes.gigabyte == 1_000_000_000)
         #expect(Bytes.defaultTopUp == 200_000_000)
     }
+
+    @Test func aPlanSavedBeforeCorrectionsStillDecodes() throws {
+        let json = #"""
+            {"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","name":"Home 4G","size":30000000000,"periodDays":30,
+            "startDay":{"year":2026,"month":11,"day":16},"networks":[]}
+            """#
+        #expect(try JSONDecoder().decode(Plan.self, from: Data(json.utf8)).correction == nil)
+    }
+
+    @Test func aCorrectionRoundTrips() throws {
+        let plan = Plan(
+            name: "Home 4G", size: 30 * .gigabyte, periodDays: 30, startDay: calendarDay("2026-11-16"),
+            correction: UsageCorrection(periodStart: calendarDay("2026-11-16"), bytes: -400 * .megabyte))
+        #expect(try JSONDecoder().decode(Plan.self, from: JSONEncoder().encode(plan)) == plan)
+    }
 }

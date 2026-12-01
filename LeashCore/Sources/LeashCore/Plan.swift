@@ -8,10 +8,12 @@ public struct Plan: Codable, Hashable, Sendable, Identifiable {
     public let periodDays: Int
     public let startDay: CalendarDay
     public let networks: Set<NetworkID>
+    /// The user's fix to Leash's count, so the period matches the carrier's figure.
+    public let correction: UsageCorrection?
 
     public init(
         id: UUID = UUID(), name: String, size: Bytes, periodDays: Int, startDay: CalendarDay,
-        networks: Set<NetworkID> = []
+        networks: Set<NetworkID> = [], correction: UsageCorrection? = nil
     ) {
         self.id = id
         self.name = name
@@ -19,6 +21,7 @@ public struct Plan: Codable, Hashable, Sendable, Identifiable {
         self.periodDays = max(1, periodDays)
         self.startDay = startDay
         self.networks = networks
+        self.correction = correction
     }
 
     /// Goes through the init, so a saved plan without `networks` or with a zero period still decodes to a valid one.
@@ -30,12 +33,13 @@ public struct Plan: Codable, Hashable, Sendable, Identifiable {
             size: try container.decode(Bytes.self, forKey: .size),
             periodDays: try container.decode(Int.self, forKey: .periodDays),
             startDay: try container.decode(CalendarDay.self, forKey: .startDay),
-            networks: try container.decodeIfPresent(Set<NetworkID>.self, forKey: .networks) ?? []
+            networks: try container.decodeIfPresent(Set<NetworkID>.self, forKey: .networks) ?? [],
+            correction: try container.decodeIfPresent(UsageCorrection.self, forKey: .correction)
         )
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, size, periodDays, startDay, networks
+        case id, name, size, periodDays, startDay, networks, correction
     }
 
     public func covers(_ network: NetworkID) -> Bool {
@@ -46,6 +50,11 @@ public struct Plan: Codable, Hashable, Sendable, Identifiable {
     public func period(containing date: Date, calendar: Calendar) -> PlanPeriod {
         let days = span(containing: date, calendar: calendar)
         return PlanPeriod(start: days.first.start(in: calendar), end: days.end.start(in: calendar))
+    }
+
+    /// The first day of the period that holds `date`.
+    public func periodStartDay(containing date: Date, calendar: Calendar) -> CalendarDay {
+        CalendarDay(period(containing: date, calendar: calendar).start, calendar: calendar)
     }
 
     /// Calendar days from `date` to the end of its period, today included.
@@ -78,6 +87,23 @@ public struct Plan: Codable, Hashable, Sendable, Identifiable {
         var fixed = calendar
         fixed.timeZone = .gmt
         return fixed
+    }
+}
+
+/// Bytes added to Leash's own count for one period. Negative when the carrier counted less.
+public struct UsageCorrection: Codable, Hashable, Sendable {
+    public let periodStart: CalendarDay
+    public let bytes: Bytes
+
+    public init(periodStart: CalendarDay, bytes: Bytes) {
+        self.periodStart = periodStart
+        self.bytes = bytes
+    }
+
+    /// The correction that makes the period's total, today included, equal `used`.
+    public static func reaching(_ used: Bytes, period: PeriodSnapshot, todayTotal: Bytes) -> UsageCorrection {
+        let counted = max(0, period.countedBeforeToday).saturatingAdd(max(0, todayTotal))
+        return UsageCorrection(periodStart: period.start, bytes: used.saturatingAdd(-counted))
     }
 }
 

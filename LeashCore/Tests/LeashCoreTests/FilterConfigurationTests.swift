@@ -65,6 +65,42 @@ struct FilterConfigurationTests {
         #expect(!decoded.configured)
     }
 
+    @Test func snapshotWithPeriodRoundTrips() throws {
+        var full = snapshot
+        full.period = PeriodSnapshot(
+            start: CalendarDay(year: 2026, month: 11, day: 16), end: CalendarDay(year: 2026, month: 12, day: 16),
+            daysLeft: 15, countedBeforeToday: 14 * .gigabyte, usedBeforeToday: 15 * .gigabyte)
+        full.checkingNetwork = true
+        full.isExpensive = true
+        full.storage = .failing
+        let decoded = try JSONDecoder.leash.decode(FilterSnapshot.self, from: JSONEncoder.leash.encode(full))
+        #expect(decoded == full)
+    }
+
+    @Test func anOldSnapshotDecodesWithDefaults() throws {
+        var fields = try #require(
+            JSONSerialization.jsonObject(with: JSONEncoder.leash.encode(snapshot)) as? [String: Any])
+        for key in ["period", "checkingNetwork", "isExpensive", "storage"] { fields[key] = nil }
+        let decoded = try JSONDecoder.leash.decode(
+            FilterSnapshot.self, from: JSONSerialization.data(withJSONObject: fields))
+        #expect(decoded.period == nil)
+        #expect(!decoded.checkingNetwork)
+        #expect(!decoded.isExpensive)
+        #expect(decoded.storage == .saved)
+        #expect(decoded.todayTotal == snapshot.todayTotal)
+    }
+
+    @Test func anOldConfigurationDecodes() throws {
+        let json = #"""
+            {"plans":[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","name":"Home 4G","size":30000000000,
+            "periodDays":30,"startDay":{"year":2026,"month":11,"day":16},"networks":[]}],
+            "rules":[],"topUps":[],"countLocalTraffic":false}
+            """#
+        let decoded = try JSONDecoder.leash.decode(FilterConfiguration.self, from: Data(json.utf8))
+        #expect(decoded.plans.first?.correction == nil)
+        #expect(decoded.plans.first?.name == "Home 4G")
+    }
+
     @Test func snapshotHasNoHostField() throws {
         let json = String(decoding: try JSONEncoder.leash.encode(snapshot), as: UTF8.self)
         #expect(!json.contains("remote"))
