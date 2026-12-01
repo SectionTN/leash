@@ -6,7 +6,7 @@ import Synchronization
 /// sandboxed app, so the connection never asks for the privileged bootstrap.
 @MainActor final class FilterClient {
     enum ClientError: Error {
-        case noService, unsigned, noProxy
+        case noService, unsigned, noProxy, timedOut
         case refused(String)
     }
 
@@ -43,9 +43,20 @@ import Synchronization
                 once.resume(throwing: ClientError.noProxy)
                 return
             }
-            body(service) { once.resume(returning: $0) }
+            // A hung extension would stop every later call, so the call gives up and the next one reconnects.
+            let timeout = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: Self.timeout)
+                guard !Task.isCancelled, once.resume(throwing: ClientError.timedOut) else { return }
+                self?.drop(connection)
+            }
+            body(service) { value in
+                once.resume(returning: value)
+                timeout.cancel()
+            }
         }
     }
+
+    private static let timeout = Duration.seconds(5)
 
     private func currentConnection() throws -> NSXPCConnection {
         if let connection { return connection }
@@ -87,7 +98,10 @@ private final class ResumeOnce<Value: Sendable>: Sendable {
         continuation.withLock { $0.take() }?.resume(returning: value)
     }
 
-    func resume(throwing error: any Error) {
-        continuation.withLock { $0.take() }?.resume(throwing: error)
+    /// True when this call resumed the continuation.
+    @discardableResult func resume(throwing error: any Error) -> Bool {
+        guard let continuation = continuation.withLock({ $0.take() }) else { return false }
+        continuation.resume(throwing: error)
+        return true
     }
 }
