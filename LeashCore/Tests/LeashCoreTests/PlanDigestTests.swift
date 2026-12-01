@@ -87,4 +87,33 @@ struct PlanDigestTests {
         configuration.pause = Pause(mode: .countOnly)
         #expect(try #require(sample.digest(nil, configuration)).countOnly)
     }
+
+    @Test func countOnlyHasNoNewAppNotices() throws {
+        var configuration = sample.configuration
+        configuration.pause = Pause(mode: .countOnly)
+        let digest = try #require(sample.digest(nil, configuration))
+        #expect(digest.newAppCount == 0)
+        #expect(digest.notices.allSatisfy { if case .newApp = $0 { false } else { true } })
+    }
+
+    @Test func anAppResetToNewShowsOnlyAsANotice() throws {
+        var configuration = sample.configuration
+        configuration.rules[sample.planID]?[sample.safari] = nil
+        var snapshot = sample.snapshot
+        snapshot.blockedAttempts[sample.safari] = sample.at("14:35")
+        let digest = try #require(sample.digest(snapshot, configuration))
+        #expect(digest.notices.first == .newApp(sample.safari, triedAt: sample.at("14:35")))
+        #expect(!digest.apps.map(\.app).contains(sample.safari))
+    }
+
+    @Test func anAppsTopUpRaisesItsLimitFigure() throws {
+        var configuration = sample.configuration
+        configuration.topUps = [
+            TopUp(planID: sample.planID, day: calendarDay("2026-12-01"), app: sample.xcode, bytes: .defaultTopUp)
+        ]
+        let digest = try #require(sample.digest(nil, configuration))
+        #expect(
+            digest.notices.contains(.limitReached(sample.xcode, limit: 400 * .megabyte, triedAt: sample.at("14:20"))))
+        #expect(digest.apps.first { $0.app == sample.xcode }?.limit == 400 * .megabyte)
+    }
 }

@@ -21,6 +21,17 @@ struct WordingTests {
         #expect(try #require(sample.digest(snapshot)).usedLine(w) == "600 MB of 1.2 GB used")
     }
 
+    @Test func usedNeverReadsAsTheLimitWhileSomeIsLeft() throws {
+        var snapshot = sample.snapshot
+        snapshot.todayLimit = 2 * .gigabyte
+        snapshot.todayTotal = UsageTotals(bytesIn: 1_960 * .megabyte, bytesOut: 0)
+        let digest = try #require(sample.digest(snapshot))
+        #expect(digest.usedLine(w) == "1.9 GB of 2 GB used")
+        #expect(digest.gaugeAccessibility(w) == "Today: 1.9 gigabytes used of 2 gigabytes. 40 megabytes left.")
+        snapshot.todayTotal = UsageTotals(bytesIn: 2 * .gigabyte, bytesOut: 0)
+        #expect(try #require(sample.digest(snapshot)).usedLine(w) == "2 GB of 2 GB used")
+    }
+
     @Test func sumLine() throws {
         #expect(try #require(sample.digest()).sumLine(w) == "13 GB left this morning ÷ 13 days = 1 GB a day")
         var snapshot = sample.snapshot
@@ -61,7 +72,7 @@ struct WordingTests {
 
     @Test func rowNotes() {
         func line(_ app: AppKey, _ rule: AppRule?, _ cut: DropReason?, _ time: String?) -> AppLine {
-            AppLine(app: app, today: 0, rule: rule, cut: cut, triedAt: time.map(sample.at))
+            AppLine(app: app, today: 0, rule: rule, limit: rule?.dailyLimit, cut: cut, triedAt: time.map(sample.at))
         }
         let allowed = AppRule(state: .allowed)
         #expect(

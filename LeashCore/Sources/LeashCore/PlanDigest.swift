@@ -25,6 +25,7 @@ public struct PlanDigest: Equatable, Sendable {
     public var allowance: Bytes { limit.saturatingAdd(-topUp) }
     public var leftThisMorning: Bytes? { period.map { max(0, plan.size.saturatingAdd(-$0.usedBeforeToday)) } }
     public var periodUsed: Bytes? { period.map { $0.usedBeforeToday.saturatingAdd(used) } }
+    public var newAppCount: Int { notices.count { if case .newApp = $0 { true } else { false } } }
 
     /// Nil unless the snapshot is on a plan this configuration holds. Rules come from the configuration, so an edit shows at once.
     public init?(snapshot: FilterSnapshot, configuration: FilterConfiguration, now: Date, calendar: Calendar) {
@@ -35,31 +36,38 @@ public struct PlanDigest: Equatable, Sendable {
         let today = CalendarDay(now, calendar: calendar)
         let attempts = snapshot.blockedAttempts.filter { calendar.isDate($0.value, inSameDayAs: now) }
         let system = AppleBasics.essentials.union([.other])
+        let countOnly = configuration.activePause(at: now)?.mode == .countOnly
+        let extra = appTopUps(configuration.topUps, planID: planID, day: today)
+        let snapshots = Dictionary(snapshot.apps.map { ($0.app, $0) }, uniquingKeysWith: { first, _ in first })
+        func line(_ app: AppKey) -> AppLine {
+            let rule = effectiveRule(for: app, in: rules)
+            return AppLine(
+                app: app, today: snapshots[app]?.today.total ?? 0, rule: rule,
+                limit: rule?.dailyLimit.map { $0.saturatingAdd(extra[app] ?? 0) }, cut: snapshots[app]?.cut,
+                triedAt: attempts[app])
+        }
 
-        let byUse = snapshot.apps.filter { !system.contains($0.app) && $0.today.total > 0 }.sorted {
+        // A new app shows only as a notice, so the list keeps the apps that have a rule.
+        let byUse = snapshot.apps.filter {
+            !system.contains($0.app) && $0.today.total > 0 && effectiveRule(for: $0.app, in: rules) != nil
+        }.sorted {
             $0.today.total != $1.today.total ? $0.today.total > $1.today.total : $0.app.shortName < $1.app.shortName
         }
-        let shown = byUse.prefix(Self.shownApps).map {
-            AppLine(
-                app: $0.app, today: $0.today.total, rule: effectiveRule(for: $0.app, in: rules), cut: $0.cut,
-                triedAt: attempts[$0.app])
-        }
+        let shown = byUse.prefix(Self.shownApps).map { line($0.app) }
         let shownApps = Set(shown.map(\.app))
-        let snapshots = Dictionary(snapshot.apps.map { ($0.app, $0) }, uniquingKeysWith: { first, _ in first })
         let blockedTried = attempts.filter {
             !shownApps.contains($0.key) && effectiveRule(for: $0.key, in: rules)?.state == .blocked
-        }.sorted { $0.value > $1.value }.map {
-            AppLine(
-                app: $0.key, today: snapshots[$0.key]?.today.total ?? 0, rule: effectiveRule(for: $0.key, in: rules),
-                cut: snapshots[$0.key]?.cut, triedAt: $0.value)
-        }
+        }.sorted { $0.value > $1.value }.map { line($0.key) }
 
-        let newApps = attempts.filter { effectiveRule(for: $0.key, in: rules) == nil }.sorted { $0.value > $1.value }
-            .map { Notice.newApp($0.key, triedAt: $0.value) }
+        // Count-only blocks nothing, so an earlier attempt no longer waits for the user.
+        let newApps =
+            countOnly
+            ? []
+            : attempts.filter { effectiveRule(for: $0.key, in: rules) == nil }.sorted { $0.value > $1.value }
+                .map { Notice.newApp($0.key, triedAt: $0.value) }
         let limitCuts = snapshot.apps.filter { $0.cut == .appLimit }.sorted { $0.app.shortName < $1.app.shortName }
             .compactMap { app -> Notice? in
-                guard let limit = effectiveRule(for: app.app, in: rules)?.dailyLimit else { return nil }
-                return .limitReached(app.app, limit: limit, triedAt: attempts[app.app])
+                line(app.app).limit.map { .limitReached(app.app, limit: $0, triedAt: attempts[app.app]) }
             }
 
         self.plan = plan
@@ -70,7 +78,7 @@ public struct PlanDigest: Equatable, Sendable {
         topUp = configuration.topUps.filter { $0.planID == planID && $0.day == today && $0.app == nil }
             .reduce(0) { $0.saturatingAdd($1.bytes) }
         counting = snapshot.counting
-        countOnly = configuration.activePause(at: now)?.mode == .countOnly
+        self.countOnly = countOnly
         notices = newApps + limitCuts
         apps = shown + blockedTried
         systemAndOther = snapshot.apps.filter { system.contains($0.app) }.reduce(0) { $0.saturatingAdd($1.today.total) }
@@ -84,7 +92,13 @@ public struct PlanDigest: Equatable, Sendable {
     }
 
     public func usedLine(_ wording: Wording) -> String {
-        "\(wording.bytes(used)) of \(wording.bytes(limit)) used"
+        "\(usedFigure(wording.bytes)) of \(wording.bytes(limit)) used"
+    }
+
+    /// While some is left, used never reads as the whole limit: 1.96 of 2 GB reads 1.9 GB, beside 40 MB left.
+    private func usedFigure(_ text: (Bytes, FloatingPointRoundingRule) -> String) -> String {
+        let nearest = text(used, .toNearestOrAwayFromZero)
+        return used < limit && nearest == text(limit, .toNearestOrAwayFromZero) ? text(used, .down) : nearest
     }
 
     /// How the day's allowance was worked out. Nil without the period figures.
@@ -102,6 +116,7 @@ public struct PlanDigest: Equatable, Sendable {
 
     /// The gauge as one VoiceOver element.
     public func gaugeAccessibility(_ wording: Wording) -> String {
-        "Today: \(wording.spoken(used)) used of \(wording.spoken(limit)). \(wording.spoken(left, rounding: .down)) left."
+        let usedText = usedFigure(wording.spoken)
+        return "Today: \(usedText) used of \(wording.spoken(limit)). \(wording.spoken(left, rounding: .down)) left."
     }
 }
