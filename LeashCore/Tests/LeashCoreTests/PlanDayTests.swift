@@ -97,4 +97,39 @@ struct PlanDayTests {
         #expect(next.countedBeforeToday == 0)
         #expect(next.today.total == .zero)
     }
+
+    @Test func anEstimateKeepsCountingNewBytes() {
+        let current = PlanDay(
+            plan: hotspot(), day: dec1, countedBeforeToday: 2 * .gigabyte,
+            todayPerApp: [safari: UsageTotals(bytesIn: 100 * .megabyte, bytesOut: 0)])
+        let estimate = PlanDay.estimate(
+            for: hotspot(), from: current, at: day("2026-12-01 10:00", cal),
+            adding: [safari: UsageTotals(bytesIn: 5 * .megabyte, bytesOut: 0)], calendar: cal)
+        #expect(estimate.countedBeforeToday == 2 * .gigabyte)
+        #expect(estimate.today.total.total == 105 * .megabyte)
+    }
+
+    @Test func anEstimateForAnotherPlanStartsFromTheNewBytes() {
+        let other = Plan(name: "Router", size: 100 * .gigabyte, periodDays: 30, startDay: calendarDay("2026-11-03"))
+        let current = PlanDay(
+            plan: hotspot(), day: dec1, countedBeforeToday: 2 * .gigabyte,
+            todayPerApp: [safari: UsageTotals(bytesIn: 100 * .megabyte, bytesOut: 0)])
+        let estimate = PlanDay.estimate(
+            for: other, from: current, at: day("2026-12-01 10:00", cal),
+            adding: [safari: UsageTotals(bytesIn: 5 * .megabyte, bytesOut: 0)], calendar: cal)
+        #expect(estimate.plan == other)
+        #expect(estimate.countedBeforeToday == 0)
+        #expect(estimate.today.total.total == 5 * .megabyte)
+    }
+
+    @Test func anEstimateOnTheNextDayMovesTodayIntoThePeriod() {
+        let current = PlanDay(
+            plan: hotspot(), day: dec1, countedBeforeToday: 2 * .gigabyte,
+            todayPerApp: [safari: UsageTotals(bytesIn: 100 * .megabyte, bytesOut: 0)])
+        let estimate = PlanDay.estimate(
+            for: hotspot(), from: current, at: day("2026-12-02 00:00", cal),
+            adding: [safari: UsageTotals(bytesIn: 5 * .megabyte, bytesOut: 0)], calendar: cal)
+        #expect(estimate.countedBeforeToday == 2_100 * .megabyte)
+        #expect(estimate.today.total.total == 5 * .megabyte)
+    }
 }

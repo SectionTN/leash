@@ -29,6 +29,26 @@ public struct PlanDay: Equatable, Sendable {
             countedBeforeToday: samePeriod ? countedBeforeToday.saturatingAdd(today.total.total) : 0, todayPerApp: [:])
     }
 
+    /// The day worked out in memory while the store can't be read: the last known day of this plan, plus the new bytes.
+    public static func estimate(
+        for plan: Plan, from current: PlanDay?, at date: Date, adding drained: [AppKey: UsageTotals],
+        calendar: Calendar
+    ) -> PlanDay {
+        var estimate: PlanDay
+        if let current, current.plan.id == plan.id {
+            estimate = PlanDay(
+                plan: plan, day: current.today.day, countedBeforeToday: current.countedBeforeToday,
+                todayPerApp: current.today.perApp
+            )
+            .moved(to: date, calendar: calendar)
+        } else {
+            estimate = PlanDay(
+                plan: plan, day: CalendarDay(date, calendar: calendar), countedBeforeToday: 0, todayPerApp: [:])
+        }
+        estimate.add(drained, at: date, calendar: calendar)
+        return estimate
+    }
+
     public mutating func add(_ drained: [AppKey: UsageTotals], at date: Date, calendar: Calendar) {
         today.add(drained, at: date, calendar: calendar)
     }
