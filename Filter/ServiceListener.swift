@@ -1,4 +1,5 @@
 import Foundation
+import LeashCore
 import os
 
 private let logger = Logger(subsystem: "me.sectiontn.leash", category: "service")
@@ -36,5 +37,18 @@ final class ServiceListener: NSObject, NSXPCListenerDelegate, @unchecked Sendabl
 final class FilterService: NSObject, LeashFilterService {
     func ping(reply: @escaping @Sendable (String) -> Void) {
         reply("Leash Filter \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?")")
+    }
+
+    func setConfiguration(_ json: Data, reply: @escaping @Sendable (String?) -> Void) {
+        do {
+            Engine.shared.apply(try JSONDecoder.leash.decode(FilterConfiguration.self, from: json))
+            reply(nil)
+        } catch {
+            reply("the configuration doesn't decode: \(error)")
+        }
+    }
+
+    func snapshot(reply: @escaping @Sendable (Data) -> Void) {
+        reply((try? JSONEncoder.leash.encode(Engine.shared.snapshot())) ?? Data())
     }
 }

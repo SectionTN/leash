@@ -1,4 +1,5 @@
 import AppKit
+import LeashCore
 import NetworkExtension
 import SystemExtensions
 
@@ -20,6 +21,8 @@ final class FilterControl: NSObject, OSSystemExtensionRequestDelegate {
             case "--enable": await setEnabled(true)
             case "--disable": await setEnabled(false)
             case "--ping": await ping()
+            case "--configure-json": await configure(json: remaining.next() ?? "")
+            case "--snapshot": await printSnapshot()
             default: break
             }
         }
@@ -55,6 +58,24 @@ final class FilterControl: NSObject, OSSystemExtensionRequestDelegate {
             say("ping: \(try await client.ping())")
         } catch {
             say("ping failed: \(error)")
+        }
+    }
+
+    func configure(json: String) async {
+        do {
+            try await client.setConfiguration(JSONDecoder.leash.decode(FilterConfiguration.self, from: Data(json.utf8)))
+            say("configuration applied")
+        } catch {
+            say("configuration failed: \(error)")
+        }
+    }
+
+    func printSnapshot() async {
+        do {
+            let json = try JSONEncoder.leash.encode(try await client.snapshot())
+            say("snapshot \(String(decoding: json, as: UTF8.self))")
+        } catch {
+            say("snapshot failed: \(error)")
         }
     }
 
