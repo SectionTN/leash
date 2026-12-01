@@ -292,7 +292,9 @@ final class FilterControl: NSObject, OSSystemExtensionRequestDelegate {
         await task.value
     }
 
+    /// One request at a time, so a second click can't leave the first one waiting forever.
     private func submit(_ request: OSSystemExtensionRequest) async {
+        guard pending == nil else { return say("a request is already running") }
         await withCheckedContinuation { continuation in
             pending = continuation
             request.delegate = self
