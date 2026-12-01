@@ -6,8 +6,6 @@ struct PlanStep: View {
     let control: FilterControl
     let skip: () -> Void
     @Environment(\.openWindow) private var openWindow
-    @State private var draft = PlanDraft()
-    @State private var marking = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -24,7 +22,7 @@ struct PlanStep: View {
                     }
                     buttons { Button("Edit Plan…") { WindowPresenter.show(.main, using: openWindow) } }
                 } else {
-                    form(for: network)
+                    MarkPlanView(control: control, network: network, cancelTitle: "Skip for Now", cancel: skip)
                 }
             } else {
                 Text("Leash can't identify this network").bold()
@@ -39,35 +37,6 @@ struct PlanStep: View {
             Button("Skip for Now", action: skip).keyboardShortcut(.cancelAction)
             Spacer()
             trailing()
-        }
-    }
-
-    private func form(for network: NetworkID) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Is this the network with the data limit? Tell Leash about the plan.")
-            Text("You're on **\(network.interfaceType.displayName)** · router \(network.gatewayMAC)")
-            PlanForm(draft: $draft)
-            Text(
-                "New apps are blocked on this network until you allow them. DNS, certificate checks, push and time keep working."
-            )
-            .foregroundStyle(.secondary)
-            buttons {
-                Button("Mark as Plan") { mark(network) }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!draft.isValid || marking)
-            }
-        }
-    }
-
-    private func mark(_ network: NetworkID) {
-        guard let periodDays = draft.periodDays, draft.isValid else { return }
-        Task {
-            marking = true
-            await control.markPlan(
-                network, name: draft.name.trimmingCharacters(in: .whitespaces), size: draft.size,
-                periodDays: periodDays, startDay: draft.startDay, usedSoFar: draft.used)
-            marking = false
         }
     }
 }

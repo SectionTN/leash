@@ -8,18 +8,20 @@ struct PauseMenu<Label: View>: View {
 
     var body: some View {
         Menu {
-            Button("For 15 Minutes") { pause(.full, minutes: 15) }
-            Button("For 1 Hour") { pause(.full, minutes: 60) }
-            Button("Until I Turn It On") { pause(.full, minutes: nil) }
+            Button("For 15 Minutes") { pause(minutes: 15) }
+            Button("For 1 Hour") { pause(minutes: 60) }
+            Button("Until I Turn It On") { pause(minutes: nil) }
             Divider()
-            Button("Count Only, Don't Block") { pause(.countOnly, minutes: nil) }
+            Button("Count Only, Don't Block") { Task { await control.pause(Pause(mode: .countOnly)) } }
         } label: {
             label()
         }
     }
 
-    private func pause(_ mode: Pause.Mode, minutes: Double?) {
-        let until = minutes.map { Date().addingTimeInterval($0 * 60) }
-        Task { await control.pause(Pause(mode: mode, until: until)) }
+    /// From a timed pause, the minutes are added to its end, so Pause Longer never shortens it.
+    private func pause(minutes: Double?) {
+        let now = Date()
+        let next = Pause.full(minutes: minutes, after: control.configuration.activePause(at: now), now: now)
+        Task { await control.pause(next) }
     }
 }

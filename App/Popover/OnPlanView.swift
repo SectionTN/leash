@@ -26,6 +26,7 @@ struct OnPlanView: View {
                 }
             }
             GaugeView(digest: digest)
+            if digest.countOnly { CountOnlyBox(control: control) }
             if digest.isOver, !digest.countOnly { overBox }
             ScrollView {
                 lists.onGeometryChange(for: CGFloat.self, of: \.size.height) { listHeight = $0 }

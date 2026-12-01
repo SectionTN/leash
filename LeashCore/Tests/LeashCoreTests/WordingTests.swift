@@ -143,4 +143,14 @@ struct WordingTests {
         let photos = AppLine(app: sample.dropbox, today: 0, rule: nil, limit: nil, cut: nil, triedAt: nil)
         #expect(photos.accessibilityLabel(name: "Photos", over: false, wording: w) == "Photos, 0 megabytes today, new.")
     }
+
+    @Test func planLineGivesSizeAndRenewal() throws {
+        let plan = try #require(sample.configuration.plans.first)
+        #expect(w.planLine(plan, on: sample.now) == "30 GB · renews 14 Dec")
+    }
+
+    @Test func pauseTitleGivesItsEnd() {
+        #expect(w.pauseTitle(Pause(mode: .full, until: sample.at("15:10"))) == "Paused until 15:10")
+        #expect(w.pauseTitle(Pause(mode: .full)) == "Paused until you turn it on")
+    }
 }

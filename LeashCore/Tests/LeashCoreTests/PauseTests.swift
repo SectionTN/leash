@@ -4,6 +4,18 @@ import Testing
 @testable import LeashCore
 
 struct PauseTests {
+    @Test func pausingLongerAddsToTheCurrentEnd() {
+        let now = Date(timeIntervalSince1970: 10_000)
+        let running = Pause(mode: .full, until: now.addingTimeInterval(50 * 60))
+        #expect(Pause.full(minutes: 15, after: running, now: now).until == now.addingTimeInterval(65 * 60))
+        let over = Pause(mode: .full, until: now.addingTimeInterval(-60))
+        #expect(Pause.full(minutes: 15, after: over, now: now).until == now.addingTimeInterval(15 * 60))
+        #expect(Pause.full(minutes: 15, after: nil, now: now).until == now.addingTimeInterval(15 * 60))
+        #expect(
+            Pause.full(minutes: 15, after: Pause(mode: .countOnly), now: now).until == now.addingTimeInterval(15 * 60))
+        #expect(Pause.full(minutes: nil, after: running, now: now) == Pause(mode: .full))
+    }
+
     @Test func aTimedPauseEndsAtItsTime() {
         let end = Date(timeIntervalSince1970: 1_000)
         let pause = Pause(mode: .full, until: end)

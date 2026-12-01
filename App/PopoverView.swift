@@ -10,10 +10,17 @@ struct PopoverView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        Group {
+        VStack(alignment: .leading, spacing: 12) {
+            if let movedTo = control.setAsideURL { SettingsUnreadableBanner(movedTo: movedTo) }
             switch control.status {
             case .onPlan(let digest): OnPlanView(digest: digest, control: control, actions: actions)
-            default: other
+            case .paused(let pause): PausedView(pause: pause, control: control, actions: actions)
+            case .notPlan(let network): NotPlanView(network: network, control: control, actions: actions)
+            case .loading: CheckingView(checking: false, actions: actions)
+            case .checkingNetwork: CheckingView(checking: true, actions: actions)
+            case .unreachable: UnreachableView(control: control, actions: actions)
+            case .setupNeeded, .filterOff, .notConnected, .unidentified:
+                StatusMessageView(status: control.status, control: control, actions: actions)
             }
         }
         .padding()
@@ -28,20 +35,6 @@ struct PopoverView: View {
             openSetup: { closeThen { WindowPresenter.show(.setup, using: openWindow) } },
             openSettings: { closeThen { WindowPresenter.showSettings(using: openSettings) } },
             quit: { closeThen { WindowPresenter.quit() } })
-    }
-
-    private var other: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(control.status.accessibilityLabel(locale: .autoupdatingCurrent))
-                .font(.headline)
-            Divider()
-            if control.status == .setupNeeded || control.status == .filterOff {
-                Button("Continue Setup", action: actions.openSetup)
-            }
-            Button("Open Leash", action: actions.openMain).keyboardShortcut("o")
-            Button("Settings…", action: actions.openSettings).keyboardShortcut(",")
-            Button("Quit Leash", action: actions.quit).keyboardShortcut("q")
-        }
     }
 
     /// Closing through dismiss ends the menu bar session, so the next click on the icon opens the popover again.

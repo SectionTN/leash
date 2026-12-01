@@ -10,7 +10,7 @@ struct PopoverHeader<Trailing: View>: View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.system(size: 15, weight: .semibold))
-                Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
+                if !subtitle.isEmpty { Text(subtitle).font(.subheadline).foregroundStyle(.secondary) }
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)

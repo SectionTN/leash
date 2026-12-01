@@ -50,6 +50,18 @@ final class FilterControl {
             now: now, calendar: .autoupdatingCurrent)
     }
 
+    /// The last snapshot arrived today, so its figures can say "today".
+    var snapshotIsToday: Bool {
+        snapshotTime.map { Calendar.autoupdatingCurrent.isDate($0, inSameDayAs: now) } ?? false
+    }
+
+    /// The plan figures from the last snapshot, for states that show the numbers from before they began.
+    var lastDigest: PlanDigest? {
+        snapshot.flatMap {
+            PlanDigest(snapshot: $0, configuration: configuration, now: now, calendar: .autoupdatingCurrent)
+        }
+    }
+
     /// An unreadable store is moved aside, or kept and never saved over when it can't be moved.
     init() {
         var file = ConfigurationFile.app

@@ -53,6 +53,17 @@ public struct Wording: Sendable {
         "\(bytes(left, rounding: .down)) left for \(dayCount(days)). About \(bytes(perDay, rounding: .down)) a day."
     }
 
+    /// "30 GB · renews 14 Dec", for a plan in the popover's list of plans.
+    public func planLine(_ plan: Plan, on now: Date) -> String {
+        let end = plan.period(containing: now, calendar: calendar).end
+        return "\(bytes(plan.size)) · renews \(day(CalendarDay(end, calendar: calendar)))"
+    }
+
+    /// "Paused until 15:10", or until the user turns Leash back on.
+    public func pauseTitle(_ pause: Pause) -> String {
+        pause.until.map { "Paused until \(time($0))" } ?? "Paused until you turn it on"
+    }
+
     /// Turns a visible line's "·" parts into spoken sentences: "Blocked · tried at 14:31" reads "Blocked. Tried at 14:31."
     func sentences(_ parts: [String]) -> String {
         parts.flatMap { $0.components(separatedBy: " · ") }

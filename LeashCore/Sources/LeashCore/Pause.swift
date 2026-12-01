@@ -15,6 +15,13 @@ public struct Pause: Codable, Hashable, Sendable {
         self.until = until
     }
 
+    /// A full pause for some minutes, counted from the end of a timed pause still running so it never ends earlier. Nil minutes is open-ended.
+    public static func full(minutes: Double?, after current: Pause?, now: Date) -> Pause {
+        guard let minutes else { return Pause(mode: .full) }
+        let running = current.flatMap { $0.mode == .full ? $0.until : nil }
+        return Pause(mode: .full, until: max(running ?? now, now).addingTimeInterval(minutes * 60))
+    }
+
     public func isActive(at now: Date) -> Bool {
         until.map { now < $0 } ?? true
     }
