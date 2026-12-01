@@ -60,10 +60,12 @@ public struct PlanDigest: Equatable, Sendable {
         }.sorted { $0.value > $1.value }.map { line($0.key) }
 
         // Count-only blocks nothing, so an earlier attempt no longer waits for the user.
+        // Name order, so a retry never moves an Allow button under the pointer.
         let newApps =
             countOnly
             ? []
-            : attempts.filter { effectiveRule(for: $0.key, in: rules) == nil }.sorted { $0.value > $1.value }
+            : attempts.filter { effectiveRule(for: $0.key, in: rules) == nil }
+                .sorted { $0.key.shortName.localizedStandardCompare($1.key.shortName) == .orderedAscending }
                 .map { Notice.newApp($0.key, triedAt: $0.value) }
         let limitCuts = snapshot.apps.filter { $0.cut == .appLimit }.sorted { $0.app.shortName < $1.app.shortName }
             .compactMap { app -> Notice? in

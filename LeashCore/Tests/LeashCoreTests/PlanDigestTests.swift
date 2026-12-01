@@ -96,13 +96,25 @@ struct PlanDigestTests {
         #expect(digest.notices.allSatisfy { if case .newApp = $0 { false } else { true } })
     }
 
+    @Test func newAppNoticesKeepANameOrderAsAppsRetry() throws {
+        var configuration = sample.configuration
+        configuration.rules[sample.planID]?[sample.safari] = nil
+        var snapshot = sample.snapshot
+        snapshot.blockedAttempts[sample.safari] = sample.at("14:35")
+        let first = try #require(sample.digest(snapshot, configuration)).notices.prefix(2).map(\.app)
+        snapshot.blockedAttempts[sample.dropbox] = sample.at("14:40")
+        let second = try #require(sample.digest(snapshot, configuration)).notices.prefix(2).map(\.app)
+        #expect(first == [sample.dropbox, sample.safari])
+        #expect(second == first)
+    }
+
     @Test func anAppResetToNewShowsOnlyAsANotice() throws {
         var configuration = sample.configuration
         configuration.rules[sample.planID]?[sample.safari] = nil
         var snapshot = sample.snapshot
         snapshot.blockedAttempts[sample.safari] = sample.at("14:35")
         let digest = try #require(sample.digest(snapshot, configuration))
-        #expect(digest.notices.first == .newApp(sample.safari, triedAt: sample.at("14:35")))
+        #expect(digest.notices.contains(.newApp(sample.safari, triedAt: sample.at("14:35"))))
         #expect(!digest.apps.map(\.app).contains(sample.safari))
     }
 

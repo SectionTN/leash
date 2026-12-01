@@ -23,6 +23,13 @@ public struct AppLine: Equatable, Sendable, Identifiable {
         self.triedAt = triedAt
     }
 
+    /// "Xcode, 200 megabytes today, allowed. Cut: reached its 200 megabytes limit."
+    public func accessibilityLabel(name: String, over: Bool, wording: Wording) -> String {
+        let voice = wording.forVoiceOver
+        let head = "\(name), \(voice.bytes(today)) today, \(rule?.state.rawValue ?? "new")"
+        return voice.sentences([head] + [note(over: over, wording: voice)].compactMap { $0 })
+    }
+
     /// The row's second line: why the app is cut, when a blocked app tried, or what kind of app it is.
     public func note(over: Bool, wording: Wording) -> String? {
         let tried = triedAt.map { " · tried at \(wording.time($0))" } ?? ""

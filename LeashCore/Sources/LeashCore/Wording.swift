@@ -10,10 +10,22 @@ public struct Wording: Sendable {
         self.timeZone = timeZone
     }
 
+    /// Byte figures spell their units out, as VoiceOver reads them.
+    public private(set) var unitsInFull = false
+
     public static var current: Wording { Wording(locale: .autoupdatingCurrent, timeZone: .autoupdatingCurrent) }
 
+    /// The same sentences for an accessibility label.
+    public var forVoiceOver: Wording {
+        var voice = self
+        voice.unitsInFull = true
+        return voice
+    }
+
     public func bytes(_ count: Bytes, rounding: FloatingPointRoundingRule = .toNearestOrAwayFromZero) -> String {
-        ByteText.short(count, rounding: rounding, locale: locale)
+        unitsInFull
+            ? ByteText.spoken(count, rounding: rounding, locale: locale)
+            : ByteText.short(count, rounding: rounding, locale: locale)
     }
 
     public func spoken(_ count: Bytes, rounding: FloatingPointRoundingRule = .toNearestOrAwayFromZero) -> String {
@@ -39,6 +51,13 @@ public struct Wording: Sendable {
     /// The setup form's line under the plan fields.
     public func setupSumLine(left: Bytes, days: Int, perDay: Bytes) -> String {
         "\(bytes(left, rounding: .down)) left for \(dayCount(days)). About \(bytes(perDay, rounding: .down)) a day."
+    }
+
+    /// Turns a visible line's "·" parts into spoken sentences: "Blocked · tried at 14:31" reads "Blocked. Tried at 14:31."
+    func sentences(_ parts: [String]) -> String {
+        parts.flatMap { $0.components(separatedBy: " · ") }
+            .map { $0.prefix(1).uppercased(with: locale) + $0.dropFirst() + "." }
+            .joined(separator: " ")
     }
 
     private var calendar: Calendar {

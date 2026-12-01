@@ -22,6 +22,12 @@ public enum Notice: Hashable, Sendable, Identifiable {
         }
     }
 
+    /// "Dropbox is new here. Blocked. Tried at 14:31."
+    public func accessibilityLabel(name: String, wording: Wording) -> String {
+        let voice = wording.forVoiceOver
+        return voice.sentences([title(name: name, wording: voice), detail(voice)])
+    }
+
     public func detail(_ wording: Wording) -> String {
         switch self {
         case .newApp(_, let triedAt): "Blocked · tried at \(wording.time(triedAt))"

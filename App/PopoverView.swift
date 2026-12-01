@@ -7,26 +7,41 @@ struct PopoverView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        Group {
+            switch control.status {
+            case .onPlan(let digest): OnPlanView(digest: digest, control: control, actions: actions)
+            default: other
+            }
+        }
+        .padding()
+        .frame(width: typeSize.isAccessibilitySize ? 400 : 360, alignment: .leading)
+        .onAppear { control.surface(.popover, visible: true) }
+        .onDisappear { control.surface(.popover, visible: false) }
+    }
+
+    private var actions: PopoverActions {
+        PopoverActions(
+            openMain: { closeThen { WindowPresenter.show(.main, using: openWindow) } },
+            openSetup: { closeThen { WindowPresenter.show(.setup, using: openWindow) } },
+            openSettings: { closeThen { WindowPresenter.showSettings(using: openSettings) } },
+            quit: { closeThen { WindowPresenter.quit() } })
+    }
+
+    private var other: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(control.status.accessibilityLabel(locale: .autoupdatingCurrent))
                 .font(.headline)
             Divider()
             if control.status == .setupNeeded || control.status == .filterOff {
-                Button("Continue Setup") { closeThen { WindowPresenter.show(.setup, using: openWindow) } }
+                Button("Continue Setup", action: actions.openSetup)
             }
-            Button("Open Leash") { closeThen { WindowPresenter.show(.main, using: openWindow) } }
-                .keyboardShortcut("o")
-            Button("Settings…") { closeThen { WindowPresenter.showSettings(using: openSettings) } }
-                .keyboardShortcut(",")
-            Button("Quit Leash") { closeThen { WindowPresenter.quit() } }
-                .keyboardShortcut("q")
+            Button("Open Leash", action: actions.openMain).keyboardShortcut("o")
+            Button("Settings…", action: actions.openSettings).keyboardShortcut(",")
+            Button("Quit Leash", action: actions.quit).keyboardShortcut("q")
         }
-        .padding()
-        .frame(width: 360, alignment: .leading)
-        .onAppear { control.surface(.popover, visible: true) }
-        .onDisappear { control.surface(.popover, visible: false) }
     }
 
     /// Closing through dismiss ends the menu bar session, so the next click on the icon opens the popover again.
