@@ -44,6 +44,11 @@ public struct Wording: Sendable {
             Date.FormatStyle(locale: locale, calendar: calendar, timeZone: timeZone).day().month(.abbreviated))
     }
 
+    /// The Settings note on units, with 1,000 grouped the way this Mac writes numbers.
+    public var unitsNote: String {
+        "Leash counts like your carrier does: 1 GB is \(1_000.formatted(.number.locale(locale))) MB."
+    }
+
     public func dayCount(_ count: Int) -> String {
         count == 1 ? "1 day" : "\(count) days"
     }

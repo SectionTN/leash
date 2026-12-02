@@ -7,6 +7,12 @@ struct WordingTests {
     let sample = SampleDay()
     let w = Wording(locale: Locale(identifier: "en_GB"), timeZone: TimeZone(identifier: "UTC")!)
 
+    @Test func unitsNoteGroupsTheFigureForTheLocale() {
+        #expect(w.unitsNote == "Leash counts like your carrier does: 1 GB is 1,000 MB.")
+        let french = Wording(locale: Locale(identifier: "fr_FR"), timeZone: TimeZone(identifier: "UTC")!)
+        #expect(french.unitsNote == "Leash counts like your carrier does: 1 GB is 1\u{202F}000 MB.")
+    }
+
     @Test func headerLine() throws {
         #expect(try #require(sample.digest()).headerLine(w) == "Plan · Wi\u{2011}Fi · renews 14 Dec")
         var configuration = sample.configuration

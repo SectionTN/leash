@@ -1,3 +1,4 @@
+import LeashCore
 import ServiceManagement
 import SwiftUI
 
@@ -20,7 +21,7 @@ struct GeneralSettingsView: View {
                 }
             }
             Section {
-                Text("Leash counts in decimal units, like carriers: 1 GB is 1,000 MB.")
+                Text(Wording.current.unitsNote)
                     .foregroundStyle(.secondary)
             }
         }
