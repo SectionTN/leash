@@ -57,8 +57,20 @@ struct OnPlanView: View {
                     AppRow(line: line, over: digest.isOver, planName: digest.plan.name, control: control)
                 }
                 systemRow
-                Button("All Apps…", action: actions.openMain).buttonStyle(.link)
             }
+            if !digest.blocked.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    heading("Blocked today")
+                    ForEach(digest.blocked) { line in
+                        AppRow(line: line, over: digest.isOver, planName: digest.plan.name, control: control)
+                    }
+                }
+            }
+            Button(
+                digest.moreBlocked > 0 ? "All Apps, \(digest.moreBlocked) More Blocked…" : "All Apps…",
+                action: actions.openMain
+            )
+            .buttonStyle(.link)
         }
     }
 
@@ -72,7 +84,7 @@ struct OnPlanView: View {
 
     private var systemRow: some View {
         HStack(spacing: 10) {
-            Image(systemName: "gearshape.2").frame(width: 24, height: 24).foregroundStyle(.secondary)
+            Image(nsImage: NSImage(named: NSImage.computerName) ?? NSImage()).resizable().frame(width: 24, height: 24)
             VStack(alignment: .leading, spacing: 1) {
                 Text("System and other")
                 Text("DNS, certificates, push, time, unclaimed bytes").font(.caption).foregroundStyle(.secondary)

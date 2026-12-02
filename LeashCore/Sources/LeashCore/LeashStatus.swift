@@ -14,7 +14,10 @@ public enum LeashStatus: Equatable, Sendable {
     case onPlan(PlanDigest)
 
     /// The first true case wins. Filter off comes before unreachable, since a disabled filter can stop the extension.
-    public init(_ inputs: StatusInputs, now: Date, calendar: Calendar) {
+    /// `name` gives the name the user sees for an app, for the lists that sort by it.
+    public init(
+        _ inputs: StatusInputs, now: Date, calendar: Calendar, name: (AppKey) -> String = { $0.shortName }
+    ) {
         if inputs.extensionActive == false || (inputs.filterConfigured == false && inputs.configuration.plans.isEmpty) {
             self = .setupNeeded
         } else if inputs.extensionActive == nil || inputs.filterConfigured == nil {
@@ -26,14 +29,15 @@ public enum LeashStatus: Equatable, Sendable {
         } else if inputs.reachable == nil {
             self = .loading
         } else if let snapshot = inputs.snapshot {
-            self = Self.onNetwork(snapshot, inputs: inputs, now: now, calendar: calendar)
+            self = Self.onNetwork(snapshot, inputs: inputs, now: now, calendar: calendar, name: name)
         } else {
             self = .loading
         }
     }
 
     private static func onNetwork(
-        _ snapshot: FilterSnapshot, inputs: StatusInputs, now: Date, calendar: Calendar
+        _ snapshot: FilterSnapshot, inputs: StatusInputs, now: Date, calendar: Calendar,
+        name: (AppKey) -> String
     ) -> LeashStatus {
         if let pause = inputs.configuration.activePause(at: now), pause.mode == .full { return .paused(pause) }
         if snapshot.checkingNetwork { return .checkingNetwork }
@@ -41,7 +45,7 @@ public enum LeashStatus: Equatable, Sendable {
         guard snapshot.planID != nil else { return .notPlan(network) }
         guard
             let digest = PlanDigest(
-                snapshot: snapshot, configuration: inputs.configuration, now: now, calendar: calendar)
+                snapshot: snapshot, configuration: inputs.configuration, now: now, calendar: calendar, name: name)
         else { return .loading }
         return .onPlan(digest)
     }

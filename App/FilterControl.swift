@@ -47,7 +47,7 @@ final class FilterControl {
             StatusInputs(
                 extensionActive: setup.isActive, filterConfigured: filterConfigured, filterEnabled: filterEnabled,
                 reachable: reachable, snapshot: snapshot, configuration: configuration, connected: connected),
-            now: now, calendar: .leash)
+            now: now, calendar: .leash, name: { AppPresentation.of($0).name })
     }
 
     /// The last snapshot arrived today, so its figures can say "today".
@@ -58,7 +58,9 @@ final class FilterControl {
     /// The plan figures from the last snapshot, for states that show the numbers from before they began.
     var lastDigest: PlanDigest? {
         snapshot.flatMap {
-            PlanDigest(snapshot: $0, configuration: configuration, now: now, calendar: .leash)
+            PlanDigest(
+                snapshot: $0, configuration: configuration, now: now, calendar: .leash,
+                name: { AppPresentation.of($0).name })
         }
     }
 

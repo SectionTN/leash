@@ -4,6 +4,8 @@ import Foundation
 public struct PlanDigest: Equatable, Sendable {
     /// How many apps the popover lists by use. The main window shows the rest.
     public static let shownApps = 5
+    /// How many blocked apps that tried today the popover lists. The main window shows the rest.
+    public static let shownBlocked = 3
 
     public var plan: Plan
     public var network: NetworkID
@@ -16,7 +18,12 @@ public struct PlanDigest: Equatable, Sendable {
     public var counting: CountingSource
     public var countOnly: Bool
     public var notices: [Notice]
+    /// The apps using the most data today, whatever their state.
     public var apps: [AppLine]
+    /// Blocked apps that tried today, newest first.
+    public var blocked: [AppLine]
+    /// Blocked apps that tried today beyond the ones listed.
+    public var moreBlocked: Int
     /// The Apple basics and the bytes no app claimed, shown as one row.
     public var systemAndOther: Bytes
 
@@ -28,7 +35,11 @@ public struct PlanDigest: Equatable, Sendable {
     public var newAppCount: Int { notices.count { if case .newApp = $0 { true } else { false } } }
 
     /// Nil unless the snapshot is on a plan this configuration holds. Rules come from the configuration, so an edit shows at once.
-    public init?(snapshot: FilterSnapshot, configuration: FilterConfiguration, now: Date, calendar: Calendar) {
+    /// `name` gives the name the user sees, so lists sort the way they read.
+    public init?(
+        snapshot: FilterSnapshot, configuration: FilterConfiguration, now: Date, calendar: Calendar,
+        name: (AppKey) -> String = { $0.shortName }
+    ) {
         guard let planID = snapshot.planID, let network = snapshot.network, let limit = snapshot.todayLimit,
             let plan = configuration.plans.first(where: { $0.id == planID })
         else { return nil }
@@ -47,11 +58,16 @@ public struct PlanDigest: Equatable, Sendable {
                 triedAt: attempts[app])
         }
 
-        // A new app shows only as a notice, so the list keeps the apps that have a rule.
+        func byName(_ first: AppKey, _ second: AppKey) -> Bool {
+            name(first).localizedStandardCompare(name(second)) == .orderedAscending
+        }
+
+        // A new app waits as a notice, but count-only lets it through, so its data shows in the list.
         let byUse = snapshot.apps.filter {
-            !system.contains($0.app) && $0.today.total > 0 && effectiveRule(for: $0.app, in: rules) != nil
+            !system.contains($0.app) && $0.today.total > 0
+                && (countOnly || effectiveRule(for: $0.app, in: rules) != nil)
         }.sorted {
-            $0.today.total != $1.today.total ? $0.today.total > $1.today.total : $0.app.shortName < $1.app.shortName
+            $0.today.total != $1.today.total ? $0.today.total > $1.today.total : byName($0.app, $1.app)
         }
         let shown = byUse.prefix(Self.shownApps).map { line($0.app) }
         let shownApps = Set(shown.map(\.app))
@@ -65,9 +81,9 @@ public struct PlanDigest: Equatable, Sendable {
             countOnly
             ? []
             : attempts.filter { effectiveRule(for: $0.key, in: rules) == nil }
-                .sorted { $0.key.shortName.localizedStandardCompare($1.key.shortName) == .orderedAscending }
+                .sorted { byName($0.key, $1.key) }
                 .map { Notice.newApp($0.key, triedAt: $0.value) }
-        let limitCuts = snapshot.apps.filter { $0.cut == .appLimit }.sorted { $0.app.shortName < $1.app.shortName }
+        let limitCuts = snapshot.apps.filter { $0.cut == .appLimit }.sorted { byName($0.app, $1.app) }
             .compactMap { app -> Notice? in
                 line(app.app).limit.map { .limitReached(app.app, limit: $0, triedAt: attempts[app.app]) }
             }
@@ -82,7 +98,9 @@ public struct PlanDigest: Equatable, Sendable {
         counting = snapshot.counting
         self.countOnly = countOnly
         notices = newApps + limitCuts
-        apps = shown + blockedTried
+        apps = shown
+        blocked = Array(blockedTried.prefix(Self.shownBlocked))
+        moreBlocked = max(0, blockedTried.count - Self.shownBlocked)
         systemAndOther = snapshot.apps.filter { system.contains($0.app) }.reduce(0) { $0.saturatingAdd($1.today.total) }
     }
 
