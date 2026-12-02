@@ -69,7 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switch alert.runModal() {
         case .alertFirstButtonReturn: quitNow()
         case .alertSecondButtonReturn: turnOffThenQuit()
-        default: stayOpen()
+        default: stayOpen(closing: alert.window)
         }
     }
 
@@ -89,12 +89,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 "The filter is still on, so Leash stays open. Try again, or turn it off in System Settings."
             WindowPresenter.comeForwardForAlert()
             alert.runModal()
-            stayOpen()
+            stayOpen(closing: alert.window)
         }
     }
 
-    private func stayOpen() {
+    /// The alert is still on screen when its answer comes back, so it doesn't count as a window left open.
+    private func stayOpen(closing alertWindow: NSWindow) {
         deciding = false
-        WindowPresenter.stayInMenuBar()
+        WindowPresenter.stayInMenuBar(closing: alertWindow)
     }
 }

@@ -26,8 +26,8 @@ enum WindowPresenter {
     }
 
     /// After a cancelled quit, an app with no window open goes back to the menu bar alone.
-    static func stayInMenuBar() {
-        if !hasOpenWindow(besides: nil) { NSApp.setActivationPolicy(.accessory) }
+    static func stayInMenuBar(closing alertWindow: NSWindow) {
+        if !hasOpenWindow(besides: alertWindow) { NSApp.setActivationPolicy(.accessory) }
     }
 
     /// A minimized window still counts, so it isn't stranded without a Dock icon.
