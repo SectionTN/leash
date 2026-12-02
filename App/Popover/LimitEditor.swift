@@ -50,7 +50,13 @@ struct LimitEditor: View {
         }
         .padding()
         .frame(width: 280)
-        // Inside the menu bar panel this popover gets the keyboard only when it takes it, and Esc closes just it.
+        // Inside the menu bar popover this one gets the keyboard only when it takes it.
         .background(PopoverKeyFocus { dismiss() })
+        // Esc in the focused field closes just this editor, even while the outer popover holds the key window.
+        .onExitCommand { dismiss() }
+        // The outer popover edits this field, so its untitled window's first responder is reset or its Esc stops working.
+        .onDisappear {
+            if let window = NSApp.keyWindow, !window.styleMask.contains(.titled) { window.makeFirstResponder(nil) }
+        }
     }
 }

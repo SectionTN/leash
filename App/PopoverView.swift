@@ -4,7 +4,8 @@ import SwiftUI
 /// The window under the menu bar icon. It reports itself while open, so the numbers refresh every second.
 struct PopoverView: View {
     let control: FilterControl
-    @Environment(\.dismiss) private var dismiss
+    let close: () -> Void
+    let quit: () -> Void
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -25,10 +26,9 @@ struct PopoverView: View {
         }
         .padding()
         .frame(width: typeSize.isAccessibilitySize ? 400 : 360, alignment: .leading)
-        .background(PopoverKeyFocus { dismiss() })
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
             // A window opened from a menu shortcut comes in front, so the popover gets out of its way.
-            if (note.object as? NSWindow)?.styleMask.contains(.titled) == true { dismiss() }
+            if (note.object as? NSWindow)?.styleMask.contains(.titled) == true { close() }
         }
         .onAppear { control.surface(.popover, visible: true) }
         .onDisappear { control.surface(.popover, visible: false) }
@@ -36,15 +36,15 @@ struct PopoverView: View {
 
     private var actions: PopoverActions {
         PopoverActions(
-            openMain: { closeThen { WindowPresenter.show(.main, using: openWindow) } },
-            openSetup: { closeThen { WindowPresenter.show(.setup, using: openWindow) } },
-            openSettings: { closeThen { WindowPresenter.showSettings(using: openSettings) } },
-            quit: { closeThen { WindowPresenter.quit() } })
+            openMain: { thenClose { WindowPresenter.show(.main, using: openWindow) } },
+            openSetup: { thenClose { WindowPresenter.show(.setup, using: openWindow) } },
+            openSettings: { thenClose { WindowPresenter.showSettings(using: openSettings) } },
+            quit: { thenClose(quit) })
     }
 
-    /// Closing through dismiss ends the menu bar session, so the next click on the icon opens the popover again.
-    private func closeThen(_ action: () -> Void) {
-        dismiss()
+    /// The action runs while the popover still holds the click, which macOS needs to bring Leash forward.
+    private func thenClose(_ action: () -> Void) {
         action()
+        close()
     }
 }

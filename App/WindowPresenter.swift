@@ -19,12 +19,6 @@ enum WindowPresenter {
         comeForward(withDockIcon: true)
     }
 
-    /// Comes forward inside the click, since macOS grants activation only while it handles the user's input.
-    static func quit() {
-        comeForward(withDockIcon: true)
-        NSApp.terminate(nil)
-    }
-
     /// After a cancelled quit, an app with no window open goes back to the menu bar alone.
     static func stayInMenuBar(closing alertWindow: NSWindow) {
         if !hasOpenWindow(besides: alertWindow) { NSApp.setActivationPolicy(.accessory) }

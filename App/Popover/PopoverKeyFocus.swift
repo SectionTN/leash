@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The menu bar panel takes the keyboard only when a text field is clicked, so the popover claims it when it opens.
+/// A popover opened inside the menu bar popover takes the keyboard only when its text field is clicked, so it claims it.
 struct PopoverKeyFocus: NSViewRepresentable {
     let onEscape: () -> Void
 
