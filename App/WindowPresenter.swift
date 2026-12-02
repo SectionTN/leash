@@ -24,6 +24,13 @@ enum WindowPresenter {
         if !hasOpenWindow(besides: alertWindow) { NSApp.setActivationPolicy(.accessory) }
     }
 
+    /// A menu opened in the popover activates Leash, so with no window open the keyboard goes back to the app the user was in.
+    static func handBack(to app: NSRunningApplication?) {
+        guard NSApp.isActive, !hasOpenWindow(besides: nil), let app, app != .current else { return }
+        NSApp.yieldActivation(to: app)
+        app.activate()
+    }
+
     /// A minimized window still counts, so it isn't stranded without a Dock icon.
     private static func hasOpenWindow(besides closing: NSWindow?) -> Bool {
         NSApp.windows.contains {

@@ -11,6 +11,8 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     private let popover = NSPopover()
     private var shownGlyph: MenuBarGlyph?
     private var shownLabel: String?
+    /// The app the user was in when the popover opened.
+    private var frontApp: NSRunningApplication?
 
     init(control: FilterControl, quit: @escaping () -> Void) {
         self.control = control
@@ -46,6 +48,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         // Without a preferred size the popover opens far below the icon.
         host.sizingOptions = [.preferredContentSize]
         popover.contentViewController = host
+        frontApp = NSWorkspace.shared.frontmostApplication
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         // Key without activating Leash, so its shortcuts and Esc work while the front app stays in front.
         host.view.window?.makeKey()
@@ -56,6 +59,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         // A close that lands after a quick reopen leaves the new view alone.
         guard !popover.isShown else { return }
         popover.contentViewController = nil
+        WindowPresenter.handBack(to: frontApp)
     }
 
     /// Redraws the glyph and the VoiceOver label when the status they show changes.
