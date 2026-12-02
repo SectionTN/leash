@@ -10,6 +10,8 @@ struct UnreachableView: View {
 
     var body: some View {
         let time = control.snapshotTime.map(wording.time)
+        // Only a plan has numbers to show below.
+        let numbersTime = control.lastDigest == nil ? nil : time
         PopoverFrame(
             title: control.lastDigest?.plan.name ?? "Leash", subtitle: time.map { "Last update \($0)" } ?? "",
             actions: actions
@@ -18,15 +20,21 @@ struct UnreachableView: View {
                 Label("Leash can't reach its extension", systemImage: "exclamationmark.triangle")
             } description: {
                 Text(
-                    (time.map { "The numbers below are from \($0). " } ?? "")
+                    (numbersTime.map { "The numbers below are from \($0). " } ?? "")
                         + "Blocking may still be on, using your last settings.")
             } actions: {
-                Button("Try Again") { Task { await control.refresh() } }
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-                Button("Open Setup…", action: actions.openSetup)
+                VStack(spacing: 8) {
+                    Button("Try Again") { Task { await control.refresh() } }
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                    HStack {
+                        Button("Open Setup…", action: actions.openSetup)
+                        // macOS holds every connection while the extension is stuck, and turning the filter off frees them.
+                        Button("Turn Off Filter") { Task { await control.setEnabled(false) } }
+                    }
+                }
             }
-            if let time, let digest = control.lastDigest {
+            if let time = numbersTime, let digest = control.lastDigest {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("At \(time)")
                     Text("\(digest.usedLine(wording))\(control.snapshotIsToday ? " today" : "")").monospacedDigit()
@@ -34,9 +42,12 @@ struct UnreachableView: View {
                 .foregroundStyle(.secondary)
                 .opacity(0.7)
             }
-            Text("This can happen after a macOS update, when the extension needs approval again.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Text(
+                "If nothing loads, Turn Off Filter gets your Mac back online. "
+                    + "This can happen after a macOS update, when the extension needs approval again."
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
         } leading: {
             EmptyView()
         }
