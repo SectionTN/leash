@@ -139,6 +139,8 @@ final class FilterControl {
     /// The first surface to appear gets fresh numbers at once.
     func surface(_ surface: Surface, visible isVisible: Bool) {
         if isVisible {
+            // The first frame reads the clock too, so a pause that just ended never shows as running.
+            now = Date()
             if visible.isEmpty { sleeper?.cancel() }
             visible.insert(surface)
         } else {
