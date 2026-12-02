@@ -16,23 +16,23 @@ struct StatusMessageView: View {
                 EmptyView()
             }
         case .filterOff:
-            PopoverFrame(title: "Leash", subtitle: "Filter off", actions: actions) {
+            PopoverFrame(title: "Leash", subtitle: "Off", actions: actions) {
                 ContentUnavailableView {
                     Label {
-                        Text("The filter is off")
+                        Text("Leash is off")
                     } icon: {
                         GlyphIcon(glyph: .off)
                     }
                 } description: {
                     Text(
-                        "Leash isn't counting or blocking on any network. The filter was turned off or removed in System Settings."
+                        "Leash isn't counting or blocking on any network."
                     )
                 } actions: {
-                    Button("Turn On") { Task { await control.setEnabled(true) } }
+                    Button("Turn On Leash") { Task { await control.setEnabled(true) } }
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                 }
-                Text("macOS may ask you to allow filtering again.").font(.caption).foregroundStyle(.secondary)
+                Text("macOS may ask you to allow Leash again.").font(.caption).foregroundStyle(.secondary)
             } leading: {
                 EmptyView()
             }
@@ -40,7 +40,7 @@ struct StatusMessageView: View {
             PopoverFrame(title: "Leash", subtitle: "Not connected", actions: actions) {
                 ContentUnavailableView(
                     "You're not connected", systemImage: "wifi.slash",
-                    description: Text("Join your hotspot or router, and Leash checks it."))
+                    description: Text("Join your hotspot or Wi‑Fi, and Leash checks it."))
             } leading: {
                 EmptyView()
             }
@@ -49,7 +49,7 @@ struct StatusMessageView: View {
                 ContentUnavailableView {
                     Label("Leash can't identify this network", systemImage: "questionmark.circle")
                 } description: {
-                    Text("It knows a network by its router, and can't see one here yet. Wait a moment or reconnect.")
+                    Text("Leash can't tell which network this is yet. Wait a moment or reconnect.")
                 } actions: {
                     Button("Try Again") { Task { await control.refresh() } }
                 }
@@ -62,7 +62,7 @@ struct StatusMessageView: View {
     /// The three setup steps with their state, and the way back into the setup window.
     private var setup: some View {
         let done = [control.setup.phase == .active, control.filterEnabled, !control.configuration.plans.isEmpty]
-        let steps = ["The extension is on", "Allow Leash to filter network content", "Mark a network as a plan"]
+        let steps = ["Turn on Leash in System Settings", "Allow Leash to filter network content", "Add your data plan"]
         return VStack(alignment: .leading, spacing: 10) {
             Text("Finish setting up Leash").font(.headline)
             Text("Nothing is counted or blocked yet.").foregroundStyle(.secondary)

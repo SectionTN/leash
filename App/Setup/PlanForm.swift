@@ -9,10 +9,10 @@ struct PlanForm: View {
         VStack(alignment: .leading, spacing: 10) {
             Form {
                 TextField("Name", text: $draft.name)
-                TextField("Size (GB)", text: $draft.sizeText)
+                TextField("Data in the plan (GB)", text: $draft.sizeText)
                 TextField("Renews every (days)", text: $draft.periodText)
                 DatePicker("Started on", selection: $draft.startDate, displayedComponents: .date)
-                TextField("Used so far (GB)", text: $draft.usedText)
+                TextField("Already used (GB)", text: $draft.usedText)
             }
             if let line = draft.sumLine(now: Date(), wording: .current) {
                 Text(line).bold().monospacedDigit()

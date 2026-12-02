@@ -104,10 +104,10 @@ public struct PlanDigest: Equatable, Sendable {
         systemAndOther = snapshot.apps.filter { system.contains($0.app) }.reduce(0) { $0.saturatingAdd($1.today.total) }
     }
 
-    /// "Plan · Wi‑Fi · renews 14 Dec"
+    /// "Data plan · Wi‑Fi · renews 14 Dec"
     public func headerLine(_ wording: Wording) -> String {
-        let head = "Plan · \(network.interfaceType.displayName)"
-        if countOnly { return head + " · counting only" }
+        let head = "Data plan · \(network.interfaceType.displayName)"
+        if countOnly { return head + " · just counting" }
         return period.map { head + " · renews \(wording.day($0.end))" } ?? head
     }
 
@@ -126,12 +126,12 @@ public struct PlanDigest: Equatable, Sendable {
         guard let period, let leftThisMorning else { return nil }
         let left = wording.bytes(leftThisMorning, rounding: .down)
         let perDay = wording.bytes(allowance, rounding: .down)
-        return "\(left) left this morning ÷ \(wording.dayCount(period.daysLeft)) = \(perDay) a day"
+        return "\(left) left for \(wording.dayCount(period.daysLeft)), so \(perDay) a day"
     }
 
     public func topUpLine(_ wording: Wording) -> String? {
         guard topUp > 0 else { return nil }
-        return "Includes a \(wording.bytes(topUp)) top-up. Tomorrow's allowance is worked out again from what's left."
+        return "Includes \(wording.bytes(topUp)) you added today. Tomorrow's data is worked out again from what's left."
     }
 
     /// The gauge as one VoiceOver element.

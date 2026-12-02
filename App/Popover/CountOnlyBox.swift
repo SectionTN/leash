@@ -8,7 +8,7 @@ struct CountOnlyBox: View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "eye").foregroundStyle(.secondary).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 6) {
-                Text("Counting only").bold()
+                Text("Just counting").bold()
                 Text("Leash counts every app and blocks none until you turn blocking back on.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

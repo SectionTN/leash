@@ -23,10 +23,10 @@ public struct AppLine: Equatable, Sendable, Identifiable {
         self.triedAt = triedAt
     }
 
-    /// "Xcode, 200 megabytes today, allowed. Cut: reached its 200 megabytes limit."
+    /// "Xcode, 200 megabytes today, allowed. Stopped: used its 200 megabytes today."
     public func accessibilityLabel(name: String, over: Bool, wording: Wording) -> String {
         let voice = wording.forVoiceOver
-        let head = "\(name), \(voice.bytes(today)) today, \(rule?.state.rawValue ?? "new")"
+        let head = "\(name), \(voice.bytes(today)) today, \((rule?.state.title ?? "New").lowercased())"
         return voice.sentences([head] + [note(over: over, wording: voice)].compactMap { $0 })
     }
 
@@ -35,14 +35,14 @@ public struct AppLine: Equatable, Sendable, Identifiable {
         let tried = triedAt.map { " · tried at \(wording.time($0))" } ?? ""
         switch cut {
         case .unknown: return "Blocked: new app" + tried
-        case .appLimit: return "Cut: reached its " + (limit.map { wording.bytes($0) + " " } ?? "") + "limit"
-        case .allowance: return "Cut: today's allowance used up" + tried
+        case .appLimit: return "Stopped: used its " + (limit.map { wording.bytes($0) + " " } ?? "limit ") + "today"
+        case .allowance: return "Stopped: today's data is used up" + tried
         case .blocked, nil: break
         }
         if rule?.state == .blocked { return triedAt.map { "Tried at \(wording.time($0))" } }
-        if over, rule?.state == .essential { return "Essential · still working" }
+        if over, rule?.state == .essential { return "Always allowed · still working" }
         switch app {
-        case .named, .identifier: return "Command-line tool"
+        case .named, .identifier: return "Runs without a window"
         case .signed, .simulator, .other: return nil
         }
     }

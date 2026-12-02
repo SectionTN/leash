@@ -11,20 +11,20 @@ struct NotPlanView: View {
     private var wording: Wording { .current }
 
     var body: some View {
-        PopoverFrame(title: network.interfaceType.networkTitle, subtitle: "Not a plan", actions: actions) {
+        PopoverFrame(title: network.interfaceType.networkTitle, subtitle: "No data plan", actions: actions) {
             if marking {
                 MarkPlanView(control: control, network: network, cancelTitle: "Cancel") { marking = false }
             } else {
                 ContentUnavailableView {
                     Label {
-                        Text("This network isn't a plan")
+                        Text("No data plan on this network")
                     } icon: {
                         GlyphIcon(glyph: .idle)
                     }
                 } description: {
-                    Text("Leash is doing nothing here. If this network has a data limit, mark it as a plan.")
+                    Text("Leash isn't counting or blocking here. If this network has a data limit, add its data plan.")
                 } actions: {
-                    Button("Mark as Plan…") { marking = true }
+                    Button("Add Data Plan…") { marking = true }
                 }
                 if !control.configuration.plans.isEmpty { plans }
             }
@@ -35,7 +35,7 @@ struct NotPlanView: View {
 
     private var plans: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Your plans")
+            Text("Your data plans")
                 .font(.caption.weight(.semibold))
                 .textCase(.uppercase)
                 .foregroundStyle(.secondary)

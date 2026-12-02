@@ -15,9 +15,6 @@ struct PopoverFooter: View {
                 Spacer()
                 Button("Open Leash", action: actions.openMain).keyboardShortcut("o")
             }
-            if digest.counting == .packets {
-                Text("Counting every packet").font(.caption).foregroundStyle(.secondary)
-            }
         }
     }
 }

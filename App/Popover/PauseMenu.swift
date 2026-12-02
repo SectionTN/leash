@@ -12,7 +12,7 @@ struct PauseMenu<Label: View>: View {
             Button("For 1 Hour") { pause(minutes: 60) }
             Button("Until I Turn It On") { pause(minutes: nil) }
             Divider()
-            Button("Count Only, Don't Block") { Task { await control.pause(Pause(mode: .countOnly)) } }
+            Button("Just Count, Don't Block") { Task { await control.pause(Pause(mode: .countOnly)) } }
         } label: {
             label()
         }

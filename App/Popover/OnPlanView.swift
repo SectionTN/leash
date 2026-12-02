@@ -49,7 +49,7 @@ struct OnPlanView: View {
             }
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    heading("Apps today")
+                    heading("Using data today")
                     Spacer()
                     Text(wording.bytes(digest.used)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
                 }
@@ -86,15 +86,15 @@ struct OnPlanView: View {
         HStack(spacing: 10) {
             Image(nsImage: NSImage(named: NSImage.computerName) ?? NSImage()).resizable().frame(width: 24, height: 24)
             VStack(alignment: .leading, spacing: 1) {
-                Text("System and other")
-                Text("DNS, certificates, push, time, unclaimed bytes").font(.caption).foregroundStyle(.secondary)
+                Text("macOS")
+                Text("What your Mac needs to stay online").font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
             Text(wording.bytes(digest.systemAndOther)).monospacedDigit().foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
-            "System and other, \(wording.forVoiceOver.bytes(digest.systemAndOther)) today. DNS, certificates, push, time, unclaimed bytes."
+            "macOS, \(wording.forVoiceOver.bytes(digest.systemAndOther)) today. What your Mac needs to stay online."
         )
     }
 
@@ -103,8 +103,8 @@ struct OnPlanView: View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
             VStack(alignment: .leading, spacing: 6) {
-                Text("Today's allowance is used up").bold()
-                Text("Apps are cut until midnight. Essential apps still work.").foregroundStyle(.secondary)
+                Text("Today's data is used up").bold()
+                Text("Apps are stopped until midnight. Always Allowed apps still work.").foregroundStyle(.secondary)
                 Button("Add 200 MB") { Task { await control.addTopUp() } }.buttonStyle(.borderedProminent)
             }
         }
@@ -115,8 +115,8 @@ struct OnPlanView: View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
             VStack(alignment: .leading, spacing: 6) {
-                Text("Estimating from flow statistics").bold()
-                Text("Packet counting didn't start, so totals may run a little low.").foregroundStyle(.secondary)
+                Text("Counts may be a little low").bold()
+                Text("Leash couldn't start its exact count. Try again to fix it.").foregroundStyle(.secondary)
                 Button("Try Again") { Task { await control.retryPacketCounting() } }
             }
         }

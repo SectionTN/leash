@@ -13,8 +13,8 @@ struct StateMenu: View {
         Menu {
             Toggle("Allowed", isOn: choosing(.allowed))
             Toggle(isOn: choosing(.essential)) {
-                Text("Essential")
-                Text("Skips the day's allowance")
+                Text("Always Allowed")
+                Text("Keeps working when today's data runs out")
             }
             Toggle("Blocked", isOn: choosing(.blocked))
             Divider()
@@ -26,7 +26,7 @@ struct StateMenu: View {
                 Button("Add 200 MB Today") { Task { await control.addTopUp(for: line.app) } }
             }
             Divider()
-            Button("Reset to New") { set(nil) }
+            Button("Ask Me Again") { set(nil) }
         } label: {
             Label {
                 Text(Self.title(of: line.rule?.state))
@@ -39,9 +39,7 @@ struct StateMenu: View {
 
     static func title(of state: AppState?) -> String {
         switch state {
-        case .allowed: "Allowed"
-        case .essential: "Essential"
-        case .blocked: "Blocked"
+        case .some(let state): state.title
         case nil: "New"
         }
     }

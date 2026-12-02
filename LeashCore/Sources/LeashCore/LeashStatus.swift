@@ -66,20 +66,22 @@ public enum LeashStatus: Equatable, Sendable {
     public func accessibilityLabel(locale: Locale) -> String {
         switch self {
         case .loading: return "Leash"
-        case .setupNeeded, .filterOff, .unreachable: return "Leash, needs attention"
-        case .paused: return "Leash, off"
+        case .setupNeeded: return "Leash, needs setup"
+        case .filterOff: return "Leash, off"
+        case .unreachable: return "Leash, not responding"
+        case .paused: return "Leash, paused"
         case .checkingNetwork: return "Leash, checking this network"
         case .notConnected: return "Leash, not connected"
         case .unidentified: return "Leash, can't identify this network"
-        case .notPlan: return "Leash, not a plan"
+        case .notPlan: return "Leash, no data plan here"
         case .onPlan(let digest):
             let left = ByteText.spoken(digest.left, rounding: .down, locale: locale) + " left today"
             // Count-only cuts nothing, so being over or having new apps isn't news there.
-            if digest.countOnly { return "Leash, counting only, \(left)" }
-            if digest.isOver { return "Leash, today's allowance is used up" }
+            if digest.countOnly { return "Leash, just counting, \(left)" }
+            if digest.isOver { return "Leash, today's data is used up" }
             let count = digest.newAppCount
             if count > 0 { return "Leash, \(count) new \(count == 1 ? "app" : "apps") blocked, \(left)" }
-            return "Leash, counting, \(left)"
+            return "Leash, \(left)"
         }
     }
 }

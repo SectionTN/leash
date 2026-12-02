@@ -6,9 +6,9 @@ struct WelcomeView: View {
     let setUp: () -> Void
 
     private let points = [
-        "It counts every packet, so its numbers match your carrier's.",
+        "It counts everything, so its numbers match your carrier's.",
         "New apps stay blocked until you allow them.",
-        "It counts bytes per app. It doesn't record sites or content.",
+        "It counts how much each app uses. It doesn't record sites or what you do.",
     ]
 
     var body: some View {
@@ -19,7 +19,7 @@ struct WelcomeView: View {
                 .accessibilityHidden(true)
             Text("Keep your Mac inside your data plan").font(.title2.bold())
             Text(
-                "On a network you mark as a plan, Leash counts what each app uses and blocks the apps you don't need. On every other network it does nothing."
+                "On the network with your data plan, Leash counts what each app uses and blocks the apps you don't need. On every other network it does nothing."
             )
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(points, id: \.self) { point in

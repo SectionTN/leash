@@ -11,12 +11,12 @@ struct PlanStep: View {
         VStack(alignment: .leading, spacing: 10) {
             if !control.connected {
                 Text("You're not connected").bold()
-                Text("Join your hotspot or router, then come back to this step.")
+                Text("Join your hotspot or Wi‑Fi, then come back to this step.")
                 buttons {}
             } else if let network = control.snapshot?.network {
                 // The extension's answer decides, since the app's own copy of the plans can be the one that was lost.
                 if control.snapshot?.planID != nil {
-                    Text("This network already has a plan").bold()
+                    Text("This network already has a data plan").bold()
                     if let plan = control.configuration.plans.first(where: { $0.covers(network) }) {
                         Text("It's part of \(plan.name).")
                     }
@@ -26,7 +26,7 @@ struct PlanStep: View {
                 }
             } else {
                 Text("Leash can't identify this network").bold()
-                Text("It knows a network by its router, and can't see one here yet. Wait a moment or reconnect.")
+                Text("Leash can't tell which network this is yet. Wait a moment or reconnect.")
                 buttons { Button("Try Again") { Task { await control.refresh() } } }
             }
         }

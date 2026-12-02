@@ -35,7 +35,7 @@ struct LimitEditor: View {
                     .accessibilityLabel("Megabytes a day")
                 Text("MB a day")
             }
-            Text("On \(planName) only. An Essential app obeys its own limit too.")
+            Text("Only on \(planName). Always Allowed apps stop at their limit too.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

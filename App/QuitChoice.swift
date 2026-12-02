@@ -15,8 +15,8 @@ enum QuitChoice: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .ask: "Ask"
-        case .keepFiltering: "Keep Filtering"
-        case .turnFilterOff: "Turn the Filter Off"
+        case .keepFiltering: "Keep Limiting Data"
+        case .turnFilterOff: "Turn Leash Off"
         }
     }
 }
