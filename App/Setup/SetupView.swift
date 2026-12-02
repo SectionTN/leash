@@ -27,7 +27,7 @@ struct SetupView: View {
                 SetupDoneView(
                     glyph: control.status.glyph,
                     openAtLogin: !finishedBefore || SMAppService.mainApp.status == .enabled, done: finish)
-            } else if !started, !done.contains(true) {
+            } else if !started, !control.setup.isStarted, !done.contains(true) {
                 WelcomeView(notNow: postpone) { started = true }
             } else {
                 checklist

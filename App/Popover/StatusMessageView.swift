@@ -77,7 +77,8 @@ struct StatusMessageView: View {
             }
             HStack {
                 Spacer()
-                Button(done.contains(true) ? "Continue Setup" : "Set Up Leash", action: actions.openSetup)
+                let continuing = done.contains(true) || control.setup.isStarted
+                Button(continuing ? "Continue Setup" : "Set Up Leash", action: actions.openSetup)
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             }

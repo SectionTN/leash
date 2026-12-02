@@ -17,6 +17,8 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
     private(set) var phase = Phase.unknown
     /// Nil until macOS has answered.
     var isActive: Bool? { phase == .unknown ? nil : phase == .active }
+    /// The user has asked for the extension once, so setup goes back to its checklist instead of the welcome.
+    var isStarted: Bool { phase != .unknown && phase != .notInstalled }
     @ObservationIgnored var log: (String) -> Void = { _ in }
     @ObservationIgnored private var pending: CheckedContinuation<Void, Never>?
     @ObservationIgnored private var kind = Kind.properties
