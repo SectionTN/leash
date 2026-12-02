@@ -24,6 +24,8 @@ final class KeyOnShowView: NSView {
     /// Esc reaches a Cancel button first, so a form in the popover cancels before the popover closes.
     private func handle(_ event: NSEvent) -> NSEvent? {
         guard let window, event.window === window, event.keyCode == 53 else { return event }
+        // Esc first cancels what an input method is still composing, as in Japanese or Chinese typing.
+        if let editor = window.firstResponder as? NSTextView, editor.hasMarkedText() { return event }
         if !window.performKeyEquivalent(with: event) { onEscape() }
         return nil
     }
