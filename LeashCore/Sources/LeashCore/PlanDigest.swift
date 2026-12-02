@@ -51,11 +51,7 @@ public struct PlanDigest: Equatable, Sendable {
         let extra = appTopUps(configuration.topUps, planID: planID, day: today)
         let snapshots = Dictionary(snapshot.apps.map { ($0.app, $0) }, uniquingKeysWith: { first, _ in first })
         func line(_ app: AppKey) -> AppLine {
-            let rule = effectiveRule(for: app, in: rules)
-            return AppLine(
-                app: app, today: snapshots[app]?.today.total ?? 0, rule: rule,
-                limit: rule?.dailyLimit.map { $0.saturatingAdd(extra[app] ?? 0) }, cut: snapshots[app]?.cut,
-                triedAt: attempts[app])
+            PlanApps.line(for: app, rules: rules, snapshots: snapshots, extra: extra, attempts: attempts)
         }
 
         func byName(_ first: AppKey, _ second: AppKey) -> Bool {
