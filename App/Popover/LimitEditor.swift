@@ -11,6 +11,7 @@ struct LimitEditor: View {
     let set: (Bytes?) -> Void
     /// Text, so the figure is read on every keystroke instead of only on Return.
     @State private var text: String
+    @Environment(\.dismiss) private var dismiss
 
     init(appName: String, planName: String, limit: Bytes?, set: @escaping (Bytes?) -> Void) {
         self.appName = appName
@@ -49,5 +50,7 @@ struct LimitEditor: View {
         }
         .padding()
         .frame(width: 280)
+        // Inside the menu bar panel this popover gets the keyboard only when it takes it, and Esc closes just it.
+        .background(PopoverKeyFocus { dismiss() })
     }
 }
