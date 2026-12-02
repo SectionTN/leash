@@ -25,6 +25,11 @@ struct PopoverView: View {
         }
         .padding()
         .frame(width: typeSize.isAccessibilitySize ? 400 : 360, alignment: .leading)
+        .background(PopoverKeyFocus { dismiss() })
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
+            // A window opened from a menu shortcut comes in front, so the popover gets out of its way.
+            if (note.object as? NSWindow)?.styleMask.contains(.titled) == true { dismiss() }
+        }
         .onAppear { control.surface(.popover, visible: true) }
         .onDisappear { control.surface(.popover, visible: false) }
     }

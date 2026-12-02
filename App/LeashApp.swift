@@ -28,5 +28,6 @@ struct LeashApp: App {
         Settings {
             SettingsView()
         }
+        .commands { CommandGroup(replacing: .appSettings) { SettingsCommand() } }
     }
 }
