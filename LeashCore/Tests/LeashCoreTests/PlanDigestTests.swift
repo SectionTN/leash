@@ -120,6 +120,18 @@ struct PlanDigestTests {
         #expect(digest.notices.prefix(2).map(\.app) == [sample.safari, sample.dropbox])
     }
 
+    @Test func noticesWithTheSameNameKeepOneOrder() throws {
+        let keys: [AppKey] = (0..<6).map { .signed(team: "T\($0)", identifier: "node") }
+        var snapshot = sample.snapshot
+        for key in keys { snapshot.blockedAttempts[key] = sample.at("14:30") }
+        let expected = keys.sorted { String(describing: $0) < String(describing: $1) }
+        let digest = try #require(
+            PlanDigest(
+                snapshot: snapshot, configuration: sample.configuration, now: sample.now, calendar: sample.utc,
+                name: { _ in "Node" }))
+        #expect(digest.notices.map(\.app).filter(keys.contains) == expected)
+    }
+
     @Test func countOnlyIsReadFromTheConfiguration() throws {
         var configuration = sample.configuration
         configuration.pause = Pause(mode: .countOnly)

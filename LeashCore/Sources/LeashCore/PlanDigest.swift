@@ -59,7 +59,12 @@ public struct PlanDigest: Equatable, Sendable {
         }
 
         func byName(_ first: AppKey, _ second: AppKey) -> Bool {
-            name(first).localizedStandardCompare(name(second)) == .orderedAscending
+            switch name(first).localizedStandardCompare(name(second)) {
+            case .orderedAscending: true
+            case .orderedDescending: false
+            // Two apps can share a name, so the key settles it and the rows never swap between refreshes.
+            case .orderedSame: String(describing: first) < String(describing: second)
+            }
         }
 
         // A new app waits as a notice, but count-only lets it through, so its data shows in the list.
