@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The header's More button. Its shortcuts also work while the popover is open, through the popover's own buttons.
+/// The header's More button. Its shortcuts also work while the popover is open, through the footer and the app menu.
 struct MoreMenu: View {
     let actions: PopoverActions
 
