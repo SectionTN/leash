@@ -33,11 +33,12 @@ import Synchronization
         _ body: (LeashFilterService, @escaping @Sendable (Value) -> Void) -> Void
     ) async throws -> Value {
         let connection = try currentConnection()
+        let id = ObjectIdentifier(connection)
         return try await withCheckedThrowingContinuation { continuation in
             let once = ResumeOnce(continuation)
-            let proxy = connection.remoteObjectProxyWithErrorHandler { [weak self] error in
+            let proxy = connection.remoteObjectProxyWithErrorHandler { @Sendable [weak self] error in
                 once.resume(throwing: error)
-                Task { @MainActor in self?.drop(connection) }
+                Task { @MainActor in self?.drop(id) }
             }
             guard let service = proxy as? LeashFilterService else {
                 once.resume(throwing: ClientError.noProxy)
@@ -47,7 +48,7 @@ import Synchronization
             let timeout = Task { @MainActor [weak self] in
                 try? await Task.sleep(for: Self.timeout)
                 guard !Task.isCancelled, once.resume(throwing: ClientError.timedOut) else { return }
-                self?.drop(connection)
+                self?.drop(id)
             }
             body(service) { value in
                 once.resume(returning: value)
@@ -71,15 +72,17 @@ import Synchronization
         let connection = NSXPCConnection(machServiceName: name, options: [])
         connection.setCodeSigningRequirement(requirement)
         connection.remoteObjectInterface = NSXPCInterface(with: LeashFilterService.self)
-        connection.invalidationHandler = { [weak self] in Task { @MainActor in self?.drop(connection) } }
-        connection.interruptionHandler = { [weak self] in Task { @MainActor in self?.drop(connection) } }
+        // XPC runs its handlers on its own queue, so they are Sendable and hop to the main actor.
+        let id = ObjectIdentifier(connection)
+        connection.invalidationHandler = { @Sendable [weak self] in Task { @MainActor in self?.drop(id) } }
+        connection.interruptionHandler = { @Sendable [weak self] in Task { @MainActor in self?.drop(id) } }
         connection.resume()
         self.connection = connection
         return connection
     }
 
-    private func drop(_ connection: NSXPCConnection) {
-        guard self.connection === connection else { return }
+    private func drop(_ id: ObjectIdentifier) {
+        guard let connection, ObjectIdentifier(connection) == id else { return }
         connection.invalidate()
         self.connection = nil
         needsResync = true
