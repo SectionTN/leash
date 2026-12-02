@@ -61,7 +61,10 @@ final class FilterControl: NSObject, OSSystemExtensionRequestDelegate {
             case "--snapshot": await printSnapshot()
             case "--used-so-far":
                 await refresh()
-                guard let gigabytes = Double(remaining.next() ?? ""), gigabytes >= 0 else {
+                // An infinite or huge figure would trap when it turns into bytes.
+                guard let gigabytes = Double(remaining.next() ?? ""), gigabytes.isFinite,
+                    (0...1_000_000).contains(gigabytes)
+                else {
                     say("--used-so-far needs gigabytes")
                     break
                 }

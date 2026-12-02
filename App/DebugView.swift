@@ -377,7 +377,8 @@ private struct PlanSheet: View {
     }
 
     private var valid: Bool {
-        let usedIsValid = usedText.trimmingCharacters(in: .whitespaces).isEmpty || used != nil
+        // A field the network change disabled no longer counts, since Save leaves its value out.
+        let usedIsValid = !canSetUsed || usedText.trimmingCharacters(in: .whitespaces).isEmpty || used != nil
         return !name.trimmingCharacters(in: .whitespaces).isEmpty && size != nil && periodDays != nil && usedIsValid
     }
 
