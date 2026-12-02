@@ -25,7 +25,7 @@ final class Engine: @unchecked Sendable {
     let blocking = Atomic<Bool>(true)
 
     private let lock = NSLock()
-    private let calendar = Calendar.autoupdatingCurrent
+    private let calendar = Calendar.leash
     private let queue = DispatchQueue(label: "me.sectiontn.leash.engine")
     /// Disk writes run here, never under the lock.
     private let storage = DispatchQueue(label: "me.sectiontn.leash.storage")

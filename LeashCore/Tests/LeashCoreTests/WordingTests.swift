@@ -13,6 +13,19 @@ struct WordingTests {
         #expect(french.unitsNote == "Leash counts like your carrier does: 1 GB is 1\u{202F}000 MB.")
     }
 
+    @Test func daysShowInTheUserCalendar() {
+        let utc = TimeZone(identifier: "UTC")!
+        let hijri = Wording(locale: Locale(identifier: "en_US@calendar=islamic-umalqura"), timeZone: utc)
+        let day = CalendarDay(year: 2026, month: 12, day: 2)
+        var islamic = Calendar(identifier: .islamicUmmAlQura)
+        islamic.timeZone = utc
+        let midnight = Date(timeIntervalSince1970: 1_796_169_600)
+        let expected = midnight.formatted(
+            Date.FormatStyle(locale: hijri.locale, calendar: islamic, timeZone: utc).day().month(.abbreviated))
+        #expect(hijri.day(day) == expected)
+        #expect(hijri.day(day) != "Dec 2")
+    }
+
     @Test func headerLine() throws {
         #expect(try #require(sample.digest()).headerLine(w) == "Plan · Wi\u{2011}Fi · renews 14 Dec")
         var configuration = sample.configuration

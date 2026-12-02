@@ -38,10 +38,12 @@ public struct Wording: Sendable {
             Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: timeZone))
     }
 
-    /// A day and short month, such as 14 Dec.
+    /// A day and short month, such as 14 Dec, in the calendar the user reads.
     public func day(_ day: CalendarDay) -> String {
-        day.start(in: calendar).formatted(
-            Date.FormatStyle(locale: locale, calendar: calendar, timeZone: timeZone).day().month(.abbreviated))
+        var shown = locale.calendar
+        shown.timeZone = timeZone
+        return day.start(in: calendar).formatted(
+            Date.FormatStyle(locale: locale, calendar: shown, timeZone: timeZone).day().month(.abbreviated))
     }
 
     /// The Settings note on units, with 1,000 grouped the way this Mac writes numbers.

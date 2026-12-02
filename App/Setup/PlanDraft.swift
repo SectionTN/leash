@@ -24,12 +24,12 @@ struct PlanDraft {
 
     var size: Bytes { Self.bytes(sizeGB ?? 0) }
     var used: Bytes? { usedGB.map(Self.bytes) }
-    var startDay: CalendarDay { CalendarDay(startDate, calendar: .autoupdatingCurrent) }
+    var startDay: CalendarDay { CalendarDay(startDate, calendar: .leash) }
 
     /// "13 GB left for 13 days. About 1 GB a day." Nil until the fields make a plan.
     func sumLine(now: Date, wording: Wording) -> String? {
         guard isValid, let periodDays else { return nil }
-        let calendar = Calendar.autoupdatingCurrent
+        let calendar = Calendar.leash
         let plan = Plan(name: name, size: size, periodDays: periodDays, startDay: startDay)
         let usedBefore = used ?? 0
         return wording.setupSumLine(

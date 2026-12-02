@@ -47,18 +47,18 @@ final class FilterControl {
             StatusInputs(
                 extensionActive: setup.isActive, filterConfigured: filterConfigured, filterEnabled: filterEnabled,
                 reachable: reachable, snapshot: snapshot, configuration: configuration, connected: connected),
-            now: now, calendar: .autoupdatingCurrent)
+            now: now, calendar: .leash)
     }
 
     /// The last snapshot arrived today, so its figures can say "today".
     var snapshotIsToday: Bool {
-        snapshotTime.map { Calendar.autoupdatingCurrent.isDate($0, inSameDayAs: now) } ?? false
+        snapshotTime.map { Calendar.leash.isDate($0, inSameDayAs: now) } ?? false
     }
 
     /// The plan figures from the last snapshot, for states that show the numbers from before they began.
     var lastDigest: PlanDigest? {
         snapshot.flatMap {
-            PlanDigest(snapshot: $0, configuration: configuration, now: now, calendar: .autoupdatingCurrent)
+            PlanDigest(snapshot: $0, configuration: configuration, now: now, calendar: .leash)
         }
     }
 
@@ -373,7 +373,7 @@ final class FilterControl {
     /// Adds the default top-up for today, to the whole plan or to one app's own limit.
     func addTopUp(for app: AppKey? = nil) async {
         guard let planID = editablePlanID else { return }
-        let day = CalendarDay(Date(), calendar: .current)
+        let day = CalendarDay(Date(), calendar: .leash)
         await update { $0.topUps.append(TopUp(planID: planID, day: day, app: app, bytes: .defaultTopUp)) }
     }
 
