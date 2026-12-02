@@ -11,6 +11,8 @@ import Synchronization
     }
 
     private var connection: NSXPCConnection?
+    /// Numbers each connection, so a late handler from an old one never drops a newer one at the same address.
+    private var generation: UInt64 = 0
     /// True until the configuration reaches a fresh connection, or after a send the extension may have missed.
     var needsResync = true
 
@@ -33,7 +35,7 @@ import Synchronization
         _ body: (LeashFilterService, @escaping @Sendable (Value) -> Void) -> Void
     ) async throws -> Value {
         let connection = try currentConnection()
-        let id = ObjectIdentifier(connection)
+        let id = generation
         return try await withCheckedThrowingContinuation { continuation in
             let once = ResumeOnce(continuation)
             let proxy = connection.remoteObjectProxyWithErrorHandler { @Sendable [weak self] error in
@@ -70,10 +72,11 @@ import Synchronization
             throw ClientError.unsigned
         }
         let connection = NSXPCConnection(machServiceName: name, options: [])
+        generation &+= 1
         connection.setCodeSigningRequirement(requirement)
         connection.remoteObjectInterface = NSXPCInterface(with: LeashFilterService.self)
         // XPC runs its handlers on its own queue, so they are Sendable and hop to the main actor.
-        let id = ObjectIdentifier(connection)
+        let id = generation
         connection.invalidationHandler = { @Sendable [weak self] in Task { @MainActor in self?.drop(id) } }
         connection.interruptionHandler = { @Sendable [weak self] in Task { @MainActor in self?.drop(id) } }
         connection.resume()
@@ -81,8 +84,8 @@ import Synchronization
         return connection
     }
 
-    private func drop(_ id: ObjectIdentifier) {
-        guard let connection, ObjectIdentifier(connection) == id else { return }
+    private func drop(_ id: UInt64) {
+        guard let connection, id == generation else { return }
         connection.invalidate()
         self.connection = nil
         needsResync = true
