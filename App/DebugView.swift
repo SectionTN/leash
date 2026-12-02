@@ -34,7 +34,9 @@ struct DebugView: View {
         .navigationSubtitle(countingTitle)
         .sheet(item: $planSheet) { PlanSheet(mode: $0, control: control) }
         .confirmationDialog("Remove this plan?", isPresented: $confirmingRemoval) {
-            Button("Remove Plan", role: .destructive) { Task { await control.removePlan() } }
+            Button("Remove Plan", role: .destructive) {
+                if let planID = control.currentPlanID { Task { await control.removePlan(planID) } }
+            }
         } message: {
             Text("Leash stops counting and blocking on this network, and deletes the plan's app rules and top-ups.")
         }
@@ -388,7 +390,7 @@ private struct PlanSheet: View {
                     network, name: name, size: size, periodDays: periodDays, startDay: startDay, usedSoFar: used)
             case .edit(let plan):
                 await control.editPlan(
-                    plan, name: name, size: size, periodDays: periodDays, startDay: startDay, usedSoFar: used)
+                    plan.id, name: name, size: size, periodDays: periodDays, startDay: startDay, usedSoFar: used)
             }
             dismiss()
         }
