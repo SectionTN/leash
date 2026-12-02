@@ -6,6 +6,12 @@ import Testing
 struct NetworkIDTests {
     let router = NetworkID(interfaceType: .wifi, gatewayMACBytes: [0x7e, 0x18, 0x6a, 0xc2, 0x04, 0x27])!
 
+    @Test func networkTitleNeverRepeatsNetwork() {
+        #expect(InterfaceType.wifi.networkTitle == "Wi\u{2011}Fi network")
+        #expect(InterfaceType.wired.networkTitle == "Ethernet network")
+        #expect(InterfaceType.other.networkTitle == "This network")
+    }
+
     @Test func macIsLowercaseAndZeroPadded() {
         #expect(router.gatewayMAC == "7e:18:6a:c2:04:27")
     }

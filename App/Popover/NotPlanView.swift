@@ -11,7 +11,7 @@ struct NotPlanView: View {
     private var wording: Wording { .current }
 
     var body: some View {
-        PopoverFrame(title: "\(network.interfaceType.displayName) network", subtitle: "Not a plan", actions: actions) {
+        PopoverFrame(title: network.interfaceType.networkTitle, subtitle: "Not a plan", actions: actions) {
             if marking {
                 MarkPlanView(control: control, network: network, cancelTitle: "Cancel") { marking = false }
             } else {
