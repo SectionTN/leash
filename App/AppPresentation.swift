@@ -33,7 +33,10 @@ struct AppPresentation {
         }
         switch app {
         case .signed(let team, let identifier):
-            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier) {
+            // Another team can reuse an app's identifier, so the installed app lends its look only once its signer matches.
+            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier),
+                CodeSigning.isSigned(appAt: url, identifier: identifier, team: team)
+            {
                 let developer = team == "apple" ? nil : CodeSigning.developerName(ofAppAt: url)
                 return AppPresentation(
                     name: displayName(of: url), detail: team == "apple" ? "Apple" : developer ?? "Team \(team)",
