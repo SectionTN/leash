@@ -56,7 +56,8 @@ struct SetupView: View {
             }
             Divider()
             StepRow(
-                number: 3, title: "Add your data plan", doneTitle: "Your data plan is added",
+                number: 3, title: "Add your data plan",
+                doneTitle: control.configuration.plans.isEmpty ? "Skipped for now" : "Your data plan is added",
                 state: state(2)
             ) {
                 PlanStep(control: control) { skippedPlan = true }

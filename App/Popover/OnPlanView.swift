@@ -35,7 +35,7 @@ struct OnPlanView: View {
             .scrollBounceBehavior(.basedOnSize)
             if digest.counting == .statistics { statisticsBox }
             Divider()
-            PopoverFooter(digest: digest, control: control, actions: actions)
+            PopoverFooter(control: control, actions: actions)
         }
     }
 

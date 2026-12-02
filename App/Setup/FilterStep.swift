@@ -22,7 +22,7 @@ struct FilterStep: View {
                 Button("Set Up Later", action: later).keyboardShortcut(.cancelAction)
                 Spacer()
                 if asking { ProgressView().controlSize(.small) }
-                Button(control.filterDeclined ? "Ask Again" : "Allow") {
+                Button(control.filterDeclined ? "Ask Again" : "Continue") {
                     Task {
                         asking = true
                         await control.setEnabled(true)
