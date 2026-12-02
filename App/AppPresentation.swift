@@ -34,15 +34,15 @@ struct AppPresentation {
                 name: app.shortName, detail: "\(signer), \(identifier)", icon: looksLikeApp ? appTile : toolTile,
                 missed: true)
         case .identifier(let identifier):
-            if let found = installed(identifier, detail: identifier) { return found }
-            return AppPresentation(name: app.shortName, detail: identifier, icon: toolTile, missed: true)
+            // No team backs this identifier, so it never borrows the name and icon of the app that owns it.
+            return AppPresentation(name: app.shortName, detail: identifier, icon: toolTile)
         case .named(let name):
             return AppPresentation(name: name, detail: "No developer signature", icon: toolTile)
         case .simulator:
             let simulator = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.iphonesimulator")
             return AppPresentation(
                 name: app.shortName, detail: "Every simulator process",
-                icon: simulator.map { NSWorkspace.shared.icon(forFile: $0.path) } ?? appTile)
+                icon: simulator.map { NSWorkspace.shared.icon(forFile: $0.path) } ?? appTile, missed: simulator == nil)
         case .other:
             return AppPresentation(
                 name: app.shortName, detail: "Bytes no app claimed",
