@@ -107,9 +107,10 @@ public final class UsageArchive: Sendable {
         }
     }
 
-    /// Drops the hours that start before `date`.
+    /// Drops the hours that start before `date`, the unsaved ones too, so the next flush can't bring them back.
     public func prune(before date: Date) {
         withStore { store in
+            pending.withLock { $0.prune(before: date) }
             do {
                 try store?.prune(before: date)
             } catch {

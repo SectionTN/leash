@@ -25,6 +25,18 @@ struct UsageArchiveTests {
         try archive.planDay(for: plan, at: day(text, cal), calendar: cal)
     }
 
+    @Test func pruningDropsUnsavedHoursToo() throws {
+        let archive = UsageArchive(url: url)
+        record(archive, 100 * .megabyte, at: "2026-12-01 10:00")
+        record(archive, 7 * .megabyte, at: "2026-12-02 10:00")
+        archive.prune(before: day("2026-12-02 00:00", cal))
+        #expect(try planDay(archive, at: "2026-12-01 10:30").today.total.total == 0)
+        archive.flush()
+        let restarted = UsageArchive(url: url)
+        #expect(try planDay(restarted, at: "2026-12-01 10:30").today.total.total == 0)
+        #expect(try planDay(restarted, at: "2026-12-02 10:30").today.total.total == 7 * .megabyte)
+    }
+
     @Test func unsavedBytesCountBeforeTheFlush() throws {
         let archive = UsageArchive(url: url)
         record(archive, 100 * .megabyte, at: "2026-12-01 10:00")

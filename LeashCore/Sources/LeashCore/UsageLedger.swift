@@ -72,6 +72,11 @@ public struct UsageLedger: Equatable, Codable, Sendable {
         }
     }
 
+    /// Drops the hours that start before `date`.
+    public mutating func prune(before date: Date) {
+        buckets = buckets.filter { $0.key.hourStart >= date }
+    }
+
     /// Adds another ledger's hours to this one.
     public mutating func merge(_ other: UsageLedger) {
         for (bucket, totals) in other.buckets { buckets[bucket, default: .zero].add(totals) }
