@@ -12,6 +12,12 @@ struct LeashApp: App {
         }
         .menuBarExtraStyle(.window)
 
+        Window("Set Up Leash", id: WindowID.setup.rawValue) {
+            SetupView(control: delegate.control)
+        }
+        .windowResizability(.contentSize)
+        .defaultLaunchBehavior(.suppressed)
+
         Window("Leash", id: WindowID.main.rawValue) {
             DebugView(control: delegate.control)
         }

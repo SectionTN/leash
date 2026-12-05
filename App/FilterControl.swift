@@ -15,8 +15,8 @@ final class FilterControl {
     private(set) var reachable: Bool?
     private(set) var configuration: FilterConfiguration
     private(set) var filterEnabled = false
-    /// The filter has a saved configuration, so it was set up at least once.
-    private(set) var filterConfigured = false
+    /// The filter has a saved configuration, so it was set up at least once. Nil until the filter settings are read.
+    private(set) var filterConfigured: Bool?
     /// The user clicked Don't Allow on Apple's prompt the last time the filter was turned on.
     private(set) var filterDeclined = false
     private(set) var connected = true
