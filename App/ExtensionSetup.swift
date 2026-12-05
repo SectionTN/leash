@@ -18,6 +18,8 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
     var isActive: Bool? { phase == .unknown ? nil : phase == .active }
     /// The user has asked for the extension once, so setup goes back to its checklist instead of the welcome.
     var isStarted: Bool { phase != .unknown && phase != .notInstalled }
+    /// An install or a removal is under way, approval included, whichever window started it.
+    private(set) var isChanging = false
     @ObservationIgnored var log: (String) -> Void = { _ in }
     @ObservationIgnored private var pending: CheckedContinuation<Void, Never>?
     @ObservationIgnored private var kind = Kind.properties
@@ -35,12 +37,18 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
 
     /// Waits for a state check in flight instead of being refused by it.
     func install() async {
+        guard !isChanging else { return log("a request is already running") }
+        isChanging = true
+        defer { isChanging = false }
         while pending != nil, kind == .properties { try? await Task.sleep(for: .milliseconds(100)) }
         await submit(.activationRequest(forExtensionWithIdentifier: LeashIDs.filterBundleID, queue: .main), .activation)
     }
 
     /// Waits for a state check in flight, as install does.
     func uninstall() async {
+        guard !isChanging else { return log("a request is already running") }
+        isChanging = true
+        defer { isChanging = false }
         while pending != nil, kind == .properties { try? await Task.sleep(for: .milliseconds(100)) }
         await submit(
             .deactivationRequest(forExtensionWithIdentifier: LeashIDs.filterBundleID, queue: .main), .deactivation)
