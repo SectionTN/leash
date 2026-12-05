@@ -18,11 +18,16 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
     var isActive: Bool? { phase == .unknown ? nil : phase == .active }
     /// The user has asked for the extension once, so setup goes back to its checklist instead of the welcome.
     var isStarted: Bool { phase != .unknown && phase != .notInstalled }
+    /// An install or a removal is under way, approval included, whichever window started it.
+    private(set) var isChanging = false
     @ObservationIgnored var log: (String) -> Void = { _ in }
     @ObservationIgnored private var pending: CheckedContinuation<Void, Never>?
     @ObservationIgnored private var kind = Kind.properties
     /// The request whose answer is awaited, so a late answer to an older one changes nothing.
     @ObservationIgnored private var current: OSSystemExtensionRequest?
+    /// Goes up on every request, so a timeout can't end a later request than its own.
+    @ObservationIgnored private var serial = 0
+    @ObservationIgnored private var timeout: Task<Void, Never>?
     private static let checkTimeout = Duration.seconds(5)
 
     /// Asks macOS which versions of the extension it knows, so a relaunch shows the real state.
@@ -32,12 +37,18 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
 
     /// Waits for a state check in flight instead of being refused by it.
     func install() async {
+        guard !isChanging else { return log("a request is already running") }
+        isChanging = true
+        defer { isChanging = false }
         while pending != nil, kind == .properties { try? await Task.sleep(for: .milliseconds(100)) }
         await submit(.activationRequest(forExtensionWithIdentifier: LeashIDs.filterBundleID, queue: .main), .activation)
     }
 
     /// Waits for a state check in flight, as install does.
     func uninstall() async {
+        guard !isChanging else { return log("a request is already running") }
+        isChanging = true
+        defer { isChanging = false }
         while pending != nil, kind == .properties { try? await Task.sleep(for: .milliseconds(100)) }
         await submit(
             .deactivationRequest(forExtensionWithIdentifier: LeashIDs.filterBundleID, queue: .main), .deactivation)
@@ -61,7 +72,8 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
         // An update keeps the running extension, so it stays active while macOS replaces it.
         if kind == .activation, phase != .active { phase = .installing }
         current = request
-        if kind == .properties { giveUp(on: ObjectIdentifier(request), after: Self.checkTimeout) }
+        serial += 1
+        if kind == .properties { giveUp(on: serial, after: Self.checkTimeout) }
         await withCheckedContinuation { continuation in
             pending = continuation
             request.delegate = self
@@ -76,13 +88,15 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
         pending?.resume()
         pending = nil
         current = nil
+        timeout?.cancel()
+        timeout = nil
     }
 
     /// A state check macOS never answers would hold every later request, so it ends on its own.
-    private func giveUp(on id: ObjectIdentifier, after timeout: Duration) {
-        Task { [weak self] in
-            try? await Task.sleep(for: timeout)
-            guard let self, self.isCurrent(id) else { return }
+    private func giveUp(on request: Int, after delay: Duration) {
+        timeout = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self, self.serial == request, self.pending != nil else { return }
             self.finish("extension state check got no answer", nil)
         }
     }

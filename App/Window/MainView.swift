@@ -47,6 +47,9 @@ struct MainView: View {
         .onChange(of: MainRouter.shared.pending, initial: true) { _, route in
             if let route { open(route) }
         }
+        .onChange(of: control.reachable != nil) { _, answered in
+            if answered, let route = MainRouter.shared.pending { open(route) }
+        }
         .onAppear { control.surface(.main, visible: true) }
         .onDisappear { control.surface(.main, visible: false) }
     }
@@ -72,13 +75,16 @@ struct MainView: View {
 
     /// Takes a route from the popover or from setup: its plan, its filter with the search cleared, and the edit sheet.
     private func open(_ route: MainRoute) {
+        guard
+            let target = RouteTarget.resolve(
+                plan: route.plan, editing: route.editing, plans: plans, answered: control.reachable != nil,
+                current: control.currentPlanID)
+        else { return }
         MainRouter.shared.pending = nil
-        pick(route.plan)
+        pick(target.pick)
         filter = route.filter
         search = ""
-        if route.editing, let plan = route.plan ?? control.currentPlanID, plans.contains(where: { $0.id == plan }) {
-            sheet = .edit(plan)
-        }
+        if let plan = target.edit { sheet = .edit(plan) }
     }
 
     /// What decides the plan shown when the user picked none.

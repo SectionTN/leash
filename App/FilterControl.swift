@@ -26,6 +26,8 @@ final class FilterControl {
     private(set) var storeProblem: String?
     /// Where the unreadable configuration was moved.
     private(set) var setAsideURL: URL?
+    /// Why the last change couldn't be saved, kept until a save works.
+    private(set) var saveProblem: String?
     let setup = ExtensionSetup()
     let client = FilterClient()
     /// dev.sh launches the app with arguments. Then only those run, so the app can't undo a timed revert.
@@ -33,7 +35,7 @@ final class FilterControl {
     private let file: ConfigurationFile?
     @ObservationIgnored private var managerQueue: Task<Void, Never>?
     @ObservationIgnored private var filterSettingsUnread = false
-    @ObservationIgnored private var addingData = false
+    @ObservationIgnored private var addingData: Set<TopUpTarget> = []
     @ObservationIgnored private var pendingUsed = PendingUsed()
     @ObservationIgnored private var packetFiltering: Bool?
     /// A packet switch that failed is tried again only when the wanted state or the filter changes.
@@ -331,7 +333,12 @@ final class FilterControl {
             // The extension may have been turned off, so its state is read again once on the way in.
             let wasReachable = reachable
             reachable = false
-            if wasReachable != false { await setup.check() }
+            if wasReachable != false {
+                await setup.check()
+            } else if setup.isActive == nil {
+                // A check macOS never answered leaves the state unknown, so it is asked again.
+                checkExtension()
+            }
         }
     }
 
@@ -419,10 +426,10 @@ final class FilterControl {
 
     /// Today's extra data, for the whole plan or one app's own limit.
     func addTopUp(plan planID: UUID, app: AppKey? = nil) async {
-        // The button stays on screen until the extension answers, so a second click in that time adds nothing.
-        guard !addingData else { return }
-        addingData = true
-        defer { addingData = false }
+        // The button stays on screen until the extension answers, so a second click on it in that time adds nothing.
+        let target = TopUpTarget(plan: planID, app: app)
+        guard addingData.insert(target).inserted else { return }
+        defer { addingData.remove(target) }
         let day = CalendarDay(Date(), calendar: .leash)
         let bytes = AddDataAmount.current
         await update { $0.addTopUp(bytes, plan: planID, app: app, day: day) }
@@ -508,7 +515,13 @@ final class FilterControl {
         #endif
         do {
             guard let file else { throw CocoaError(.fileNoSuchFile) }
-            try file.save(next)
+            do {
+                try file.save(next)
+                saveProblem = nil
+            } catch {
+                saveProblem = error.localizedDescription
+                throw error
+            }
             configuration = next
             storeProblem = nil
             setAsideURL = nil
@@ -564,4 +577,10 @@ final class FilterControl {
         lastMessage = message
         FileHandle.standardError.write(Data("leash: \(message)\n".utf8))
     }
+}
+
+/// A plan's extra data, or one app's on that plan.
+private struct TopUpTarget: Hashable {
+    let plan: UUID
+    let app: AppKey?
 }
