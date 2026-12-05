@@ -64,7 +64,7 @@ struct AppsTable: View {
     @State private var sortOrder = [AppComparator(key: .today, order: .reverse)]
     @State private var held = HeldOrder()
     @State private var menuOpen = false
-    @State private var editingLimit: AppKey?
+    @State private var editingLimit: LimitEdit?
     @State private var limitRequest: LimitRequest?
     @AppStorage("macOSRowExpanded") private var expanded = false
 
@@ -207,15 +207,20 @@ struct AppsTable: View {
     @ViewBuilder
     private func limitCell(_ item: AppRowItem) -> some View {
         if let line = item.line, item.editable {
+            let edit = LimitEdit(app: line.app, plan: plan.id)
             LimitCell(
                 limit: line.rule?.dailyLimit,
                 editing: Binding(
-                    get: { editingLimit == line.app },
+                    get: { editingLimit == edit },
                     // Ending one row's edit never ends the edit another row has just begun.
                     set: { editing in
-                        if editing { editingLimit = line.app } else if editingLimit == line.app { editingLimit = nil }
+                        if editing { editingLimit = edit } else if editingLimit == edit { editingLimit = nil }
                     }),
-                commit: { limit in setLimit(limit, for: [line.app], plan: plan.id) })
+                commit: { limit in
+                    // The plan the typing began on, even when the sidebar has just moved to another one.
+                    guard let typed = editingLimit, typed.app == line.app else { return }
+                    setLimit(limit, for: [typed.app], plan: typed.plan)
+                })
         }
     }
 
@@ -315,8 +320,10 @@ struct AppsTable: View {
     /// Double-click and Return type a limit in the row itself, for one app at a time.
     @discardableResult
     private func editLimit(of targets: Set<AppKey>) -> Bool {
-        guard targets.count == 1, let app = targets.first, editingLimit != app else { return false }
-        editingLimit = app
+        guard targets.count == 1, let app = targets.first else { return false }
+        let edit = LimitEdit(app: app, plan: plan.id)
+        guard editingLimit != edit else { return false }
+        editingLimit = edit
         return true
     }
 
@@ -344,6 +351,12 @@ private struct OrderBasis: Equatable {
 private struct HeldOrder: Equatable {
     var basis: OrderBasis?
     var order: [AppKey] = []
+}
+
+/// A limit being typed in a row, on the plan that was on screen when typing began.
+private struct LimitEdit: Equatable {
+    let app: AppKey
+    let plan: UUID
 }
 
 /// One daily limit asked for one app or several, on the plan that was on screen when it was asked.
