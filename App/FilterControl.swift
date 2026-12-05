@@ -50,6 +50,18 @@ final class FilterControl {
             now: now, calendar: .autoupdatingCurrent)
     }
 
+    /// The last snapshot arrived today, so its figures can say "today".
+    var snapshotIsToday: Bool {
+        snapshotTime.map { Calendar.autoupdatingCurrent.isDate($0, inSameDayAs: now) } ?? false
+    }
+
+    /// The plan figures from the last snapshot, for states that show the numbers from before they began.
+    var lastDigest: PlanDigest? {
+        snapshot.flatMap {
+            PlanDigest(snapshot: $0, configuration: configuration, now: now, calendar: .autoupdatingCurrent)
+        }
+    }
+
     /// An unreadable store is moved aside, or kept and never saved over when it can't be moved.
     init() {
         var file = ConfigurationFile.app
@@ -127,6 +139,8 @@ final class FilterControl {
     /// The first surface to appear gets fresh numbers at once.
     func surface(_ surface: Surface, visible isVisible: Bool) {
         if isVisible {
+            // The first frame reads the clock too, so a pause that just ended never shows as running.
+            now = Date()
             if visible.isEmpty { sleeper?.cancel() }
             visible.insert(surface)
         } else {

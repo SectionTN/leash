@@ -5,13 +5,6 @@ struct LeashApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
 
     var body: some Scene {
-        MenuBarExtra(isInserted: .constant(!delegate.control.scripted)) {
-            PopoverView(control: delegate.control)
-        } label: {
-            MenuBarLabel(control: delegate.control)
-        }
-        .menuBarExtraStyle(.window)
-
         Window("Set Up Leash", id: WindowID.setup.rawValue) {
             SetupView(control: delegate.control)
         }
@@ -27,6 +20,10 @@ struct LeashApp: App {
 
         Settings {
             SettingsView()
+        }
+        .commands {
+            CommandGroup(replacing: .appSettings) { SettingsCommand() }
+            CommandGroup(replacing: .appTermination) { QuitCommand(quit: delegate.requestQuit) }
         }
     }
 }

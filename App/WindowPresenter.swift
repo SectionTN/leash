@@ -19,15 +19,16 @@ enum WindowPresenter {
         comeForward(withDockIcon: true)
     }
 
-    /// Comes forward inside the click, since macOS grants activation only while it handles the user's input.
-    static func quit() {
-        comeForward(withDockIcon: true)
-        NSApp.terminate(nil)
+    /// After a cancelled quit, an app with no window open goes back to the menu bar alone.
+    static func stayInMenuBar(closing alertWindow: NSWindow) {
+        if !hasOpenWindow(besides: alertWindow) { NSApp.setActivationPolicy(.accessory) }
     }
 
-    /// After a cancelled quit, an app with no window open goes back to the menu bar alone.
-    static func stayInMenuBar() {
-        if !hasOpenWindow(besides: nil) { NSApp.setActivationPolicy(.accessory) }
+    /// A menu opened in the popover activates Leash, so with no window open the keyboard goes back to the app the user was in.
+    static func handBack(to app: NSRunningApplication?) {
+        guard NSApp.isActive, !hasOpenWindow(besides: nil), let app, app != .current else { return }
+        NSApp.yieldActivation(to: app)
+        app.activate()
     }
 
     /// A minimized window still counts, so it isn't stranded without a Dock icon.

@@ -10,10 +10,22 @@ public struct Wording: Sendable {
         self.timeZone = timeZone
     }
 
+    /// Byte figures spell their units out, as VoiceOver reads them.
+    public private(set) var unitsInFull = false
+
     public static var current: Wording { Wording(locale: .autoupdatingCurrent, timeZone: .autoupdatingCurrent) }
 
+    /// The same sentences for an accessibility label.
+    public var forVoiceOver: Wording {
+        var voice = self
+        voice.unitsInFull = true
+        return voice
+    }
+
     public func bytes(_ count: Bytes, rounding: FloatingPointRoundingRule = .toNearestOrAwayFromZero) -> String {
-        ByteText.short(count, rounding: rounding, locale: locale)
+        unitsInFull
+            ? ByteText.spoken(count, rounding: rounding, locale: locale)
+            : ByteText.short(count, rounding: rounding, locale: locale)
     }
 
     public func spoken(_ count: Bytes, rounding: FloatingPointRoundingRule = .toNearestOrAwayFromZero) -> String {
@@ -32,6 +44,11 @@ public struct Wording: Sendable {
             Date.FormatStyle(locale: locale, calendar: calendar, timeZone: timeZone).day().month(.abbreviated))
     }
 
+    /// The Settings note on units, with 1,000 grouped the way this Mac writes numbers.
+    public var unitsNote: String {
+        "Leash counts like your carrier does: 1 GB is \(1_000.formatted(.number.locale(locale))) MB."
+    }
+
     public func dayCount(_ count: Int) -> String {
         count == 1 ? "1 day" : "\(count) days"
     }
@@ -39,6 +56,24 @@ public struct Wording: Sendable {
     /// The setup form's line under the plan fields.
     public func setupSumLine(left: Bytes, days: Int, perDay: Bytes) -> String {
         "\(bytes(left, rounding: .down)) left for \(dayCount(days)). About \(bytes(perDay, rounding: .down)) a day."
+    }
+
+    /// "30 GB · renews 14 Dec", for a plan in the popover's list of plans.
+    public func planLine(_ plan: Plan, on now: Date) -> String {
+        let end = plan.period(containing: now, calendar: calendar).end
+        return "\(bytes(plan.size)) · renews \(day(CalendarDay(end, calendar: calendar)))"
+    }
+
+    /// "Paused until 15:10", or until the user turns Leash back on.
+    public func pauseTitle(_ pause: Pause) -> String {
+        pause.until.map { "Paused until \(time($0))" } ?? "Paused until you turn it on"
+    }
+
+    /// Turns a visible line's "·" parts into spoken sentences: "Blocked · tried at 14:31" reads "Blocked. Tried at 14:31."
+    func sentences(_ parts: [String]) -> String {
+        parts.flatMap { $0.components(separatedBy: " · ") }
+            .map { $0.prefix(1).uppercased(with: locale) + $0.dropFirst() + "." }
+            .joined(separator: " ")
     }
 
     private var calendar: Calendar {

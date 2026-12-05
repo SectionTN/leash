@@ -7,6 +7,12 @@ struct WordingTests {
     let sample = SampleDay()
     let w = Wording(locale: Locale(identifier: "en_GB"), timeZone: TimeZone(identifier: "UTC")!)
 
+    @Test func unitsNoteGroupsTheFigureForTheLocale() {
+        #expect(w.unitsNote == "Leash counts like your carrier does: 1 GB is 1,000 MB.")
+        let french = Wording(locale: Locale(identifier: "fr_FR"), timeZone: TimeZone(identifier: "UTC")!)
+        #expect(french.unitsNote == "Leash counts like your carrier does: 1 GB is 1\u{202F}000 MB.")
+    }
+
     @Test func headerLine() throws {
         #expect(try #require(sample.digest()).headerLine(w) == "Plan · Wi\u{2011}Fi · renews 14 Dec")
         var configuration = sample.configuration
@@ -105,5 +111,52 @@ struct WordingTests {
         #expect(
             Notice.newApp(sample.dropbox, triedAt: sample.at("14:31")).detail(us) == "Blocked · tried at 2:31\u{202F}PM"
         )
+    }
+
+    @Test func voiceOverWordingSpellsUnitsOut() {
+        let voice = w.forVoiceOver
+        #expect(voice.bytes(200 * .megabyte) == "200 megabytes")
+        #expect(voice.bytes(1_200 * .megabyte) == "1.2 gigabytes")
+        let xcode = AppLine(
+            app: .identifier("com.apple.dt.Xcode"), today: 200 * .megabyte, rule: AppRule(state: .allowed),
+            limit: 200 * .megabyte, cut: .appLimit, triedAt: nil)
+        #expect(xcode.note(over: false, wording: voice) == "Cut: reached its 200 megabytes limit")
+        #expect(w.bytes(200 * .megabyte) == "200 MB")
+    }
+
+    @Test func noticesReadAsSentences() {
+        #expect(
+            Notice.newApp(sample.dropbox, triedAt: sample.at("14:31")).accessibilityLabel(name: "Dropbox", wording: w)
+                == "Dropbox is new here. Blocked. Tried at 14:31.")
+        let cut = Notice.limitReached(.identifier("x"), limit: 200 * .megabyte, triedAt: nil)
+        let label = cut.accessibilityLabel(name: "Xcode", wording: w)
+        #expect(label == "Xcode reached its 200 megabytes limit. Cut until midnight.")
+    }
+
+    @Test func rowsReadNameUseStateAndNote() {
+        let xcode = AppLine(
+            app: .identifier("com.apple.dt.Xcode"), today: 200 * .megabyte, rule: AppRule(state: .allowed),
+            limit: 200 * .megabyte, cut: .appLimit, triedAt: nil)
+        #expect(
+            xcode.accessibilityLabel(name: "Xcode", over: false, wording: w)
+                == "Xcode, 200 megabytes today, allowed. Cut: reached its 200 megabytes limit.")
+        let mail = AppLine(
+            app: sample.dropbox, today: 0, rule: AppRule(state: .essential), limit: nil, cut: .allowance,
+            triedAt: sample.at("16:12"))
+        #expect(
+            mail.accessibilityLabel(name: "Mail", over: true, wording: w)
+                == "Mail, 0 megabytes today, essential. Cut: today's allowance used up. Tried at 16:12.")
+        let photos = AppLine(app: sample.dropbox, today: 0, rule: nil, limit: nil, cut: nil, triedAt: nil)
+        #expect(photos.accessibilityLabel(name: "Photos", over: false, wording: w) == "Photos, 0 megabytes today, new.")
+    }
+
+    @Test func planLineGivesSizeAndRenewal() throws {
+        let plan = try #require(sample.configuration.plans.first)
+        #expect(w.planLine(plan, on: sample.now) == "30 GB · renews 14 Dec")
+    }
+
+    @Test func pauseTitleGivesItsEnd() {
+        #expect(w.pauseTitle(Pause(mode: .full, until: sample.at("15:10"))) == "Paused until 15:10")
+        #expect(w.pauseTitle(Pause(mode: .full)) == "Paused until you turn it on")
     }
 }
