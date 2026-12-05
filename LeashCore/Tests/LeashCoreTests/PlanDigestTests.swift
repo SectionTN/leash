@@ -13,7 +13,8 @@ struct PlanDigestTests {
         #expect(digest.leftThisMorning == 13 * .gigabyte)
         #expect(digest.periodUsed == 17_600 * .megabyte)
         #expect(digest.systemAndOther == 30 * .megabyte)
-        #expect(digest.apps.map(\.app) == [sample.safari, sample.xcode, sample.mail, sample.node, sample.slack])
+        #expect(digest.apps.map(\.app) == [sample.safari, sample.xcode, sample.mail, sample.node])
+        #expect(digest.blocked.map(\.app) == [sample.slack])
         #expect(
             digest.notices == [
                 .newApp(sample.dropbox, triedAt: sample.at("14:31")),
@@ -80,6 +81,55 @@ struct PlanDigestTests {
         var configuration = sample.configuration
         configuration.plans = []
         #expect(sample.digest(nil, configuration) == nil)
+    }
+
+    @Test func theBlockedGroupShowsTheNewestThreeAndCountsTheRest() throws {
+        var configuration = sample.configuration
+        var snapshot = sample.snapshot
+        let extra = (1...4).map { AppKey.signed(team: "T", identifier: "com.example.app\($0)") }
+        for (index, app) in extra.enumerated() {
+            configuration.rules[sample.planID]?[app] = AppRule(state: .blocked)
+            snapshot.blockedAttempts[app] = sample.at("14:1\(index)")
+        }
+        let digest = try #require(sample.digest(snapshot, configuration))
+        #expect(digest.blocked.map(\.app) == [extra[3], extra[2], extra[1]])
+        #expect(digest.moreBlocked == 2)
+        #expect(digest.apps.allSatisfy { $0.rule?.state != .blocked || $0.today > 0 })
+    }
+
+    @Test func countOnlyListsAppsWithNoRuleThatUsedData() throws {
+        var configuration = sample.configuration
+        configuration.pause = Pause(mode: .countOnly)
+        var snapshot = sample.snapshot
+        snapshot.apps.append(sample.line(sample.dropbox, 300))
+        let digest = try #require(sample.digest(snapshot, configuration))
+        #expect(digest.apps.first?.app == sample.dropbox)
+        #expect(digest.apps.first?.rule == nil)
+    }
+
+    @Test func noticesFollowTheNamesShown() throws {
+        var configuration = sample.configuration
+        configuration.rules[sample.planID]?[sample.safari] = nil
+        var snapshot = sample.snapshot
+        snapshot.blockedAttempts[sample.safari] = sample.at("14:35")
+        let names: [AppKey: String] = [sample.dropbox: "Zip Drop", sample.safari: "Browser"]
+        let digest = try #require(
+            PlanDigest(
+                snapshot: snapshot, configuration: configuration, now: sample.now, calendar: sample.utc,
+                name: { names[$0] ?? $0.shortName }))
+        #expect(digest.notices.prefix(2).map(\.app) == [sample.safari, sample.dropbox])
+    }
+
+    @Test func noticesWithTheSameNameKeepOneOrder() throws {
+        let keys: [AppKey] = (0..<6).map { .signed(team: "T\($0)", identifier: "node") }
+        var snapshot = sample.snapshot
+        for key in keys { snapshot.blockedAttempts[key] = sample.at("14:30") }
+        let expected = keys.sorted { String(describing: $0) < String(describing: $1) }
+        let digest = try #require(
+            PlanDigest(
+                snapshot: snapshot, configuration: sample.configuration, now: sample.now, calendar: sample.utc,
+                name: { _ in "Node" }))
+        #expect(digest.notices.map(\.app).filter(keys.contains) == expected)
     }
 
     @Test func countOnlyIsReadFromTheConfiguration() throws {

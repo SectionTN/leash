@@ -10,6 +10,11 @@ public enum InterfaceType: String, Codable, Sendable {
         case .other: "Network"
         }
     }
+
+    /// "Wi‑Fi network", or "This network" when macOS gives no type.
+    public var networkTitle: String {
+        self == .other ? "This network" : "\(displayName) network"
+    }
 }
 
 /// A network, known by the interface type and the MAC address of its default gateway.

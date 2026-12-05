@@ -17,7 +17,7 @@ struct UnreachableView: View {
             actions: actions
         ) {
             ContentUnavailableView {
-                Label("Leash can't reach its extension", systemImage: "exclamationmark.triangle")
+                Label("Leash stopped responding", systemImage: "exclamationmark.triangle")
             } description: {
                 Text(
                     (numbersTime.map { "The numbers below are from \($0). " } ?? "")
@@ -30,7 +30,7 @@ struct UnreachableView: View {
                     HStack {
                         Button("Open Setup…", action: actions.openSetup)
                         // macOS holds every connection while the extension is stuck, and turning the filter off frees them.
-                        Button("Turn Off Filter") { Task { await control.setEnabled(false) } }
+                        Button("Turn Off Leash") { Task { await control.setEnabled(false) } }
                     }
                 }
             }
@@ -43,8 +43,8 @@ struct UnreachableView: View {
                 .opacity(0.7)
             }
             Text(
-                "If nothing loads, Turn Off Filter gets your Mac back online. "
-                    + "This can happen after a macOS update, when the extension needs approval again."
+                "If websites stop loading, Turn Off Leash gets your Mac back online. "
+                    + "This can happen after a macOS update, when Leash needs to be allowed again."
             )
             .font(.caption)
             .foregroundStyle(.secondary)

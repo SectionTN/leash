@@ -43,20 +43,21 @@ struct SetupView: View {
     private var checklist: some View {
         VStack(alignment: .leading, spacing: 16) {
             StepRow(
-                number: 1, title: "Turn on the Leash extension", doneTitle: "The Leash extension is on", state: state(0)
+                number: 1, title: "Turn on Leash in System Settings", doneTitle: "Leash is turned on", state: state(0)
             ) {
                 ExtensionStep(setup: control.setup, later: postpone)
             }
             Divider()
             StepRow(
-                number: 2, title: "Allow Leash to filter network content", doneTitle: "Filtering is allowed",
+                number: 2, title: "Allow Leash to filter network content", doneTitle: "Leash is allowed",
                 state: state(1)
             ) {
                 FilterStep(control: control, later: postpone)
             }
             Divider()
             StepRow(
-                number: 3, title: "Mark this network as a plan", doneTitle: "Mark this network as a plan",
+                number: 3, title: "Add your data plan",
+                doneTitle: control.configuration.plans.isEmpty ? "Skipped for now" : "Your data plan is added",
                 state: state(2)
             ) {
                 PlanStep(control: control) { skippedPlan = true }

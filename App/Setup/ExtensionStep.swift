@@ -21,13 +21,13 @@ struct ExtensionStep: View {
     private var before: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(
-                "Leash counts and blocks traffic with a system extension. macOS asks you to turn it on in System Settings."
+                "Leash needs a part that runs inside macOS. macOS asks you to turn it on in System Settings."
             )
             HStack {
                 Button("Set Up Later", action: later).keyboardShortcut(.cancelAction)
                 Spacer()
                 if busy { ProgressView().controlSize(.small) }
-                Button("Install Extension") { Task { await setup.install() } }
+                Button("Install") { Task { await setup.install() } }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
                     .disabled(busy)
@@ -74,7 +74,7 @@ struct ExtensionStep: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Still waiting for approval").bold()
             Text(
-                "Leash can't count or block until the extension is on. It's under General > Login Items & Extensions > Network Extensions."
+                "Leash can't count or block until it's turned on. It's under General > Login Items & Extensions > Network Extensions."
             )
             HStack {
                 Button("Later", action: later).keyboardShortcut(.cancelAction)
@@ -93,7 +93,7 @@ struct ExtensionStep: View {
     private var restart: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Restart to finish").bold()
-            Text("macOS will turn the extension on after a restart. Use Restart in the Apple menu.")
+            Text("macOS finishes turning Leash on after a restart. Use Restart in the Apple menu.")
             HStack {
                 Spacer()
                 Button("Later", action: later).keyboardShortcut(.cancelAction)
@@ -104,7 +104,7 @@ struct ExtensionStep: View {
     private var wrongFolder: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Move Leash to Applications").bold()
-            Text("macOS only installs extensions from the Applications folder. Move Leash there, then open it again.")
+            Text("macOS only turns Leash on from the Applications folder. Move Leash there, then open it again.")
             HStack {
                 Spacer()
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL]) }
@@ -116,8 +116,8 @@ struct ExtensionStep: View {
 
     private func failed(_ details: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("macOS didn't install the extension").bold()
-            Text("Try again. If your work or school manages this Mac, they may not allow extensions.")
+            Text("macOS didn't turn Leash on").bold()
+            Text("Try again. If your work or school manages this Mac, it may not allow apps like Leash.")
             HStack {
                 Button("Copy Details") {
                     NSPasteboard.general.clearContents()

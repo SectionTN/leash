@@ -14,7 +14,10 @@ public enum LeashStatus: Equatable, Sendable {
     case onPlan(PlanDigest)
 
     /// The first true case wins. Filter off comes before unreachable, since a disabled filter can stop the extension.
-    public init(_ inputs: StatusInputs, now: Date, calendar: Calendar) {
+    /// `name` gives the name the user sees for an app, for the lists that sort by it.
+    public init(
+        _ inputs: StatusInputs, now: Date, calendar: Calendar, name: (AppKey) -> String = { $0.shortName }
+    ) {
         if inputs.extensionActive == false || (inputs.filterConfigured == false && inputs.configuration.plans.isEmpty) {
             self = .setupNeeded
         } else if inputs.extensionActive == nil || inputs.filterConfigured == nil {
@@ -26,14 +29,15 @@ public enum LeashStatus: Equatable, Sendable {
         } else if inputs.reachable == nil {
             self = .loading
         } else if let snapshot = inputs.snapshot {
-            self = Self.onNetwork(snapshot, inputs: inputs, now: now, calendar: calendar)
+            self = Self.onNetwork(snapshot, inputs: inputs, now: now, calendar: calendar, name: name)
         } else {
             self = .loading
         }
     }
 
     private static func onNetwork(
-        _ snapshot: FilterSnapshot, inputs: StatusInputs, now: Date, calendar: Calendar
+        _ snapshot: FilterSnapshot, inputs: StatusInputs, now: Date, calendar: Calendar,
+        name: (AppKey) -> String
     ) -> LeashStatus {
         if let pause = inputs.configuration.activePause(at: now), pause.mode == .full { return .paused(pause) }
         if snapshot.checkingNetwork { return .checkingNetwork }
@@ -41,7 +45,7 @@ public enum LeashStatus: Equatable, Sendable {
         guard snapshot.planID != nil else { return .notPlan(network) }
         guard
             let digest = PlanDigest(
-                snapshot: snapshot, configuration: inputs.configuration, now: now, calendar: calendar)
+                snapshot: snapshot, configuration: inputs.configuration, now: now, calendar: calendar, name: name)
         else { return .loading }
         return .onPlan(digest)
     }
@@ -62,20 +66,22 @@ public enum LeashStatus: Equatable, Sendable {
     public func accessibilityLabel(locale: Locale) -> String {
         switch self {
         case .loading: return "Leash"
-        case .setupNeeded, .filterOff, .unreachable: return "Leash, needs attention"
-        case .paused: return "Leash, off"
+        case .setupNeeded: return "Leash, needs setup"
+        case .filterOff: return "Leash, off"
+        case .unreachable: return "Leash, not responding"
+        case .paused: return "Leash, paused"
         case .checkingNetwork: return "Leash, checking this network"
         case .notConnected: return "Leash, not connected"
         case .unidentified: return "Leash, can't identify this network"
-        case .notPlan: return "Leash, not a plan"
+        case .notPlan: return "Leash, no data plan here"
         case .onPlan(let digest):
             let left = ByteText.spoken(digest.left, rounding: .down, locale: locale) + " left today"
             // Count-only cuts nothing, so being over or having new apps isn't news there.
-            if digest.countOnly { return "Leash, counting only, \(left)" }
-            if digest.isOver { return "Leash, today's allowance is used up" }
+            if digest.countOnly { return "Leash, just counting, \(left)" }
+            if digest.isOver { return "Leash, today's data is used up" }
             let count = digest.newAppCount
             if count > 0 { return "Leash, \(count) new \(count == 1 ? "app" : "apps") blocked, \(left)" }
-            return "Leash, counting, \(left)"
+            return "Leash, \(left)"
         }
     }
 }

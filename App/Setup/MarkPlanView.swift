@@ -12,18 +12,22 @@ struct MarkPlanView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Is this the network with the data limit? Tell Leash about the plan.")
-            Text("You're on **\(network.interfaceType.displayName)** · router \(network.gatewayMAC)")
+            Text("Is this the network with the data limit? Tell Leash about its plan.")
+            if network.interfaceType == .other {
+                Text("You're on this network.")
+            } else {
+                Text("You're on **\(network.interfaceType.displayName)**.")
+            }
             PlanForm(draft: $draft)
             Text(
-                "New apps are blocked on this network until you allow them. DNS, certificate checks, push and time keep working."
+                "New apps are blocked on this network until you allow them. What your Mac needs to stay online keeps working."
             )
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button(cancelTitle, action: cancel).keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("Mark as Plan", action: mark)
+                Button("Add Data Plan", action: mark)
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
                     .disabled(!draft.isValid || marking)

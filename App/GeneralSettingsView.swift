@@ -12,7 +12,9 @@ struct GeneralSettingsView: View {
             Section {
                 Toggle(isOn: Binding(get: { openAtLogin }, set: { setOpenAtLogin($0) })) {
                     Text("Open Leash at login")
-                    Text("The filter keeps working without the app. Keeping Leash in the menu bar lets you change it.")
+                    Text(
+                        "Leash keeps limiting data when its app isn't open. Keeping it in the menu bar lets you change things."
+                    )
                 }
             }
             Section {

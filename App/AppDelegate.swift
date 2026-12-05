@@ -82,10 +82,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private static func quitAlert() -> NSAlert {
         let alert = NSAlert()
-        alert.messageText = "Keep filtering after Leash quits?"
+        alert.messageText = "Keep limiting data after you quit Leash?"
         alert.informativeText =
-            "The filter keeps working without the app. You won't be able to change it until you open Leash again."
-        alert.addButton(withTitle: "Keep Filtering")
+            "Leash keeps counting and blocking without its app. You won't be able to change anything until you open Leash again."
+        alert.addButton(withTitle: "Keep Limiting Data")
         alert.addButton(withTitle: "Turn Off and Quit")
         alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
         return alert
@@ -121,9 +121,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             await control.setEnabled(false)
             guard control.filterEnabled else { return quitNow() }
             let alert = NSAlert()
-            alert.messageText = "Leash couldn't turn the filter off"
+            alert.messageText = "Leash couldn't turn itself off"
             alert.informativeText =
-                "The filter is still on, so Leash stays open. Try again, or turn it off in System Settings."
+                "Leash is still counting and blocking, so it stays open. Try again, or turn it off in System Settings."
             bringForward(alert)
             alert.runModal()
             stayOpen(closing: alert.window)

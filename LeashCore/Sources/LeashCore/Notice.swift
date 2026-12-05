@@ -18,7 +18,7 @@ public enum Notice: Hashable, Sendable, Identifiable {
     public func title(name: String, wording: Wording) -> String {
         switch self {
         case .newApp: "\(name) is new here"
-        case .limitReached(_, let limit, _): "\(name) reached its \(wording.bytes(limit)) limit"
+        case .limitReached(_, let limit, _): "\(name) used its \(wording.bytes(limit)) for today"
         }
     }
 
@@ -32,7 +32,7 @@ public enum Notice: Hashable, Sendable, Identifiable {
         switch self {
         case .newApp(_, let triedAt): "Blocked · tried at \(wording.time(triedAt))"
         case .limitReached(_, _, let triedAt):
-            "Cut until midnight" + (triedAt.map { " · tried at \(wording.time($0))" } ?? "")
+            "Stopped until midnight" + (triedAt.map { " · tried at \(wording.time($0))" } ?? "")
         }
     }
 }

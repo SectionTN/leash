@@ -12,7 +12,7 @@ struct DebugView: View {
             if let problem = control.storeProblem {
                 Section {
                     Label {
-                        Text("\(problem) The extension keeps its current plan until you change something here.")
+                        Text("\(problem) Leash keeps the data plan it has until you change something here.")
                     } icon: {
                         Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
                     }
@@ -51,7 +51,7 @@ struct DebugView: View {
         case .packets: "Counting packets"
         case .statistics: "Counting from statistics"
         case .off: "Not counting"
-        case nil: "Extension unreachable"
+        case nil: "Not responding"
         }
     }
 
@@ -74,7 +74,7 @@ struct DebugView: View {
                 LabeledContent("Interface", value: network.interfaceType.label)
                 LabeledContent("Router", value: network.gatewayMAC).monospacedDigit()
                 if plan == nil, !control.configuration.plans.contains(where: { $0.covers(network) }) {
-                    Button("Mark as Plan…") { planSheet = .mark(network) }
+                    Button("Add Data Plan…") { planSheet = .mark(network) }
                 }
             } else {
                 Text(networkMessage).foregroundStyle(.secondary)
@@ -83,8 +83,8 @@ struct DebugView: View {
     }
 
     private var networkMessage: String {
-        if control.reachable != true { return "The filter extension isn't reachable." }
-        if !control.filterEnabled { return "Turn on the filter to identify this network." }
+        if control.reachable != true { return "Leash isn't responding." }
+        if !control.filterEnabled { return "Turn Leash on to identify this network." }
         return "Leash can't identify this network."
     }
 
@@ -96,7 +96,7 @@ struct DebugView: View {
                 ProgressView(
                     value: limit > 0 ? Double(min(snapshot.todayTotal.total, limit)) : 1, total: Double(max(limit, 1))
                 )
-                .accessibilityLabel("Today's allowance used")
+                .accessibilityLabel("Today's data used")
             }
             if let snapshot = control.snapshot, let period = snapshot.period {
                 let used = period.usedBeforeToday.saturatingAdd(snapshot.todayTotal.total)
@@ -161,10 +161,10 @@ private struct AppRowView: View {
             Text(bytes(row.today.total)).monospacedDigit().foregroundStyle(.secondary)
             if row.app != .other {
                 Picker("State", selection: state) {
-                    Text("Unknown").tag(AppState?.none)
+                    Text("New").tag(AppState?.none)
                     Divider()
                     Text("Allowed").tag(AppState?.some(.allowed))
-                    Text("Essential").tag(AppState?.some(.essential))
+                    Text("Always Allowed").tag(AppState?.some(.essential))
                     Text("Blocked").tag(AppState?.some(.blocked))
                 }
                 .labelsHidden()
@@ -222,7 +222,7 @@ private struct AppRowView: View {
     }
 
     private func detail(_ look: AppPresentation) -> String {
-        if let cut = row.cut { return "\(look.detail), cut: \(cut.label)" }
+        if let cut = row.cut { return "\(look.detail), stopped: \(cut.label)" }
         if let blockedAt {
             return "\(look.detail), blocked at \(blockedAt.formatted(date: .omitted, time: .shortened))"
         }
@@ -278,9 +278,9 @@ private struct PlanSheet: View {
             Section {
                 LabeledContent("Network", value: networkLabel)
                 TextField("Name", text: $name)
-                LabeledContent("Size") {
+                LabeledContent("Data in the plan") {
                     HStack {
-                        TextField("Size", text: $gigabytesText).labelsHidden().frame(width: 72)
+                        TextField("Data in the plan", text: $gigabytesText).labelsHidden().frame(width: 72)
                         Text("GB").foregroundStyle(.secondary)
                     }
                 }
@@ -291,9 +291,9 @@ private struct PlanSheet: View {
                     }
                 }
                 DatePicker("Started on", selection: $start, displayedComponents: .date)
-                LabeledContent("Used so far") {
+                LabeledContent("Already used") {
                     HStack {
-                        TextField("Used so far", text: $usedText, prompt: Text("Leash's count"))
+                        TextField("Already used", text: $usedText, prompt: Text("Leash's count"))
                             .labelsHidden().frame(width: 96)
                         Text("GB").foregroundStyle(.secondary)
                     }
@@ -305,11 +305,11 @@ private struct PlanSheet: View {
                 if isNew {
                     #if DEBUG
                         Text(
-                            "Apps without a rule are blocked on this network. DNS, certificate checks, push, time, Leash and Claude Code keep working."
+                            "Apps without a rule are blocked on this network. What your Mac needs to stay online, Leash and Claude Code keep working."
                         )
                     #else
                         Text(
-                            "New apps are blocked on this network until you allow them. DNS, certificate checks, push and time keep working."
+                            "New apps are blocked on this network until you allow them. What your Mac needs to stay online keeps working."
                         )
                     #endif
                 }
@@ -320,7 +320,7 @@ private struct PlanSheet: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                Button(isNew ? "Mark as Plan" : "Save", action: save).disabled(!valid || saving)
+                Button(isNew ? "Add Data Plan" : "Save", action: save).disabled(!valid || saving)
             }
         }
     }
@@ -416,7 +416,7 @@ extension DropReason {
         case .unknown: "unknown app"
         case .blocked: "blocked"
         case .appLimit: "over its limit"
-        case .allowance: "over today's allowance"
+        case .allowance: "today's data is used up"
         }
     }
 }

@@ -24,7 +24,8 @@ struct SetupDoneView: View {
             Toggle(isOn: $openAtLogin) {
                 Text("Open Leash at login")
                 Text(
-                    "The filter keeps working when Leash isn't open. Keeping Leash in the menu bar lets you change it.")
+                    "Leash keeps limiting data when its app isn't open. Keeping it in the menu bar lets you change things."
+                )
             }
             .toggleStyle(.switch)
             HStack {

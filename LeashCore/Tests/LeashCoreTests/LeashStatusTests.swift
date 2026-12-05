@@ -159,7 +159,7 @@ struct LeashStatusTests {
         inputs.configuration.pause = Pause(mode: .countOnly)
         inputs.snapshot?.todayTotal = UsageTotals(bytesIn: .gigabyte, bytesOut: 0)
         #expect(status(inputs).glyph == .counting)
-        #expect(status(inputs).accessibilityLabel(locale: us) == "Leash, counting only, 0 megabytes left today")
+        #expect(status(inputs).accessibilityLabel(locale: us) == "Leash, just counting, 0 megabytes left today")
     }
 
     @Test func overWinsOverNewApps() {
@@ -169,20 +169,22 @@ struct LeashStatusTests {
     }
 
     @Test func labels() {
-        #expect(status(counting).accessibilityLabel(locale: us) == "Leash, counting, 400 megabytes left today")
+        #expect(status(counting).accessibilityLabel(locale: us) == "Leash, 400 megabytes left today")
         #expect(status(ready).accessibilityLabel(locale: us) == "Leash, 1 new app blocked, 400 megabytes left today")
         var two = ready
         two.snapshot?.blockedAttempts[.named("curl")] = sample.at("14:33")
         #expect(status(two).accessibilityLabel(locale: us) == "Leash, 2 new apps blocked, 400 megabytes left today")
         var over = ready
         over.snapshot?.todayTotal = UsageTotals(bytesIn: .gigabyte, bytesOut: 0)
-        #expect(status(over).accessibilityLabel(locale: us) == "Leash, today's allowance is used up")
+        #expect(status(over).accessibilityLabel(locale: us) == "Leash, today's data is used up")
         var countOnly = counting
         countOnly.configuration.pause = Pause(mode: .countOnly)
-        #expect(status(countOnly).accessibilityLabel(locale: us) == "Leash, counting only, 400 megabytes left today")
-        #expect(LeashStatus.filterOff.accessibilityLabel(locale: us) == "Leash, needs attention")
-        #expect(LeashStatus.paused(Pause(mode: .full)).accessibilityLabel(locale: us) == "Leash, off")
-        #expect(LeashStatus.notPlan(sample.network).accessibilityLabel(locale: us) == "Leash, not a plan")
+        #expect(status(countOnly).accessibilityLabel(locale: us) == "Leash, just counting, 400 megabytes left today")
+        #expect(LeashStatus.filterOff.accessibilityLabel(locale: us) == "Leash, off")
+        #expect(LeashStatus.paused(Pause(mode: .full)).accessibilityLabel(locale: us) == "Leash, paused")
+        #expect(LeashStatus.setupNeeded.accessibilityLabel(locale: us) == "Leash, needs setup")
+        #expect(LeashStatus.unreachable.accessibilityLabel(locale: us) == "Leash, not responding")
+        #expect(LeashStatus.notPlan(sample.network).accessibilityLabel(locale: us) == "Leash, no data plan here")
         #expect(LeashStatus.unidentified.accessibilityLabel(locale: us) == "Leash, can't identify this network")
         #expect(LeashStatus.checkingNetwork.accessibilityLabel(locale: us) == "Leash, checking this network")
         #expect(LeashStatus.notConnected.accessibilityLabel(locale: us) == "Leash, not connected")

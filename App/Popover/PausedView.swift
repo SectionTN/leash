@@ -13,7 +13,7 @@ struct PausedView: View {
         let digest = control.lastDigest
         PopoverFrame(
             title: digest?.plan.name ?? "Leash",
-            subtitle: digest.map { "Plan · \($0.network.interfaceType.displayName) · paused" } ?? "Paused",
+            subtitle: digest.map { "Data plan · \($0.network.interfaceType.displayName) · paused" } ?? "Paused",
             actions: actions
         ) {
             ContentUnavailableView {

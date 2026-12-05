@@ -36,7 +36,7 @@ struct AppRow: View {
         .accessibilityLabel(line.accessibilityLabel(name: presentation.name, over: over, wording: wording))
         .accessibilityActions {
             Button("Allow") { set(.allowed) }
-            Button("Make Essential") { set(.essential) }
+            Button("Always Allow") { set(.essential) }
             Button("Block") { set(.blocked) }
             Button("Set Daily Limit") { editingLimit = true }
         }
