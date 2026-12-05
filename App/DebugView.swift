@@ -104,6 +104,12 @@ struct DebugView: View {
                 )
                 .accessibilityLabel("Today's allowance used")
             }
+            if let snapshot = control.snapshot, let period = snapshot.period {
+                let used = period.usedBeforeToday.saturatingAdd(snapshot.todayTotal.total)
+                let left =
+                    period.daysLeft == 1 ? "today is the last day" : "\(period.daysLeft) days left, today included"
+                LabeledContent("This Period", value: "\(bytes(used)) of \(bytes(plan.size)), \(left)")
+            }
             HStack {
                 Button("Add \(bytes(.defaultTopUp)) for Today") { Task { await control.addTopUp() } }
                 Spacer()
@@ -252,6 +258,8 @@ private struct PlanSheet: View {
     @State private var gigabytesText: String
     @State private var daysText: String
     @State private var start: Date
+    /// Empty leaves Leash's count as it is.
+    @State private var usedText = ""
     @State private var saving = false
 
     init(mode: PlanSheetMode, control: FilterControl) {
@@ -289,13 +297,27 @@ private struct PlanSheet: View {
                     }
                 }
                 DatePicker("Started on", selection: $start, displayedComponents: .date)
+                LabeledContent("Used so far") {
+                    HStack {
+                        TextField("Used so far", text: $usedText, prompt: Text("Leash's count"))
+                            .labelsHidden().frame(width: 96)
+                        Text("GB").foregroundStyle(.secondary)
+                    }
+                }
+                .disabled(!canSetUsed)
             } header: {
                 Text(isNew ? "New Data Plan" : "Edit Data Plan")
             } footer: {
                 if isNew {
-                    Text(
-                        "Apps without a rule are blocked on this network. DNS, certificate checks, push, time, Leash and Claude Code keep working."
-                    )
+                    #if DEBUG
+                        Text(
+                            "Apps without a rule are blocked on this network. DNS, certificate checks, push, time, Leash and Claude Code keep working."
+                        )
+                    #else
+                        Text(
+                            "New apps are blocked on this network until you allow them. DNS, certificate checks, push and time keep working."
+                        )
+                    #endif
                 }
             }
         }
@@ -337,20 +359,42 @@ private struct PlanSheet: View {
         return days
     }
 
+    /// Leash knows the count only for the plan this Mac is on, and a new plan starts from zero.
+    private var canSetUsed: Bool {
+        switch mode {
+        case .mark: true
+        case .edit(let plan): control.snapshot?.planID == plan.id
+        }
+    }
+
+    /// Nil when the field is empty. Invalid text also reads as nil, and `valid` refuses it.
+    private var used: Bytes? {
+        let text = usedText.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty, let gigabytes = try? Double(text, format: .number), gigabytes >= 0,
+            gigabytes <= 1_000_000
+        else { return nil }
+        return Bytes((gigabytes * Double(Bytes.gigabyte)).rounded())
+    }
+
     private var valid: Bool {
-        !name.trimmingCharacters(in: .whitespaces).isEmpty && size != nil && periodDays != nil
+        // A field the network change disabled no longer counts, since Save leaves its value out.
+        let usedIsValid = !canSetUsed || usedText.trimmingCharacters(in: .whitespaces).isEmpty || used != nil
+        return !name.trimmingCharacters(in: .whitespaces).isEmpty && size != nil && periodDays != nil && usedIsValid
     }
 
     private func save() {
         guard let size, let periodDays else { return }
         saving = true
         let startDay = CalendarDay(start, calendar: .current)
+        let used = canSetUsed ? used : nil
         Task {
             switch mode {
             case .mark(let network):
-                await control.markPlan(network, name: name, size: size, periodDays: periodDays, startDay: startDay)
+                await control.markPlan(
+                    network, name: name, size: size, periodDays: periodDays, startDay: startDay, usedSoFar: used)
             case .edit(let plan):
-                await control.editPlan(plan, name: name, size: size, periodDays: periodDays, startDay: startDay)
+                await control.editPlan(
+                    plan, name: name, size: size, periodDays: periodDays, startDay: startDay, usedSoFar: used)
             }
             dismiss()
         }

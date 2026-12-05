@@ -24,6 +24,7 @@ Usage: scripts/dev.sh <command>
   ping         Ask the extension for its version over XPC
   configure JSON   Send a FilterConfiguration as JSON
   snapshot     Print what the extension counts right now, as JSON
+  used-so-far GB  Correct the current plan's period total to GB (the carrier's figure)
   packets on|off   Switch packet counting
   log          Stream the extension's log
   arm SECONDS  Turn the filter off after SECONDS unless `keep` runs first
@@ -115,6 +116,7 @@ case "${1:-}" in
   ping) run_app --ping ;;
   configure) run_app --configure-json "${2:?configure needs JSON}" ;;
   snapshot) run_app --snapshot ;;
+  used-so-far) run_app --used-so-far "${2:?used-so-far needs gigabytes}" ;;
   packets) run_app --packets "${2:?packets needs on or off}" ;;
   log) /usr/bin/log stream --predicate "subsystem BEGINSWITH \"$SUBSYSTEM\"" --info ;;
   arm) cmd_arm "${2:-}" ;;
