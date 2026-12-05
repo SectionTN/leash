@@ -26,6 +26,8 @@ final class FilterControl {
     private(set) var storeProblem: String?
     /// Where the unreadable configuration was moved.
     private(set) var setAsideURL: URL?
+    /// Why the last change couldn't be saved, kept until a save works.
+    private(set) var saveProblem: String?
     let setup = ExtensionSetup()
     let client = FilterClient()
     /// dev.sh launches the app with arguments. Then only those run, so the app can't undo a timed revert.
@@ -468,7 +470,13 @@ final class FilterControl {
     private func apply(_ next: FilterConfiguration) async {
         do {
             guard let file else { throw CocoaError(.fileNoSuchFile) }
-            try file.save(next)
+            do {
+                try file.save(next)
+                saveProblem = nil
+            } catch {
+                saveProblem = error.localizedDescription
+                throw error
+            }
             configuration = next
             storeProblem = nil
             setAsideURL = nil

@@ -47,7 +47,7 @@ struct AppComparator: SortComparator, Hashable {
     }
 }
 
-/// The plan's apps in a sortable table. Rows keep their places while a menu is open or a limit is being typed.
+/// The plan's apps in a sortable table. Rows keep their places while the pointer is over it or a row is in use.
 struct AppsTable: View {
     let control: FilterControl
     let plan: Plan
@@ -64,7 +64,8 @@ struct AppsTable: View {
     @State private var sortOrder = [AppComparator(key: .today, order: .reverse)]
     @State private var held = HeldOrder()
     @State private var menuOpen = false
-    @State private var editingLimit: AppKey?
+    @State private var pointerInside = false
+    @State private var editingLimit: LimitEdit?
     @State private var limitRequest: LimitRequest?
     @AppStorage("macOSRowExpanded") private var expanded = false
 
@@ -126,6 +127,7 @@ struct AppsTable: View {
                 }
             }
         }
+        .onHover { inside in pointerInside = inside }
         .contextMenu(forSelectionType: AppRowItem.ID.self) { rows in
             let targets = editable(rows, among: lines)
             if !targets.isEmpty { AppsMenuItems(selection: commands(for: targets), shortcuts: false) }
@@ -207,15 +209,20 @@ struct AppsTable: View {
     @ViewBuilder
     private func limitCell(_ item: AppRowItem) -> some View {
         if let line = item.line, item.editable {
+            let edit = LimitEdit(app: line.app, plan: plan.id)
             LimitCell(
                 limit: line.rule?.dailyLimit,
                 editing: Binding(
-                    get: { editingLimit == line.app },
+                    get: { editingLimit == edit },
                     // Ending one row's edit never ends the edit another row has just begun.
                     set: { editing in
-                        if editing { editingLimit = line.app } else if editingLimit == line.app { editingLimit = nil }
+                        if editing { editingLimit = edit } else if editingLimit == edit { editingLimit = nil }
                     }),
-                commit: { limit in setLimit(limit, for: [line.app], plan: plan.id) })
+                commit: { limit in
+                    // The plan the typing began on, even when the sidebar has just moved to another one.
+                    guard let typed = editingLimit, typed.app == line.app else { return }
+                    setLimit(limit, for: [typed.app], plan: typed.plan)
+                })
         }
     }
 
@@ -260,8 +267,8 @@ struct AppsTable: View {
 
     private var basis: OrderBasis { OrderBasis(plan: plan.id, filter: filter, search: search, sort: sort) }
 
-    /// An open menu, a limit being typed and the limit sheet all point at a row, so rows stay where they are.
-    private var holding: Bool { menuOpen || editingLimit != nil || limitRequest != nil }
+    /// The pointer, an open menu, a limit being typed and the limit sheet all point at a row, so rows stay put.
+    private var holding: Bool { pointerInside || menuOpen || editingLimit != nil || limitRequest != nil }
 
     /// Sorted for the column in use. While held, each row keeps its place and only its figures change.
     private var orderedLines: [AppLine] {
@@ -315,8 +322,10 @@ struct AppsTable: View {
     /// Double-click and Return type a limit in the row itself, for one app at a time.
     @discardableResult
     private func editLimit(of targets: Set<AppKey>) -> Bool {
-        guard targets.count == 1, let app = targets.first, editingLimit != app else { return false }
-        editingLimit = app
+        guard targets.count == 1, let app = targets.first else { return false }
+        let edit = LimitEdit(app: app, plan: plan.id)
+        guard editingLimit != edit else { return false }
+        editingLimit = edit
         return true
     }
 
@@ -344,6 +353,12 @@ private struct OrderBasis: Equatable {
 private struct HeldOrder: Equatable {
     var basis: OrderBasis?
     var order: [AppKey] = []
+}
+
+/// A limit being typed in a row, on the plan that was on screen when typing began.
+private struct LimitEdit: Equatable {
+    let app: AppKey
+    let plan: UUID
 }
 
 /// One daily limit asked for one app or several, on the plan that was on screen when it was asked.
