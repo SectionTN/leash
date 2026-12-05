@@ -83,6 +83,10 @@ struct SetupView: View {
     }
 
     private func finish(openAtLogin: Bool) {
+        #if DEBUG
+            // The demo leaves the login item and the saved setup state as they are.
+            if Demo.isOn { return dismissWindow(id: WindowID.setup.rawValue) }
+        #endif
         do {
             if openAtLogin {
                 try SMAppService.mainApp.register()
