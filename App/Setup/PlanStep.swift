@@ -13,7 +13,7 @@ struct PlanStep: View {
                 Text("You're not connected").bold()
                 Text("Join your hotspot or Wi‑Fi, then come back to this step.")
                 buttons {}
-            } else if let network = control.snapshot?.network {
+            } else if control.reachable == true, let network = control.snapshot?.network {
                 // The extension's answer decides, since the app's own copy of the plans can be the one that was lost.
                 if control.snapshot?.planID != nil {
                     Text("This network already has a data plan").bold()
