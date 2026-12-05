@@ -25,7 +25,8 @@ struct DebugView: View {
                 appsSection
             }
             Section {
-                Text(control.status).font(.callout.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+                Text(control.lastMessage).font(.callout.monospaced()).foregroundStyle(.secondary).textSelection(
+                    .enabled)
             }
         }
         .formStyle(.grouped)
@@ -37,15 +38,8 @@ struct DebugView: View {
         } message: {
             Text("Leash stops counting and blocking on this network, and deletes the plan's app rules and top-ups.")
         }
-        .task {
-            guard !control.scripted else { return }
-            await control.loadState()
-            control.followFilterChanges()
-            while !Task.isCancelled {
-                await control.refresh()
-                try? await Task.sleep(for: .seconds(1))
-            }
-        }
+        .onAppear { control.surface(.main, visible: true) }
+        .onDisappear { control.surface(.main, visible: false) }
     }
 
     private var plan: Plan? {
@@ -69,7 +63,7 @@ struct DebugView: View {
             )
             .toggleStyle(.switch)
             LabeledContent("Extension") {
-                Button("Install or Update") { Task { await control.activate() } }
+                Button("Install or Update") { Task { await control.setup.install() } }
             }
         }
     }
@@ -89,7 +83,7 @@ struct DebugView: View {
     }
 
     private var networkMessage: String {
-        if control.snapshot == nil { return "The filter extension isn't reachable." }
+        if control.reachable != true { return "The filter extension isn't reachable." }
         if !control.filterEnabled { return "Turn on the filter to identify this network." }
         return "Leash can't identify this network."
     }

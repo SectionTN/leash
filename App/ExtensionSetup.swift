@@ -1,0 +1,119 @@
+import Foundation
+import SystemExtensions
+
+/// Installs the system extension and reads whether it is on, for setup and the app's status.
+@MainActor @Observable
+final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
+    enum Phase: Equatable {
+        case unknown, notInstalled, installing, needsRestart, wrongFolder, active
+        case waitingForApproval(since: Date)
+        case failed(String)
+    }
+
+    private enum Kind {
+        case properties, activation, deactivation
+    }
+
+    private(set) var phase = Phase.unknown
+    /// Nil until macOS has answered.
+    var isActive: Bool? { phase == .unknown ? nil : phase == .active }
+    @ObservationIgnored var log: (String) -> Void = { _ in }
+    @ObservationIgnored private var pending: CheckedContinuation<Void, Never>?
+    @ObservationIgnored private var kind = Kind.properties
+
+    /// Asks macOS which versions of the extension it knows, so a relaunch shows the real state.
+    func check() async {
+        await submit(.propertiesRequest(forExtensionWithIdentifier: LeashIDs.filterBundleID, queue: .main), .properties)
+    }
+
+    /// Waits for a state check in flight instead of being refused by it.
+    func install() async {
+        while pending != nil, kind == .properties { try? await Task.sleep(for: .milliseconds(100)) }
+        await submit(.activationRequest(forExtensionWithIdentifier: LeashIDs.filterBundleID, queue: .main), .activation)
+    }
+
+    func uninstall() async {
+        await submit(
+            .deactivationRequest(forExtensionWithIdentifier: LeashIDs.filterBundleID, queue: .main), .deactivation)
+    }
+
+    /// One request at a time, so a second click can't leave the first one waiting forever.
+    private func submit(_ request: OSSystemExtensionRequest, _ kind: Kind) async {
+        guard pending == nil else { return log("a request is already running") }
+        self.kind = kind
+        // An update keeps the running extension, so it stays active while macOS replaces it.
+        if kind == .activation, phase != .active { phase = .installing }
+        await withCheckedContinuation { continuation in
+            pending = continuation
+            request.delegate = self
+            OSSystemExtensionManager.shared.submitRequest(request)
+            if kind != .properties { log("submitted \(request.identifier)") }
+        }
+    }
+
+    private func finish(_ message: String?, _ next: Phase?) {
+        if let message { log(message) }
+        if let next { phase = next }
+        pending?.resume()
+        pending = nil
+    }
+
+    /// A restart, a failure or a wrong folder stays on screen until the extension is really on.
+    private func found(active: Bool, waiting: Bool) {
+        if active { return finish(nil, .active) }
+        switch phase {
+        case .waitingForApproval: finish(nil, nil)
+        case .needsRestart, .wrongFolder, .failed: finish(nil, nil)
+        default: finish(nil, waiting ? .waitingForApproval(since: Date()) : .notInstalled)
+        }
+    }
+
+    nonisolated func request(
+        _ request: OSSystemExtensionRequest, foundProperties properties: [OSSystemExtensionProperties]
+    ) {
+        let active = properties.contains { $0.isEnabled && !$0.isUninstalling }
+        let waiting = properties.contains { $0.isAwaitingUserApproval }
+        MainActor.assumeIsolated { found(active: active, waiting: waiting) }
+    }
+
+    nonisolated func request(
+        _ request: OSSystemExtensionRequest, actionForReplacingExtension existing: OSSystemExtensionProperties,
+        withExtension ext: OSSystemExtensionProperties
+    ) -> OSSystemExtensionRequest.ReplacementAction {
+        let (old, new) = (existing.bundleVersion, ext.bundleVersion)
+        MainActor.assumeIsolated { log("replacing build \(old) with \(new)") }
+        return .replace
+    }
+
+    nonisolated func requestNeedsUserApproval(_ request: OSSystemExtensionRequest) {
+        MainActor.assumeIsolated {
+            log("needs approval in System Settings > General > Login Items & Extensions > Network Extensions")
+            if case .waitingForApproval = phase { return }
+            phase = .waitingForApproval(since: Date())
+        }
+    }
+
+    nonisolated func request(
+        _ request: OSSystemExtensionRequest, didFinishWithResult result: OSSystemExtensionRequest.Result
+    ) {
+        MainActor.assumeIsolated {
+            switch (kind, result) {
+            case (.deactivation, _): finish("request completed", .notInstalled)
+            case (_, .willCompleteAfterReboot): finish("request completes after reboot", .needsRestart)
+            default: finish("request completed", .active)
+            }
+        }
+    }
+
+    nonisolated func request(_ request: OSSystemExtensionRequest, didFailWithError error: any Error) {
+        let wrongFolder = (error as? OSSystemExtensionError)?.code == .unsupportedParentBundleLocation
+        let details = String(describing: error)
+        MainActor.assumeIsolated {
+            switch kind {
+            case .properties: finish("extension state unknown: \(details)", phase == .unknown ? .notInstalled : nil)
+            case .activation: finish("request failed: \(details)", wrongFolder ? .wrongFolder : .failed(details))
+            case .deactivation: finish("request failed: \(details)", nil)
+            }
+        }
+    }
+}

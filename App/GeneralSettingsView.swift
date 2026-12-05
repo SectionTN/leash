@@ -1,0 +1,42 @@
+import ServiceManagement
+import SwiftUI
+
+/// Open at login and what Quit does with the filter.
+struct GeneralSettingsView: View {
+    @AppStorage(QuitChoice.key) private var quitChoice = QuitChoice.ask
+    @State private var openAtLogin = SMAppService.mainApp.status == .enabled
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(isOn: Binding(get: { openAtLogin }, set: { setOpenAtLogin($0) })) {
+                    Text("Open Leash at login")
+                    Text("The filter keeps working without the app. Keeping Leash in the menu bar lets you change it.")
+                }
+            }
+            Section {
+                Picker("When I quit Leash", selection: $quitChoice) {
+                    ForEach(QuitChoice.allCases) { Text($0.title).tag($0) }
+                }
+            }
+            Section {
+                Text("Leash counts in decimal units, like carriers: 1 GB is 1,000 MB.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear { openAtLogin = SMAppService.mainApp.status == .enabled }
+        .scrollDisabled(true)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// The switch shows what macOS reports after the change, so a refused change flips it back.
+    private func setOpenAtLogin(_ on: Bool) {
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+        } catch {
+            FileHandle.standardError.write(Data("leash: open at login wasn't changed: \(error)\n".utf8))
+        }
+        openAtLogin = SMAppService.mainApp.status == .enabled
+    }
+}
