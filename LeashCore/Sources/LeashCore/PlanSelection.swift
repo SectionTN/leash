@@ -25,3 +25,25 @@ public struct PlanSelection: Equatable, Sendable {
         shown = resolved(plans: plans, current: current)
     }
 }
+
+/// Where a route into the main window lands: the plan to pick and the plan whose edit sheet opens.
+public struct RouteTarget: Equatable, Sendable {
+    /// Nil follows the plan the Mac is on.
+    public var pick: UUID?
+    public var edit: UUID?
+
+    public init(pick: UUID?, edit: UUID? = nil) {
+        self.pick = pick
+        self.edit = edit
+    }
+
+    /// Nil while the route edits the plan the Mac is on and Leash has not answered yet, since that plan is unknown.
+    public static func resolve(plan: UUID?, editing: Bool, plans: [Plan], answered: Bool, current: UUID?)
+        -> RouteTarget?
+    {
+        guard editing else { return RouteTarget(pick: plan) }
+        guard plan != nil || answered else { return nil }
+        let edited = plan ?? current
+        return RouteTarget(pick: plan, edit: plans.contains { $0.id == edited } ? edited : nil)
+    }
+}
