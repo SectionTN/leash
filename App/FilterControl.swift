@@ -32,6 +32,9 @@ final class FilterControl {
     let scripted = CommandLine.arguments.dropFirst().contains { $0.hasPrefix("--") }
     private let file: ConfigurationFile?
     @ObservationIgnored private var managerQueue: Task<Void, Never>?
+    @ObservationIgnored private var filterSettingsUnread = false
+    @ObservationIgnored private var addingData = false
+    @ObservationIgnored private var pendingUsed = PendingUsed()
     @ObservationIgnored private var packetFiltering: Bool?
     /// A packet switch that failed is tried again only when the wanted state or the filter changes.
     @ObservationIgnored private var failedPacketSwitch: Bool?
@@ -241,10 +244,17 @@ final class FilterControl {
         await setPacketFiltering(true)
     }
 
+    /// A read that fails keeps what was known and is tried again, so a set-up Mac never looks like a fresh install.
     func loadState() async {
         await managed {
             let manager = NEFilterManager.shared()
-            try? await manager.loadFromPreferences()
+            do {
+                try await manager.loadFromPreferences()
+            } catch {
+                self.filterSettingsUnread = true
+                return self.say("filter settings weren't read: \(error)")
+            }
+            self.filterSettingsUnread = false
             self.filterEnabled = manager.isEnabled
             self.filterConfigured = manager.providerConfiguration != nil
             self.packetFiltering = manager.providerConfiguration?.filterPackets
@@ -264,6 +274,7 @@ final class FilterControl {
     /// Sends the configuration to a new connection or a restarted extension, and counts packets only on a plan.
     func refresh() async {
         now = Date()
+        if filterSettingsUnread { await loadState() }
         do {
             if client.needsResync, storeProblem == nil { try await send() }
             var snapshot = try await client.snapshot()
@@ -275,6 +286,7 @@ final class FilterControl {
             self.snapshot = snapshot
             snapshotTime = Date()
             reachable = true
+            await applyPendingUsed()
             // An approval made while Leash runs, or an update from elsewhere, shows once the extension answers.
             if setup.isActive != true { checkExtension() }
             let wanted = snapshot.planID != nil
@@ -309,11 +321,11 @@ final class FilterControl {
         #if DEBUG
             for app in Self.allowedFromTheStart { rules[app] = AppRule(state: .allowed) }
         #endif
+        if let usedSoFar { pendingUsed.hold(usedSoFar, for: plan.id, at: Date()) }
         await update {
             $0.plans.append(plan)
             $0.rules[plan.id] = rules
         }
-        if let usedSoFar { await setUsedSoFar(usedSoFar, planID: plan.id) }
     }
 
     /// Keeps the plan's id and networks, and moves this period's correction with a date change.
@@ -321,12 +333,20 @@ final class FilterControl {
         _ planID: UUID, name: String, size: Bytes, periodDays: Int, startDay: CalendarDay, usedSoFar: Bytes? = nil
     ) async {
         let now = Date()
+        if let usedSoFar { pendingUsed.hold(usedSoFar, for: planID, at: now) }
         await update { configuration in
             guard let index = configuration.plans.firstIndex(where: { $0.id == planID }) else { return }
             configuration.plans[index] = configuration.plans[index].edited(
                 name: name, size: size, periodDays: periodDays, startDay: startDay, on: now, calendar: .leash)
         }
-        if let usedSoFar { await setUsedSoFar(usedSoFar, planID: planID) }
+    }
+
+    /// The extension names a new plan a moment after it is added, and only then has a period to correct.
+    private func applyPendingUsed() async {
+        let planID = snapshot?.planID
+        guard let planID, let used = pendingUsed.take(onPlan: planID, hasPeriod: snapshot?.period != nil, at: Date())
+        else { return }
+        await setUsedSoFar(used, planID: planID)
     }
 
     /// Makes the period's total, today included, read `used`. Only the plan this Mac is on has a count to correct.
@@ -365,6 +385,10 @@ final class FilterControl {
 
     /// Today's extra data, for the whole plan or one app's own limit.
     func addTopUp(plan planID: UUID, app: AppKey? = nil) async {
+        // The button stays on screen until the extension answers, so a second click in that time adds nothing.
+        guard !addingData else { return }
+        addingData = true
+        defer { addingData = false }
         let day = CalendarDay(Date(), calendar: .leash)
         let bytes = AddDataAmount.current
         await update { $0.addTopUp(bytes, plan: planID, app: app, day: day) }
