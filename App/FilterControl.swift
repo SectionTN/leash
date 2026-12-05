@@ -101,6 +101,13 @@ final class FilterControl {
 
     /// Runs the arguments scripts/dev.sh passes, in order, and quits after --quit.
     func runArguments(_ arguments: [String]) async {
+        #if DEBUG
+            if Demo.isOn {
+                say("the demo runs no script arguments")
+                if arguments.contains("--quit") { NSApplication.shared.terminate(nil) }
+                return
+            }
+        #endif
         var remaining = arguments.dropFirst().makeIterator()
         while let argument = remaining.next() {
             switch argument {
