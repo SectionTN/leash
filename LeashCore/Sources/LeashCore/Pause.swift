@@ -25,4 +25,9 @@ public struct Pause: Codable, Hashable, Sendable {
     public func isActive(at now: Date) -> Bool {
         until.map { now < $0 } ?? true
     }
+
+    /// The part of a drain that counts. Bytes follow the mode they were used under, whatever the mode is by now.
+    public static func counted(_ drained: [AppKey: UsageTotals], under mode: Mode?) -> [AppKey: UsageTotals] {
+        mode == .full ? [:] : drained
+    }
 }

@@ -100,8 +100,8 @@ final class Engine: @unchecked Sendable {
         let now = Date()
         let drained = meter.withMeter { $0.drain(at: now) }
         locked {
-            if let planID = active?.plan.id, pauseMode != .full {
-                archive.record(drained, planID: planID, at: now, calendar: calendar)
+            if let planID = active?.plan.id {
+                archive.record(Pause.counted(drained, under: pauseMode), planID: planID, at: now, calendar: calendar)
             }
             registry = FlowRegistry()
             waiting = [:]
@@ -182,7 +182,11 @@ final class Engine: @unchecked Sendable {
     // MARK: App
 
     func apply(_ configuration: FilterConfiguration) {
+        let now = Date()
+        let drained = meter.withMeter { $0.drain(at: now) }
         let reapply = locked { () -> (@Sendable () -> Void)? in
+            // Counted before the change, so a pause that starts or ends here splits the bytes at this moment.
+            account(drained, at: now)
             let old = self.configuration
             for (planID, rules) in configuration.rules {
                 for (app, rule) in rules where old.rules[planID]?[app]?.state != rule.state { digest.forget(app) }
@@ -218,20 +222,11 @@ final class Engine: @unchecked Sendable {
 
     private func tick(at now: Date) {
         let drained = meter.withMeter { $0.drain(at: now) }
-        let (flows, cut, newDay) = locked {
-            () -> ([NEFilterSocketFlow], (@Sendable (NEFilterSocketFlow) -> Void)?, Bool) in
+        let (flows, cut) = locked { () -> ([NEFilterSocketFlow], (@Sendable (NEFilterSocketFlow) -> Void)?) in
             // These bytes came under the mode before this tick, so a full pause that just ended still drops them.
-            let counted = pauseMode != .full ? drained : [:]
+            account(drained, at: now)
             if configuration.activePause(at: now)?.mode != pauseMode { choosePlan() }
-            guard var day = active else { return ([], nil, false) }
-            archive.record(counted, planID: day.plan.id, at: now, calendar: calendar)
-            let newDay = !day.holds(now, calendar: calendar)
-            if newDay || retryReadAt.map({ now >= $0 }) == true {
-                day = load(day.plan, at: now, current: day, drained: counted)
-            } else {
-                day.add(counted, at: now, calendar: calendar)
-            }
-            active = day
+            guard let day = active else { return ([], nil) }
             cuts =
                 pauseMode != nil
                 ? [:]
@@ -241,14 +236,9 @@ final class Engine: @unchecked Sendable {
                     appTopUps: appTopUps(configuration.topUps, planID: day.plan.id, day: day.today.day),
                     todayBytes: day.today.total.total,
                     todayLimit: day.todayLimit(topUps: configuration.topUps, calendar: calendar))
-            return (cuts.keys.flatMap { registry.takeUncut(for: $0) }, self.cut, newDay)
+            return (cuts.keys.flatMap { registry.takeUncut(for: $0) }, self.cut)
         }
         for flow in flows { cut?(flow) }
-        if newDay {
-            let archive = archive
-            let horizon = calendar.date(byAdding: .day, value: -UsageLedger.retentionDays, to: now) ?? .distantPast
-            storage.async { archive.prune(before: horizon) }
-        }
     }
 
     // MARK: Storage
@@ -282,6 +272,24 @@ final class Engine: @unchecked Sendable {
     }
 
     // MARK: Locked helpers
+
+    /// Adds drained bytes to the plan's day and the store. It runs before the pause or the plan they were used under changes.
+    private func account(_ drained: [AppKey: UsageTotals], at now: Date) {
+        guard var day = active else { return }
+        let counted = Pause.counted(drained, under: pauseMode)
+        archive.record(counted, planID: day.plan.id, at: now, calendar: calendar)
+        let newDay = !day.holds(now, calendar: calendar)
+        if newDay || retryReadAt.map({ now >= $0 }) == true {
+            day = load(day.plan, at: now, current: day, drained: counted)
+        } else {
+            day.add(counted, at: now, calendar: calendar)
+        }
+        active = day
+        guard newDay else { return }
+        let archive = archive
+        let horizon = calendar.date(byAdding: .day, value: -UsageLedger.retentionDays, to: now) ?? .distantPast
+        storage.async { archive.prune(before: horizon) }
+    }
 
     /// Returns true when the local traffic switch changed, so the provider's settings need applying again.
     private func install(_ configuration: FilterConfiguration) -> Bool {
