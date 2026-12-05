@@ -26,7 +26,7 @@ struct StateMenu: View {
             }
             // An app's top-up raises only its own limit, so it is offered once the app has one.
             if line.rule?.dailyLimit != nil, let onTopUp {
-                Button("Add 200 MB Today") { onTopUp() }
+                Button("\(AddDataAmount.title) Today") { onTopUp() }
             }
             Divider()
             Button("Ask Me Again") { onChange(nil) }

@@ -28,7 +28,7 @@ struct LeashApp: App {
         #endif
 
         Settings {
-            SettingsView()
+            SettingsView(control: delegate.control)
         }
         .commands {
             CommandGroup(replacing: .appSettings) { SettingsCommand() }

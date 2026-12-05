@@ -366,7 +366,8 @@ final class FilterControl {
     /// Today's extra data, for the whole plan or one app's own limit.
     func addTopUp(plan planID: UUID, app: AppKey? = nil) async {
         let day = CalendarDay(Date(), calendar: .leash)
-        await update { $0.addTopUp(.defaultTopUp, plan: planID, app: app, day: day) }
+        let bytes = AddDataAmount.current
+        await update { $0.addTopUp(bytes, plan: planID, app: app, day: day) }
     }
 
     /// False when another plan has the network.
