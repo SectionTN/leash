@@ -4,7 +4,12 @@
 
     /// Sample plans and a sample day for debug builds launched with `-LeashDemo YES`. Nothing reaches macOS or the extension.
     enum Demo {
-        static let isOn = UserDefaults.standard.bool(forKey: "LeashDemo")
+        /// Read from this launch's arguments only, so a saved default never turns it on for later launches.
+        static let isOn: Bool = {
+            let arguments = ProcessInfo.processInfo.arguments
+            guard let flag = arguments.firstIndex(of: "-LeashDemo"), flag + 1 < arguments.count else { return false }
+            return ["yes", "true", "1"].contains(arguments[flag + 1].lowercased())
+        }()
 
         private static let started = Date()
         private static let network = NetworkID(
