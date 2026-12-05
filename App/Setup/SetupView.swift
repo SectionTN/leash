@@ -4,9 +4,12 @@ import SwiftUI
 /// The Set Up Leash window: a welcome, then a three-step checklist read from the live state, then Done.
 struct SetupView: View {
     static let postponedKey = "setupPostponed"
+    /// Set by Run Setup Again… in Settings, so the window skips the welcome until it closes.
+    static let checklistKey = "setupShowsChecklist"
 
     let control: FilterControl
     @AppStorage(Self.postponedKey) private var postponed = false
+    @AppStorage(Self.checklistKey) private var showsChecklist = false
     /// A skip counts as finished, so step 3 stays done at the next launch.
     @AppStorage("setupSkippedPlan") private var skippedPlan = false
     /// After the first Done, the login switch shows the real setting instead of turning it back on.
@@ -27,7 +30,7 @@ struct SetupView: View {
                 SetupDoneView(
                     glyph: control.status.glyph,
                     openAtLogin: !finishedBefore || SMAppService.mainApp.status == .enabled, done: finish)
-            } else if !started, !control.setup.isStarted, !done.contains(true) {
+            } else if !started, !showsChecklist, !control.setup.isStarted, !done.contains(true) {
                 WelcomeView(notNow: postpone) { started = true }
             } else {
                 checklist
@@ -37,7 +40,10 @@ struct SetupView: View {
         .frame(width: 380)
         .fixedSize(horizontal: false, vertical: true)
         .onAppear { control.surface(.setup, visible: true) }
-        .onDisappear { control.surface(.setup, visible: false) }
+        .onDisappear {
+            control.surface(.setup, visible: false)
+            showsChecklist = false
+        }
     }
 
     private var checklist: some View {

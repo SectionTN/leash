@@ -24,7 +24,10 @@ struct AppRow: View {
             }
             Spacer(minLength: 8)
             Text(wording.bytes(line.today)).monospacedDigit().foregroundStyle(.secondary)
-            StateMenu(line: line, control: control, editingLimit: $editingLimit)
+            StateMenu(
+                line: line, onChange: { state in Task { await control.setState(state, for: line.app) } },
+                onLimit: { editingLimit = true },
+                onTopUp: { Task { await control.addTopUp(for: line.app) } })
         }
         .popover(isPresented: $editingLimit, arrowEdge: .trailing) {
             LimitEditor(appName: presentation.name, planName: planName, limit: line.rule?.dailyLimit) { limit in

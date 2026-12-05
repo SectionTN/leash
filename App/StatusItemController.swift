@@ -11,6 +11,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     private let popover = NSPopover()
     private var shownGlyph: MenuBarGlyph?
     private var shownLabel: String?
+    private var shownTitle: String?
     /// The app the user was in when the popover opened.
     private var frontApp: NSRunningApplication?
 
@@ -25,6 +26,8 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         guard let button = item.button else { return }
         button.target = self
         button.action = #selector(toggle)
+        // Even digits, so the icon doesn't shift as the figure beside it changes.
+        button.font = .monospacedDigitSystemFont(ofSize: NSFont.menuBarFont(ofSize: 0).pointSize, weight: .regular)
         let offer = NSHostingView(rootView: SetupOffer(control: control))
         offer.frame = NSRect(x: 0, y: 0, width: 1, height: 1)
         offer.setAccessibilityElement(false)
@@ -62,19 +65,27 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         WindowPresenter.handBack(to: frontApp)
     }
 
-    /// Redraws the glyph and the VoiceOver label when the status they show changes.
+    /// Redraws the glyph, the text beside it and the VoiceOver label when the status or the chosen text changes.
     private func follow() {
-        let status = withObservationTracking {
-            control.status
+        let (status, style) = withObservationTracking {
+            (control.status, MenuBarText.current)
         } onChange: { [weak self] in
             DispatchQueue.main.async { self?.follow() }
         }
         let glyph = status.glyph
         let label = status.accessibilityLabel(locale: .autoupdatingCurrent)
-        guard glyph != shownGlyph || label != shownLabel, let button = item.button else { return }
+        let title = status.menuBarText(style, wording: .current) ?? ""
+        guard glyph != shownGlyph || label != shownLabel || title != shownTitle, let button = item.button else {
+            return
+        }
         if glyph != shownGlyph { button.image = NSImage(named: glyph.rawValue) }
+        if title != shownTitle {
+            button.title = title
+            button.imagePosition = title.isEmpty ? .imageOnly : .imageLeading
+        }
         button.setAccessibilityLabel(label)
         shownGlyph = glyph
         shownLabel = label
+        shownTitle = title
     }
 }

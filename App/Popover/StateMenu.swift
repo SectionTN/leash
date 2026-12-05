@@ -1,11 +1,14 @@
 import LeashCore
 import SwiftUI
 
-/// An app's state pop-up: Allowed, Essential or Blocked, its daily limit and a top-up, or back to new. Each applies at once.
+/// An app's state pop-up: Allowed, Always Allowed or Blocked, its daily limit and a top-up, or back to new.
 struct StateMenu: View {
     let line: AppLine
-    let control: FilterControl
-    @Binding var editingLimit: Bool
+    /// Nil asks about the app again, as if it were new.
+    let onChange: (AppState?) -> Void
+    let onLimit: () -> Void
+    /// Adds today's extra data to the app's own limit. Nil where today's data can't be added.
+    var onTopUp: (() -> Void)?
 
     private var wording: Wording { .current }
 
@@ -19,14 +22,14 @@ struct StateMenu: View {
             Toggle("Blocked", isOn: choosing(.blocked))
             Divider()
             Button(line.rule?.dailyLimit.map { "Daily Limit: \(wording.bytes($0))…" } ?? "Daily Limit…") {
-                editingLimit = true
+                onLimit()
             }
             // An app's top-up raises only its own limit, so it is offered once the app has one.
-            if line.rule?.dailyLimit != nil {
-                Button("Add 200 MB Today") { Task { await control.addTopUp(for: line.app) } }
+            if line.rule?.dailyLimit != nil, let onTopUp {
+                Button("\(AddDataAmount.title) Today") { onTopUp() }
             }
             Divider()
-            Button("Ask Me Again") { set(nil) }
+            Button("Ask Me Again") { onChange(nil) }
         } label: {
             Label {
                 Text(Self.title(of: line.rule?.state))
@@ -65,10 +68,6 @@ struct StateMenu: View {
 
     /// A checkmark item: ticked for the current state, and choosing it again changes nothing.
     private func choosing(_ state: AppState) -> Binding<Bool> {
-        Binding(get: { line.rule?.state == state }, set: { if $0 { set(state) } })
-    }
-
-    private func set(_ state: AppState?) {
-        Task { await control.setState(state, for: line.app) }
+        Binding(get: { line.rule?.state == state }, set: { if $0 { onChange(state) } })
     }
 }

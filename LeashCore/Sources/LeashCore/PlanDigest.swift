@@ -51,11 +51,7 @@ public struct PlanDigest: Equatable, Sendable {
         let extra = appTopUps(configuration.topUps, planID: planID, day: today)
         let snapshots = Dictionary(snapshot.apps.map { ($0.app, $0) }, uniquingKeysWith: { first, _ in first })
         func line(_ app: AppKey) -> AppLine {
-            let rule = effectiveRule(for: app, in: rules)
-            return AppLine(
-                app: app, today: snapshots[app]?.today.total ?? 0, rule: rule,
-                limit: rule?.dailyLimit.map { $0.saturatingAdd(extra[app] ?? 0) }, cut: snapshots[app]?.cut,
-                triedAt: attempts[app])
+            PlanApps.line(for: app, rules: rules, snapshots: snapshots, extra: extra, attempts: attempts)
         }
 
         func byName(_ first: AppKey, _ second: AppKey) -> Bool {
@@ -117,13 +113,7 @@ public struct PlanDigest: Equatable, Sendable {
     }
 
     public func usedLine(_ wording: Wording) -> String {
-        "\(usedFigure(wording.bytes)) of \(wording.bytes(limit)) used"
-    }
-
-    /// While some is left, used never reads as the whole limit: 1.96 of 2 GB reads 1.9 GB, beside 40 MB left.
-    private func usedFigure(_ text: (Bytes, FloatingPointRoundingRule) -> String) -> String {
-        let nearest = text(used, .toNearestOrAwayFromZero)
-        return used < limit && nearest == text(limit, .toNearestOrAwayFromZero) ? text(used, .down) : nearest
+        "\(wording.used(used, of: limit)) used"
     }
 
     /// How the day's allowance was worked out. Nil without the period figures.
@@ -141,7 +131,8 @@ public struct PlanDigest: Equatable, Sendable {
 
     /// The gauge as one VoiceOver element.
     public func gaugeAccessibility(_ wording: Wording) -> String {
-        let usedText = usedFigure(wording.spoken)
-        return "Today: \(usedText) used of \(wording.spoken(limit)). \(wording.spoken(left, rounding: .down)) left."
+        let voice = wording.forVoiceOver
+        let usedText = voice.usedFigure(used, of: limit)
+        return "Today: \(usedText) used of \(voice.bytes(limit)). \(voice.bytes(left, rounding: .down)) left."
     }
 }

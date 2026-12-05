@@ -1,0 +1,99 @@
+import Foundation
+import Testing
+
+@testable import LeashCore
+
+struct PlanDraftTests {
+    let sample = SampleDay()
+    let english = Locale(identifier: "en_GB")
+    let french = Locale(identifier: "fr_FR")
+
+    @Test func aPlanFillsTheFields() {
+        let draft = PlanDraft(plan: sample.plan, locale: english)
+        #expect(draft.name == "iPhone hotspot")
+        #expect(draft.sizeText == "30")
+        #expect(draft.periodText == "30")
+        #expect(draft.startDay == sample.plan.startDay)
+        #expect(draft.usedText.isEmpty)
+        #expect(draft.size == sample.plan.size)
+        #expect(draft.periodDays == 30)
+        #expect(draft.isValid())
+    }
+
+    @Test func anUntouchedSizeSavesToTheByte() {
+        let odd = Plan(name: "Odd", size: 1_234_567_891, periodDays: 7, startDay: calendarDay("2026-11-14"))
+        #expect(PlanDraft(plan: odd, locale: english).sizeText == "1.234567891")
+        let inFrench = PlanDraft(plan: odd, locale: french)
+        #expect(inFrench.sizeText == "1,234567891")
+        #expect(inFrench.size == 1_234_567_891)
+        let big = Plan(name: "Big", size: 2_000 * .gigabyte, periodDays: 30, startDay: calendarDay("2026-11-14"))
+        #expect(PlanDraft(plan: big, locale: english).sizeText == "2000")
+    }
+
+    @Test func fieldsOutOfRangeAreRefused() {
+        var draft = PlanDraft(plan: sample.plan, locale: english)
+        draft.name = "  "
+        #expect(!draft.isValid())
+        draft = PlanDraft(plan: sample.plan, locale: english)
+        for size in ["0", "-5", "1000001", "lots"] {
+            draft.sizeText = size
+            #expect(!draft.isValid())
+        }
+        draft = PlanDraft(plan: sample.plan, locale: english)
+        for days in ["0", "367", "2.5", "30abc"] {
+            draft.periodText = days
+            #expect(!draft.isValid())
+        }
+        draft.periodText = " 31 "
+        #expect(draft.periodDays == 31)
+    }
+
+    @Test func aFigureMustBeTheWholeText() {
+        var draft = PlanDraft(plan: sample.plan, locale: english)
+        draft.usedText = "17.6abc"
+        #expect(!draft.isValid())
+        draft.sizeText = "30 GB"
+        #expect(draft.sizeGB == nil)
+        var inFrench = PlanDraft(plan: sample.plan, locale: french)
+        inFrench.usedText = "17.6"
+        #expect(!inFrench.isValid())
+        inFrench.usedText = "17,6"
+        #expect(inFrench.used() == 17_600_000_000)
+    }
+
+    @Test func usedSoFarOutOfRangeIsRefused() {
+        var draft = PlanDraft(plan: sample.plan, locale: english)
+        for text in ["-1", "1000001", "1e30", "lots"] {
+            draft.usedText = text
+            #expect(!draft.isValid())
+            #expect(draft.used() == nil)
+        }
+        draft.usedText = "17.6"
+        #expect(draft.isValid())
+        #expect(draft.used() == 17_600_000_000)
+        draft.usedText = "  "
+        #expect(draft.isValid())
+        #expect(draft.used() == nil)
+    }
+
+    @Test func textInATurnedOffFieldIsNeitherCheckedNorSaved() {
+        var draft = PlanDraft(plan: sample.plan, locale: english)
+        draft.usedText = "lots"
+        #expect(draft.isValid(usedEnabled: false))
+        draft.usedText = "5"
+        #expect(draft.used(usedEnabled: false) == nil)
+        #expect(draft.used(usedEnabled: true) == 5 * .gigabyte)
+    }
+
+    @Test func theNameIsSavedWithoutOuterSpaces() {
+        var draft = PlanDraft(plan: sample.plan, locale: english)
+        draft.name = "  Phone  "
+        #expect(draft.trimmedName == "Phone")
+    }
+
+    @Test func leashsCountHintHasOneDecimalPlace() {
+        #expect(PlanDraft.usedHint(17_623_456_789, locale: english) == "17.6")
+        #expect(PlanDraft.usedHint(600 * .megabyte, locale: french) == "0,6")
+        #expect(PlanDraft.usedHint(30 * .gigabyte, locale: english) == "30")
+    }
+}

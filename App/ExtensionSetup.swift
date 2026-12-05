@@ -1,20 +1,19 @@
 import Foundation
+import LeashCore
 import SystemExtensions
 
 /// Installs the system extension and reads whether it is on, for setup and the app's status.
 @MainActor @Observable
 final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
-    enum Phase: Equatable {
-        case unknown, notInstalled, installing, needsRestart, wrongFolder, active
-        case waitingForApproval(since: Date)
-        case failed(String)
-    }
+    typealias Phase = ExtensionPhase
 
     private enum Kind {
         case properties, activation, deactivation
     }
 
     private(set) var phase = Phase.unknown
+    /// The version macOS runs. Nil until a check finds the extension on.
+    private(set) var version: BundleVersion?
     /// Nil until macOS has answered.
     var isActive: Bool? { phase == .unknown ? nil : phase == .active }
     /// The user has asked for the extension once, so setup goes back to its checklist instead of the welcome.
@@ -34,7 +33,9 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
         await submit(.activationRequest(forExtensionWithIdentifier: LeashIDs.filterBundleID, queue: .main), .activation)
     }
 
+    /// Waits for a state check in flight, as install does.
     func uninstall() async {
+        while pending != nil, kind == .properties { try? await Task.sleep(for: .milliseconds(100)) }
         await submit(
             .deactivationRequest(forExtensionWithIdentifier: LeashIDs.filterBundleID, queue: .main), .deactivation)
     }
@@ -61,8 +62,9 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
     }
 
     /// A restart, a failure or a wrong folder stays on screen until the extension is really on.
-    private func found(active: Bool, waiting: Bool) {
-        if active { return finish(nil, .active) }
+    private func found(active: BundleVersion?, waiting: Bool) {
+        version = active
+        if active != nil { return finish(nil, .active) }
         switch phase {
         case .waitingForApproval: finish(nil, nil)
         case .needsRestart, .wrongFolder, .failed: finish(nil, nil)
@@ -70,10 +72,17 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
         }
     }
 
+    private static var embeddedVersion: BundleVersion? {
+        let url = Bundle.main.bundleURL.appending(
+            path: "Contents/Library/SystemExtensions/\(LeashIDs.filterBundleID).systemextension")
+        return Bundle(url: url).flatMap { BundleVersion(info: $0.infoDictionary) }
+    }
+
     nonisolated func request(
         _ request: OSSystemExtensionRequest, foundProperties properties: [OSSystemExtensionProperties]
     ) {
-        let active = properties.contains { $0.isEnabled && !$0.isUninstalling }
+        let active = properties.first { $0.isEnabled && !$0.isUninstalling }
+            .map { BundleVersion(short: $0.bundleShortVersion, build: $0.bundleVersion) }
         let waiting = properties.contains { $0.isAwaitingUserApproval }
         MainActor.assumeIsolated { found(active: active, waiting: waiting) }
     }
@@ -100,9 +109,14 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
     ) {
         MainActor.assumeIsolated {
             switch (kind, result) {
-            case (.deactivation, _): finish("request completed", .notInstalled)
+            case (.deactivation, _):
+                version = nil
+                finish("request completed", .notInstalled)
             case (_, .willCompleteAfterReboot): finish("request completes after reboot", .needsRestart)
-            default: finish("request completed", .active)
+            default:
+                // macOS now runs the copy inside this app.
+                version = Self.embeddedVersion
+                finish("request completed", .active)
             }
         }
     }

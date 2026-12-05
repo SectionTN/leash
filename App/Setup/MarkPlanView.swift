@@ -18,7 +18,10 @@ struct MarkPlanView: View {
             } else {
                 Text("You're on **\(network.interfaceType.displayName)**.")
             }
-            PlanForm(draft: $draft)
+            Form { PlanForm(draft: $draft) }
+            if let line = draft.sumLine(now: Date(), wording: .current) {
+                Text(line).bold().monospacedDigit()
+            }
             Text(
                 "New apps are blocked on this network until you allow them. What your Mac needs to stay online keeps working."
             )
@@ -30,18 +33,18 @@ struct MarkPlanView: View {
                 Button("Add Data Plan", action: mark)
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
-                    .disabled(!draft.isValid || marking)
+                    .disabled(!draft.isValid() || marking)
             }
         }
     }
 
     private func mark() {
-        guard let periodDays = draft.periodDays, draft.isValid else { return }
+        guard let periodDays = draft.periodDays, draft.isValid() else { return }
         Task {
             marking = true
             await control.markPlan(
-                network, name: draft.name.trimmingCharacters(in: .whitespaces), size: draft.size,
-                periodDays: periodDays, startDay: draft.startDay, usedSoFar: draft.used)
+                network, name: draft.trimmedName, size: draft.size, periodDays: periodDays, startDay: draft.startDay,
+                usedSoFar: draft.used())
             marking = false
         }
     }
