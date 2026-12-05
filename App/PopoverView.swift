@@ -13,6 +13,7 @@ struct PopoverView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let movedTo = control.setAsideURL { SettingsUnreadableBanner(movedTo: movedTo) }
+            if control.saveProblem != nil { SaveFailedBanner() }
             switch control.status {
             case .onPlan(let digest): OnPlanView(digest: digest, control: control, actions: actions)
             case .paused(let pause): PausedView(pause: pause, control: control, actions: actions)

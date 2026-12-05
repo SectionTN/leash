@@ -1,7 +1,7 @@
 import LeashCore
 import SwiftUI
 
-/// What stands above the window's content when Leash couldn't read its settings, or isn't counting as usual.
+/// What stands above the window's content when Leash couldn't read or save its settings, or isn't counting as usual.
 struct WindowBanners: View {
     let control: FilterControl
     @Environment(\.openWindow) private var openWindow
@@ -14,6 +14,7 @@ struct WindowBanners: View {
                 } else if let problem = control.storeProblem {
                     unreadable(problem)
                 }
+                if control.saveProblem != nil { SaveFailedBanner() }
                 state
             }
             .padding(.horizontal, 18)
