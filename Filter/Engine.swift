@@ -25,7 +25,8 @@ final class Engine: @unchecked Sendable {
     let blocking = Atomic<Bool>(true)
 
     private let lock = NSLock()
-    private let calendar = Calendar.autoupdatingCurrent
+    /// Read on every use, so a time zone change moves midnight with it.
+    private var calendar: Calendar { .leash }
     private let queue = DispatchQueue(label: "me.sectiontn.leash.engine")
     /// Disk writes run here, never under the lock.
     private let storage = DispatchQueue(label: "me.sectiontn.leash.storage")

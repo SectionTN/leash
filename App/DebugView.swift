@@ -379,7 +379,7 @@ private struct PlanSheet: View {
     private func save() {
         guard let size, let periodDays else { return }
         saving = true
-        let startDay = CalendarDay(start, calendar: .current)
+        let startDay = CalendarDay(start, calendar: .leash)
         let used = canSetUsed ? used : nil
         Task {
             switch mode {
