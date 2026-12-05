@@ -10,7 +10,7 @@ struct GeneralSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Toggle(isOn: Binding(get: { openAtLogin }, set: setOpenAtLogin)) {
+                Toggle(isOn: Binding(get: { openAtLogin }, set: { setOpenAtLogin($0) })) {
                     Text("Open Leash at login")
                     Text(
                         "Leash keeps limiting data when its app isn't open. Keeping it in the menu bar lets you change things."
