@@ -1,3 +1,10 @@
+/// Who opened a kept flow.
+public enum FlowOwner: Hashable, Sendable {
+    case app(AppKey)
+    /// No app could be named. The flow has no rule and no usage, and is kept only so it can be cut.
+    case unidentified
+}
+
 /// Flows the extension allowed and keeps, so it can cut them later.
 public struct FlowRegistry<Flow> {
     private var entries: [FlowID: Entry] = [:]
@@ -6,10 +13,17 @@ public struct FlowRegistry<Flow> {
 
     public var count: Int { entries.count }
 
-    public var appsWithUncutFlows: Set<AppKey> { Set(entries.values.lazy.filter { !$0.isCut }.map(\.app)) }
+    /// An unidentified flow belongs to no app, so it adds none here.
+    public var appsWithUncutFlows: Set<AppKey> {
+        var apps: Set<AppKey> = []
+        for entry in entries.values where !entry.isCut {
+            if case .app(let app) = entry.owner { apps.insert(app) }
+        }
+        return apps
+    }
 
-    public mutating func register(_ flow: Flow, id: FlowID, app: AppKey) {
-        entries[id] = Entry(flow: flow, app: app, isCut: false)
+    public mutating func register(_ flow: Flow, id: FlowID, owner: FlowOwner) {
+        entries[id] = Entry(flow: flow, owner: owner, isCut: false)
     }
 
     /// False when the flow was already gone, as with a repeated closed report.
@@ -19,8 +33,25 @@ public struct FlowRegistry<Flow> {
 
     /// The app's flows not cut yet, marked as cut.
     public mutating func takeUncut(for app: AppKey) -> [Flow] {
+        takeUncut(of: .app(app))
+    }
+
+    /// Gives the kept unidentified flows the verdict a new one gets now: a drop returns them to cut, a pass forgets them.
+    public mutating func applyUnidentified(_ verdict: Verdict) -> [Flow] {
+        switch verdict {
+        case .watch:
+            return []
+        case .pass:
+            for (id, entry) in entries where entry.owner == .unidentified { entries[id] = nil }
+            return []
+        case .drop:
+            return takeUncut(of: .unidentified)
+        }
+    }
+
+    private mutating func takeUncut(of owner: FlowOwner) -> [Flow] {
         var taken: [Flow] = []
-        for (id, entry) in entries where entry.app == app && !entry.isCut {
+        for (id, entry) in entries where entry.owner == owner && !entry.isCut {
             entries[id]?.isCut = true
             taken.append(entry.flow)
         }
@@ -29,7 +60,7 @@ public struct FlowRegistry<Flow> {
 
     fileprivate struct Entry {
         let flow: Flow
-        let app: AppKey
+        let owner: FlowOwner
         var isCut: Bool
     }
 }
