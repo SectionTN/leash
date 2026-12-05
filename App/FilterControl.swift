@@ -299,7 +299,12 @@ final class FilterControl {
             // The extension may have been turned off, so its state is read again once on the way in.
             let wasReachable = reachable
             reachable = false
-            if wasReachable != false { await setup.check() }
+            if wasReachable != false {
+                await setup.check()
+            } else if setup.isActive == nil {
+                // A check macOS never answered leaves the state unknown, so it is asked again.
+                checkExtension()
+            }
         }
     }
 
