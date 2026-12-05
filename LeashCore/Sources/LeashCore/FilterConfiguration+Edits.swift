@@ -3,6 +3,7 @@ import Foundation
 extension FilterConfiguration {
     /// One state for several apps of one plan. Each keeps its limit, and nil removes the rule.
     public mutating func setState(_ state: AppState?, for apps: Set<AppKey>, plan planID: UUID) {
+        guard holds(planID) else { return }
         for app in apps {
             let limit = rules[planID]?[app]?.dailyLimit
             rules[planID, default: [:]][app] = state.map { AppRule(state: $0, dailyLimit: limit) }
@@ -11,6 +12,7 @@ extension FilterConfiguration {
 
     /// One limit for several apps of one plan. Each keeps its state, and an app without one is allowed up to it.
     public mutating func setLimit(_ limit: Bytes?, for apps: Set<AppKey>, plan planID: UUID) {
+        guard holds(planID) else { return }
         for app in apps {
             let state = effectiveRule(for: app, in: rules[planID] ?? [:])?.state ?? .allowed
             rules[planID, default: [:]][app] = AppRule(state: state, dailyLimit: limit)
@@ -19,7 +21,13 @@ extension FilterConfiguration {
 
     /// Extra data for one day, for the whole plan or one app's own limit.
     public mutating func addTopUp(_ bytes: Bytes, plan planID: UUID, app: AppKey?, day: CalendarDay) {
+        guard holds(planID) else { return }
         topUps.append(TopUp(planID: planID, day: day, app: app, bytes: bytes))
+    }
+
+    /// An edit that names a plan removed since it was offered changes nothing.
+    private func holds(_ planID: UUID) -> Bool {
+        plans.contains { $0.id == planID }
     }
 
     /// The plan goes with its app rules and the data added to it.

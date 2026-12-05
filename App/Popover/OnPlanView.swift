@@ -66,10 +66,10 @@ struct OnPlanView: View {
                     }
                 }
             }
-            Button(
-                digest.moreBlocked > 0 ? "All Apps, \(digest.moreBlocked) More Blocked…" : "All Apps…",
-                action: actions.openMain
-            )
+            // The count names blocked apps the list leaves out, so the window opens on them.
+            Button(digest.moreBlocked > 0 ? "All Apps, \(digest.moreBlocked) More Blocked…" : "All Apps…") {
+                actions.openApps(digest.moreBlocked > 0 ? .blocked : .all)
+            }
             .buttonStyle(.link)
         }
     }

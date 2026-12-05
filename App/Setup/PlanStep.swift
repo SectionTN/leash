@@ -20,7 +20,12 @@ struct PlanStep: View {
                     if let plan = control.configuration.plans.first(where: { $0.covers(network) }) {
                         Text("It's part of \(plan.name).")
                     }
-                    buttons { Button("Edit Plan…") { WindowPresenter.show(.main, using: openWindow) } }
+                    buttons {
+                        Button("Edit Data Plan…") {
+                            let route = MainRoute(plan: control.snapshot?.planID, editing: true)
+                            WindowPresenter.show(.main, route: route, using: openWindow)
+                        }
+                    }
                 } else {
                     MarkPlanView(control: control, network: network, cancelTitle: "Skip for Now", cancel: skip)
                 }

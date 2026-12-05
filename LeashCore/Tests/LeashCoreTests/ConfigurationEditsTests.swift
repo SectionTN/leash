@@ -42,6 +42,15 @@ struct ConfigurationEditsTests {
             ])
     }
 
+    @Test func anEditForARemovedPlanChangesNothing() {
+        var configuration = sample.configuration
+        let removed = secondPlan.id
+        configuration.setState(.blocked, for: [sample.safari], plan: removed)
+        configuration.setLimit(.megabyte, for: [sample.safari], plan: removed)
+        configuration.addTopUp(.megabyte, plan: removed, app: nil, day: calendarDay("2026-12-01"))
+        #expect(configuration == sample.configuration)
+    }
+
     @Test func aNetworkBelongsToOnePlan() {
         var configuration = sample.configuration
         configuration.plans.append(secondPlan)

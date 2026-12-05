@@ -1,0 +1,97 @@
+import LeashCore
+import SwiftUI
+
+/// The main window: the data plans in a sidebar, and the picked plan's numbers and apps beside it.
+struct MainView: View {
+    let control: FilterControl
+    @State private var selection = PlanSelection()
+    @State private var filter = AppFilter.all
+    @State private var search = ""
+    @State private var sheet: WindowSheet?
+
+    private var plans: [Plan] { control.configuration.plans }
+
+    var body: some View {
+        let current = control.currentPlanID
+        // Worked out on every pass, so a plan removed a moment ago never leaves the detail blank.
+        let shown = selection.resolved(plans: plans, current: current)
+        let offer = AddPlanOffer(
+            status: control.status, snapshot: control.reachable == true ? control.snapshot : nil, plans: plans)
+        NavigationSplitView {
+            PlanSidebar(control: control, shown: shown, offer: offer, pick: { pick($0) }, add: { sheet = .add })
+                .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 300)
+        } detail: {
+            VStack(spacing: 0) {
+                WindowBanners(control: control)
+                if let plan = plans.first(where: { $0.id == shown }) {
+                    PlanDetail(control: control, plan: plan, filter: $filter, search: $search) {
+                        sheet = .edit(plan.id)
+                    }
+                } else {
+                    noPlans(offer)
+                }
+            }
+        }
+        .frame(minWidth: 760, minHeight: 520)
+        .sheet(item: $sheet) { sheet in
+            switch sheet {
+            case .edit(let plan): EditPlanSheet(control: control, plan: plan)
+            case .add: AddPlanSheet(control: control)
+            }
+        }
+        .onChange(of: Following(plans: plans.map(\.id), current: current), initial: true) { _, now in
+            selection.settle(plans: plans, current: now.current)
+            // A plan removed while its sheet is open takes the sheet with it.
+            if case .edit(let plan) = sheet, !now.plans.contains(plan) { sheet = nil }
+        }
+        .onChange(of: MainRouter.shared.pending, initial: true) { _, route in
+            if let route { open(route) }
+        }
+        .onAppear { control.surface(.main, visible: true) }
+        .onDisappear { control.surface(.main, visible: false) }
+    }
+
+    private func noPlans(_ offer: AddPlanOffer) -> some View {
+        ContentUnavailableView {
+            Label("No data plans yet", systemImage: "simcard")
+        } description: {
+            Text("Join the network that has the data limit, then add its data plan.")
+        } actions: {
+            Button("Add Data Plan…") { sheet = .add }
+                .buttonStyle(.borderedProminent)
+                .disabled(!offer.isOffered)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .navigationTitle("Leash")
+    }
+
+    private func pick(_ plan: UUID?) {
+        selection.pick(plan, current: control.currentPlanID)
+        selection.settle(plans: plans, current: control.currentPlanID)
+    }
+
+    /// Takes a route from the popover or from setup: its plan, its filter with the search cleared, and the edit sheet.
+    private func open(_ route: MainRoute) {
+        MainRouter.shared.pending = nil
+        pick(route.plan)
+        filter = route.filter
+        search = ""
+        if route.editing, let plan = route.plan ?? control.currentPlanID, plans.contains(where: { $0.id == plan }) {
+            sheet = .edit(plan)
+        }
+    }
+
+    /// What decides the plan shown when the user picked none.
+    private struct Following: Equatable {
+        let plans: [UUID]
+        let current: UUID?
+    }
+}
+
+/// The sheets the main window presents.
+enum WindowSheet: Hashable, Identifiable {
+    case edit(UUID)
+    case add
+
+    var id: Self { self }
+}

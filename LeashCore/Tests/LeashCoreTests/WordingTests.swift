@@ -177,6 +177,24 @@ struct WordingTests {
         #expect(w.planLine(plan, on: sample.now) == "30 GB · renews 14 Dec")
     }
 
+    @Test func planSummaryGivesSizePeriodAndNetworks() {
+        #expect(w.planSummary(sample.plan) == "30 GB every 30 days · Wi\u{2011}Fi")
+        let usb = NetworkID(interfaceType: .wired, gatewayMACBytes: [0x3e, 0x22, 0xfb, 0x10, 0x6c, 0x64])!
+        let cable = NetworkID(interfaceType: .wired, gatewayMACBytes: [0x3e, 0x22, 0xfb, 0x10, 0x6c, 0x65])!
+        #expect(
+            w.planSummary(sample.plan.with(networks: [cable, sample.network, usb]))
+                == "30 GB every 30 days · Wi\u{2011}Fi, Ethernet")
+        let untyped = NetworkID(interfaceType: .other, gatewayMACBytes: [0x3e, 0x22, 0xfb, 0x10, 0x6c, 0x66])!
+        #expect(w.planSummary(sample.plan.with(networks: [untyped])) == "30 GB every 30 days")
+        let daily = Plan(name: "Daily", size: .gigabyte, periodDays: 1, startDay: calendarDay("2026-12-01"))
+        #expect(w.planSummary(daily) == "1 GB every day")
+    }
+
+    @Test func addDataNamesItsAmount() {
+        #expect(w.addData(.defaultTopUp) == "Add 200 MB")
+        #expect(w.addData(.gigabyte) == "Add 1 GB")
+    }
+
     @Test func pauseTitleGivesItsEnd() {
         #expect(w.pauseTitle(Pause(mode: .full, until: sample.at("15:10"))) == "Paused until 15:10")
         #expect(w.pauseTitle(Pause(mode: .full)) == "Paused until you turn it on")

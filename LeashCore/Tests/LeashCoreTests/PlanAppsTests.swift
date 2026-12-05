@@ -84,6 +84,17 @@ struct PlanAppsTests {
         #expect(byUse.prefix(2) == [sample.safari, sample.xcode])
     }
 
+    @Test func filterTitlesCountAllAndWhatNeedsYou() {
+        let onPlan = apps()
+        #expect(
+            AppFilter.allCases.map { onPlan.title(of: $0) }
+                == ["All 11", "Needs You 2", "Allowed", "Always Allowed", "Blocked"])
+        var snapshot = sample.snapshot
+        snapshot.planID = UUID()
+        #expect(apps(snapshot).title(of: .needsYou) == "Needs You")
+        #expect(apps(snapshot).title(of: .all) == "All 10")
+    }
+
     @Test func footerReadsAppsAndToday() {
         #expect(apps().footer(w, counting: .packets) == "11 apps · 600 MB today")
         #expect(apps().footer(w, counting: .statistics) == "11 apps · 600 MB today · counts may be a little low")

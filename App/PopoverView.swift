@@ -37,6 +37,9 @@ struct PopoverView: View {
     private var actions: PopoverActions {
         PopoverActions(
             openMain: { thenClose { WindowPresenter.show(.main, using: openWindow) } },
+            openApps: { filter in
+                thenClose { WindowPresenter.show(.main, route: MainRoute(filter: filter), using: openWindow) }
+            },
             openSetup: { thenClose { WindowPresenter.show(.setup, using: openWindow) } },
             openSettings: { thenClose { WindowPresenter.showSettings(using: openSettings) } },
             quit: { thenClose(quit) })

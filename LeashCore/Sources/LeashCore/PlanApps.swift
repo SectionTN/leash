@@ -48,6 +48,15 @@ public struct PlanApps: Equatable, Sendable {
         }
     }
 
+    /// "All 11", "Needs You 1", then the bare state names. Needs You shows its count only when something waits.
+    public func title(of filter: AppFilter) -> String {
+        switch filter {
+        case .all: "\(filter.title) \(count(.all))"
+        case .needsYou: needsYou.isEmpty ? filter.title : "\(filter.title) \(needsYou.count)"
+        case .allowed, .alwaysAllowed, .blocked: filter.title
+        }
+    }
+
     /// The lines a filter and a search keep, in list order. The search reads the name, the identifier and the developer.
     public func shown(
         _ filter: AppFilter, search: String, name: (AppKey) -> String, developer: (AppKey) -> String?

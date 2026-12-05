@@ -113,13 +113,7 @@ public struct PlanDigest: Equatable, Sendable {
     }
 
     public func usedLine(_ wording: Wording) -> String {
-        "\(usedFigure(wording.bytes)) of \(wording.bytes(limit)) used"
-    }
-
-    /// While some is left, used never reads as the whole limit: 1.96 of 2 GB reads 1.9 GB, beside 40 MB left.
-    private func usedFigure(_ text: (Bytes, FloatingPointRoundingRule) -> String) -> String {
-        let nearest = text(used, .toNearestOrAwayFromZero)
-        return used < limit && nearest == text(limit, .toNearestOrAwayFromZero) ? text(used, .down) : nearest
+        "\(wording.used(used, of: limit)) used"
     }
 
     /// How the day's allowance was worked out. Nil without the period figures.
@@ -137,7 +131,8 @@ public struct PlanDigest: Equatable, Sendable {
 
     /// The gauge as one VoiceOver element.
     public func gaugeAccessibility(_ wording: Wording) -> String {
-        let usedText = usedFigure(wording.spoken)
-        return "Today: \(usedText) used of \(wording.spoken(limit)). \(wording.spoken(left, rounding: .down)) left."
+        let voice = wording.forVoiceOver
+        let usedText = voice.usedFigure(used, of: limit)
+        return "Today: \(usedText) used of \(voice.bytes(limit)). \(voice.bytes(left, rounding: .down)) left."
     }
 }
