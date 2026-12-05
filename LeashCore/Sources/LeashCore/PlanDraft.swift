@@ -1,0 +1,91 @@
+import Foundation
+import RegexBuilder
+
+/// The plan fields as the user types them, read on every keystroke. Sizes are in decimal gigabytes, as carriers state them.
+public struct PlanDraft: Equatable, Sendable {
+    /// No carrier sells more, and it keeps the byte count far from overflowing.
+    private static let largestGB = 1_000_000.0
+
+    public var name = ""
+    public var sizeText = ""
+    public var periodText = "30"
+    public var startDate = Date()
+    /// Empty leaves Leash's count as it is.
+    public var usedText = ""
+    /// Figures are read and written the way this locale writes numbers.
+    public let locale: Locale
+
+    public init(locale: Locale = .autoupdatingCurrent) {
+        self.locale = locale
+    }
+
+    /// The plan as saved, with Already used empty so an edit keeps the user's correction.
+    public init(plan: Plan, locale: Locale = .autoupdatingCurrent) {
+        self.init(locale: locale)
+        name = plan.name
+        sizeText = Self.fieldText(plan.size, locale: locale)
+        periodText = plan.periodDays.formatted(.number.grouping(.never).locale(locale))
+        startDate = plan.startDay.start(in: .leash)
+    }
+
+    public var trimmedName: String { name.trimmingCharacters(in: .whitespaces) }
+    public var sizeGB: Double? { gigabytes(sizeText).flatMap { $0 > 0 ? $0 : nil } }
+    public var periodDays: Int? {
+        number(periodText).flatMap { (1...366).contains($0) && $0 == $0.rounded() ? Int($0) : nil }
+    }
+    /// Nil for an empty field, and for text that isn't a figure from 0 to the largest size.
+    public var usedGB: Double? { gigabytes(usedText) }
+
+    /// Already used counts only while it is on, so text left in it after the Mac left the network neither blocks nor saves.
+    public func isValid(usedEnabled: Bool = true) -> Bool {
+        let usedIsEmpty = usedText.trimmingCharacters(in: .whitespaces).isEmpty
+        return !trimmedName.isEmpty && sizeGB != nil && periodDays != nil
+            && (!usedEnabled || usedIsEmpty || usedGB != nil)
+    }
+
+    public var size: Bytes { Self.bytes(sizeGB ?? 0) }
+    public var startDay: CalendarDay { CalendarDay(startDate, calendar: .leash) }
+
+    /// Nil while the field is off or empty.
+    public func used(usedEnabled: Bool = true) -> Bytes? {
+        usedEnabled ? usedGB.map(Self.bytes) : nil
+    }
+
+    /// "13 GB left for 13 days. About 1 GB a day." Nil until the fields make a plan.
+    public func sumLine(now: Date, wording: Wording) -> String? {
+        guard isValid(), let periodDays else { return nil }
+        let calendar = Calendar.leash
+        let plan = Plan(name: name, size: size, periodDays: periodDays, startDay: startDay)
+        let usedBefore = used() ?? 0
+        return wording.setupSumLine(
+            left: max(0, size.saturatingAdd(-usedBefore)), days: plan.daysLeft(on: now, calendar: calendar),
+            perDay: plan.dailyAllowance(usedBeforeToday: usedBefore, on: now, calendar: calendar))
+    }
+
+    /// The figure a size field holds, exact to the byte, so a field left alone saves what it had.
+    public static func fieldText(_ bytes: Bytes, locale: Locale = .autoupdatingCurrent) -> String {
+        (Double(bytes) / Double(Bytes.gigabyte)).formatted(
+            .number.precision(.fractionLength(0...9)).grouping(.never).locale(locale))
+    }
+
+    /// Leash's own count, shown in an empty Already used field, in GB with one decimal place.
+    public static func usedHint(_ bytes: Bytes, locale: Locale = .autoupdatingCurrent) -> String {
+        (Double(max(0, bytes)) / Double(Bytes.gigabyte)).formatted(
+            .number.precision(.fractionLength(0...1)).locale(locale))
+    }
+
+    /// A figure in the user's own decimal format, from 0 to the largest size.
+    private func gigabytes(_ text: String) -> Double? {
+        number(text).flatMap { (0...Self.largestGB).contains($0) ? $0 : nil }
+    }
+
+    /// The whole text must be one number, so "17.6" typed in a French field is refused instead of read as 17.
+    private func number(_ text: String) -> Double? {
+        let figure = Regex { Capture { .localizedDouble(locale: locale) } }
+        return text.trimmingCharacters(in: .whitespaces).wholeMatch(of: figure)?.1
+    }
+
+    private static func bytes(_ gigabytes: Double) -> Bytes {
+        Bytes((gigabytes * Double(Bytes.gigabyte)).rounded())
+    }
+}

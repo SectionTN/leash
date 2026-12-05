@@ -50,9 +50,9 @@ extension FilterConfiguration {
     /// False for a plan's last network, since a plan with none could never count anything.
     @discardableResult
     public mutating func removeNetwork(_ network: NetworkID, from planID: UUID) -> Bool {
-        guard let index = plans.firstIndex(where: { $0.id == planID }), plans[index].networks.contains(network),
-            plans[index].networks.count > 1
-        else { return false }
+        guard let index = plans.firstIndex(where: { $0.id == planID }), plans[index].canRemove(network) else {
+            return false
+        }
         plans[index] = plans[index].with(networks: plans[index].networks.subtracting([network]))
         return true
     }
