@@ -59,6 +59,10 @@ struct AddPlanSheet: View {
             .fixedSize(horizontal: false, vertical: true)
         }
         .frame(width: 440)
+        // With nothing left to add to, the choice goes back to a new plan so it can't come back on its own.
+        .onChange(of: targets.isEmpty) { _, empty in
+            if empty { kind = .new }
+        }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel") { dismiss() }
