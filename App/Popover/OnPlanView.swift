@@ -66,10 +66,10 @@ struct OnPlanView: View {
                     }
                 }
             }
-            Button(
-                digest.moreBlocked > 0 ? "All Apps, \(digest.moreBlocked) More Blocked…" : "All Apps…",
-                action: actions.openMain
-            )
+            // The count names blocked apps the list leaves out, so the window opens on them.
+            Button(digest.moreBlocked > 0 ? "All Apps, \(digest.moreBlocked) More Blocked…" : "All Apps…") {
+                actions.openApps(digest.moreBlocked > 0 ? .blocked : .all)
+            }
             .buttonStyle(.link)
         }
     }
@@ -105,7 +105,7 @@ struct OnPlanView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Today's data is used up").bold()
                 Text("Apps are stopped until midnight. Always Allowed apps still work.").foregroundStyle(.secondary)
-                Button("Add 200 MB") { Task { await control.addTopUp() } }.buttonStyle(.borderedProminent)
+                Button(AddDataAmount.title) { Task { await control.addTopUp() } }.buttonStyle(.borderedProminent)
             }
         }
         .modifier(Boxed())

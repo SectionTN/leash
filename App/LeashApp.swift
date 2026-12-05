@@ -12,18 +12,19 @@ struct LeashApp: App {
         .defaultLaunchBehavior(.suppressed)
 
         Window("Leash", id: WindowID.main.rawValue) {
-            DebugView(control: delegate.control)
+            MainView(control: delegate.control)
         }
-        .defaultSize(width: 640, height: 720)
+        .defaultSize(width: 960, height: 660)
         .windowResizability(.contentMinSize)
         .defaultLaunchBehavior(.suppressed)
 
         Settings {
-            SettingsView()
+            SettingsView(control: delegate.control)
         }
         .commands {
             CommandGroup(replacing: .appSettings) { SettingsCommand() }
             CommandGroup(replacing: .appTermination) { QuitCommand(quit: delegate.requestQuit) }
+            AppsCommands()
         }
     }
 }

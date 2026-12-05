@@ -22,7 +22,7 @@ struct NoticeRow: View {
                 Button("Block") { set(.blocked) }
                 Button("Allow") { set(.allowed) }.buttonStyle(.borderedProminent)
             case .limitReached:
-                Button("Add 200 MB") { addTopUp() }
+                Button(AddDataAmount.title) { addTopUp() }
             }
         }
         .controlSize(.small)
@@ -34,7 +34,7 @@ struct NoticeRow: View {
                 Button("Allow") { set(.allowed) }
                 Button("Block") { set(.blocked) }
             case .limitReached:
-                Button("Add 200 MB") { addTopUp() }
+                Button(AddDataAmount.title) { addTopUp() }
             }
         }
     }

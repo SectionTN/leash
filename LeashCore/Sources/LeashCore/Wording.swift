@@ -60,10 +60,39 @@ public struct Wording: Sendable {
         "\(bytes(left, rounding: .down)) left for \(dayCount(days)). About \(bytes(perDay, rounding: .down)) a day."
     }
 
-    /// "30 GB · renews 14 Dec", for a plan in the popover's list of plans.
+    /// "30 GB · renews 14 Dec", for a plan in a list of plans.
     public func planLine(_ plan: Plan, on now: Date) -> String {
-        let end = plan.period(containing: now, calendar: calendar).end
-        return "\(bytes(plan.size)) · renews \(day(CalendarDay(end, calendar: calendar)))"
+        "\(bytes(plan.size)) · renews \(renewalDay(plan, on: now))"
+    }
+
+    /// "14 Dec", the day after the last day of the period that holds `now`.
+    public func renewalDay(_ plan: Plan, on now: Date) -> String {
+        day(CalendarDay(plan.period(containing: now, calendar: calendar).end, calendar: calendar))
+    }
+
+    /// "30 GB every 30 days · Wi‑Fi", the plan in one line. A network macOS gives no type for isn't named.
+    public func planSummary(_ plan: Plan) -> String {
+        let every = plan.periodDays == 1 ? "every day" : "every \(dayCount(plan.periodDays))"
+        let kinds: [InterfaceType] = [.wifi, .wired, .cellular]
+        let networks = kinds.filter { kind in plan.networks.contains { $0.interfaceType == kind } }.map(\.displayName)
+        return (["\(bytes(plan.size)) \(every)"] + (networks.isEmpty ? [] : [networks.joined(separator: ", ")]))
+            .joined(separator: " · ")
+    }
+
+    /// What is used, beside its limit. While some is left it never reads as the whole: 1.96 of 2 GB reads 1.9 GB.
+    public func usedFigure(_ used: Bytes, of limit: Bytes) -> String {
+        let nearest = bytes(used)
+        return used < limit && nearest == bytes(limit) ? bytes(used, rounding: .down) : nearest
+    }
+
+    /// "600 MB of 1 GB"
+    public func used(_ used: Bytes, of limit: Bytes) -> String {
+        "\(usedFigure(used, of: limit)) of \(bytes(limit))"
+    }
+
+    /// "Add 200 MB", the button that adds data for today.
+    public func addData(_ amount: Bytes) -> String {
+        "Add \(bytes(amount))"
     }
 
     /// "Paused until 15:10", or until the user turns Leash back on.
@@ -78,7 +107,8 @@ public struct Wording: Sendable {
             .joined(separator: " ")
     }
 
-    private var calendar: Calendar {
+    /// The calendar plan days are worked out in, in this wording's time zone.
+    var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.locale = locale
         calendar.timeZone = timeZone

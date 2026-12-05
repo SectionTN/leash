@@ -13,14 +13,23 @@ struct PlanStep: View {
                 Text("You're not connected").bold()
                 Text("Join your hotspot or Wi‑Fi, then come back to this step.")
                 buttons {}
-            } else if let network = control.snapshot?.network {
+            } else if control.reachable == true, let network = control.snapshot?.network {
                 // The extension's answer decides, since the app's own copy of the plans can be the one that was lost.
                 if control.snapshot?.planID != nil {
                     Text("This network already has a data plan").bold()
-                    if let plan = control.configuration.plans.first(where: { $0.covers(network) }) {
+                    let held = control.configuration.plans.first { $0.id == control.snapshot?.planID }
+                    if let plan = held ?? control.configuration.plans.first(where: { $0.covers(network) }) {
                         Text("It's part of \(plan.name).")
                     }
-                    buttons { Button("Edit Plan…") { WindowPresenter.show(.main, using: openWindow) } }
+                    buttons {
+                        // Only a plan the app holds can be edited, so a lost copy shows no button that does nothing.
+                        if let held {
+                            Button("Edit Data Plan…") {
+                                let route = MainRoute(plan: held.id, editing: true)
+                                WindowPresenter.show(.main, route: route, using: openWindow)
+                            }
+                        }
+                    }
                 } else {
                     MarkPlanView(control: control, network: network, cancelTitle: "Skip for Now", cancel: skip)
                 }

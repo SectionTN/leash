@@ -6,7 +6,7 @@ import NetworkExtension
 /// Turns the filter on and off, keeps the extension's configuration in step, and gathers what the app's status needs.
 @MainActor @Observable
 final class FilterControl {
-    /// The last thing that happened, for the debug window and the scripts.
+    /// The last thing that happened, for the diagnostics and the scripts.
     private(set) var lastMessage = "Idle"
     /// The last snapshot that arrived. It stays while the extension can't be reached, with its time.
     private(set) var snapshot: FilterSnapshot?
@@ -26,12 +26,17 @@ final class FilterControl {
     private(set) var storeProblem: String?
     /// Where the unreadable configuration was moved.
     private(set) var setAsideURL: URL?
+    /// Why the last change couldn't be saved, kept until a save works.
+    private(set) var saveProblem: String?
     let setup = ExtensionSetup()
     let client = FilterClient()
     /// dev.sh launches the app with arguments. Then only those run, so the app can't undo a timed revert.
     let scripted = CommandLine.arguments.dropFirst().contains { $0.hasPrefix("--") }
     private let file: ConfigurationFile?
     @ObservationIgnored private var managerQueue: Task<Void, Never>?
+    @ObservationIgnored private var filterSettingsUnread = false
+    @ObservationIgnored private var addingData: Set<TopUpTarget> = []
+    @ObservationIgnored private var pendingUsed = PendingUsed()
     @ObservationIgnored private var packetFiltering: Bool?
     /// A packet switch that failed is tried again only when the wanted state or the filter changes.
     @ObservationIgnored private var failedPacketSwitch: Bool?
@@ -66,6 +71,14 @@ final class FilterControl {
 
     /// An unreadable store is moved aside, or kept and never saved over when it can't be moved.
     init() {
+        #if DEBUG
+            if Demo.isOn {
+                configuration = Demo.configuration
+                file = nil
+                setup.log = { [weak self] in self?.say($0) }
+                return
+            }
+        #endif
         var file = ConfigurationFile.app
         var problem: String?
         do {
@@ -89,6 +102,13 @@ final class FilterControl {
 
     /// Runs the arguments scripts/dev.sh passes, in order, and quits after --quit.
     func runArguments(_ arguments: [String]) async {
+        #if DEBUG
+            if Demo.isOn {
+                say("the demo runs no script arguments")
+                if arguments.contains("--quit") { NSApplication.shared.terminate(nil) }
+                return
+            }
+        #endif
         var remaining = arguments.dropFirst().makeIterator()
         while let argument = remaining.next() {
             switch argument {
@@ -125,6 +145,13 @@ final class FilterControl {
     /// Reads the filter, extension and network, then polls every second while a surface shows, else every five.
     func start() {
         guard poller == nil else { return }
+        #if DEBUG
+            if Demo.isOn {
+                setup.showDemo()
+                filterEnabled = true
+                filterConfigured = true
+            }
+        #endif
         followFilterChanges()
         followPath()
         poller = Task { [weak self] in
@@ -180,6 +207,12 @@ final class FilterControl {
 
     /// Keeps the saved provider configuration, so turning the filter on doesn't reset packet filtering.
     func setEnabled(_ enabled: Bool) async {
+        #if DEBUG
+            if Demo.isOn {
+                filterEnabled = enabled
+                return
+            }
+        #endif
         await managed {
             let manager = NEFilterManager.shared()
             do {
@@ -211,6 +244,9 @@ final class FilterControl {
 
     /// Saves `filterPackets` only when it changes, so joining the same network twice costs nothing.
     func setPacketFiltering(_ on: Bool) async {
+        #if DEBUG
+            if Demo.isOn { return }
+        #endif
         await managed {
             let manager = NEFilterManager.shared()
             do {
@@ -241,10 +277,20 @@ final class FilterControl {
         await setPacketFiltering(true)
     }
 
+    /// A read that fails keeps what was known and is tried again, so a set-up Mac never looks like a fresh install.
     func loadState() async {
+        #if DEBUG
+            if Demo.isOn { return }
+        #endif
         await managed {
             let manager = NEFilterManager.shared()
-            try? await manager.loadFromPreferences()
+            do {
+                try await manager.loadFromPreferences()
+            } catch {
+                self.filterSettingsUnread = true
+                return self.say("filter settings weren't read: \(error)")
+            }
+            self.filterSettingsUnread = false
             self.filterEnabled = manager.isEnabled
             self.filterConfigured = manager.providerConfiguration != nil
             self.packetFiltering = manager.providerConfiguration?.filterPackets
@@ -264,6 +310,15 @@ final class FilterControl {
     /// Sends the configuration to a new connection or a restarted extension, and counts packets only on a plan.
     func refresh() async {
         now = Date()
+        #if DEBUG
+            if Demo.isOn {
+                snapshot = Demo.snapshot(for: configuration, at: now)
+                snapshotTime = now
+                reachable = true
+                return await applyPendingUsed()
+            }
+        #endif
+        if filterSettingsUnread { await loadState() }
         do {
             if client.needsResync, storeProblem == nil { try await send() }
             var snapshot = try await client.snapshot()
@@ -275,6 +330,7 @@ final class FilterControl {
             self.snapshot = snapshot
             snapshotTime = Date()
             reachable = true
+            await applyPendingUsed()
             // An approval made while Leash runs, or an update from elsewhere, shows once the extension answers.
             if setup.isActive != true { checkExtension() }
             let wanted = snapshot.planID != nil
@@ -285,7 +341,12 @@ final class FilterControl {
             // The extension may have been turned off, so its state is read again once on the way in.
             let wasReachable = reachable
             reachable = false
-            if wasReachable != false { await setup.check() }
+            if wasReachable != false {
+                await setup.check()
+            } else if setup.isActive == nil {
+                // A check macOS never answered leaves the state unknown, so it is asked again.
+                checkExtension()
+            }
         }
     }
 
@@ -309,25 +370,32 @@ final class FilterControl {
         #if DEBUG
             for app in Self.allowedFromTheStart { rules[app] = AppRule(state: .allowed) }
         #endif
+        if let usedSoFar { pendingUsed.hold(usedSoFar, for: plan.id, at: Date()) }
         await update {
             $0.plans.append(plan)
             $0.rules[plan.id] = rules
         }
-        if let usedSoFar { await setUsedSoFar(usedSoFar, planID: plan.id) }
     }
 
-    /// Keeps the plan's id and correction, so the usage already counted for it still applies.
+    /// Keeps the plan's id and networks, and moves this period's correction with a date change.
     func editPlan(
-        _ plan: Plan, name: String, size: Bytes, periodDays: Int, startDay: CalendarDay, usedSoFar: Bytes? = nil
+        _ planID: UUID, name: String, size: Bytes, periodDays: Int, startDay: CalendarDay, usedSoFar: Bytes? = nil
     ) async {
+        let now = Date()
+        if let usedSoFar { pendingUsed.hold(usedSoFar, for: planID, at: now) }
         await update { configuration in
-            guard let index = configuration.plans.firstIndex(where: { $0.id == plan.id }) else { return }
-            let current = configuration.plans[index]
-            configuration.plans[index] = Plan(
-                id: current.id, name: name, size: size, periodDays: periodDays, startDay: startDay,
-                networks: current.networks, correction: current.correction)
+            guard let index = configuration.plans.firstIndex(where: { $0.id == planID }) else { return }
+            configuration.plans[index] = configuration.plans[index].edited(
+                name: name, size: size, periodDays: periodDays, startDay: startDay, on: now, calendar: .leash)
         }
-        if let usedSoFar { await setUsedSoFar(usedSoFar, planID: plan.id) }
+    }
+
+    /// The extension names a new plan a moment after it is added, and only then has a period to correct.
+    private func applyPendingUsed() async {
+        let planID = snapshot?.planID
+        guard let planID, let used = pendingUsed.take(onPlan: planID, hasPeriod: snapshot?.period != nil, at: Date())
+        else { return }
+        await setUsedSoFar(used, planID: planID)
     }
 
     /// Makes the period's total, today included, read `used`. Only the plan this Mac is on has a count to correct.
@@ -354,29 +422,64 @@ final class FilterControl {
         return effectiveRule(for: app, in: configuration.rules[planID] ?? [:])
     }
 
-    /// Keeps the app's limit. Nil removes the rule and its limit, so the app is unknown, or Essential for a basic.
-    func setState(_ state: AppState?, for app: AppKey) async {
-        guard let planID = editablePlanID else { return }
-        await update { configuration in
-            let limit = configuration.rules[planID]?[app]?.dailyLimit
-            configuration.rules[planID, default: [:]][app] = state.map { AppRule(state: $0, dailyLimit: limit) }
-        }
+    /// One save for every app given. Nil removes the rule, so the app is new again, or Always Allowed for a basic.
+    func setState(_ state: AppState?, for apps: Set<AppKey>, plan planID: UUID) async {
+        await update { $0.setState(state, for: apps, plan: planID) }
     }
 
-    /// Keeps the app's state. A limit on an app without a rule allows it up to that limit.
-    func setLimit(_ limit: Bytes?, for app: AppKey) async {
-        guard let planID = editablePlanID else { return }
-        await update { configuration in
-            let state = effectiveRule(for: app, in: configuration.rules[planID] ?? [:])?.state ?? .allowed
-            configuration.rules[planID, default: [:]][app] = AppRule(state: state, dailyLimit: limit)
-        }
+    /// One save for every app given. Each keeps its state, and an app without a rule is allowed up to the limit.
+    func setLimit(_ limit: Bytes?, for apps: Set<AppKey>, plan planID: UUID) async {
+        await update { $0.setLimit(limit, for: apps, plan: planID) }
     }
 
-    /// Adds the default top-up for today, to the whole plan or to one app's own limit.
-    func addTopUp(for app: AppKey? = nil) async {
-        guard let planID = editablePlanID else { return }
+    /// Today's extra data, for the whole plan or one app's own limit.
+    func addTopUp(plan planID: UUID, app: AppKey? = nil) async {
+        // The button stays on screen until the extension answers, so a second click on it in that time adds nothing.
+        let target = TopUpTarget(plan: planID, app: app)
+        guard addingData.insert(target).inserted else { return }
+        defer { addingData.remove(target) }
         let day = CalendarDay(Date(), calendar: .leash)
-        await update { $0.topUps.append(TopUp(planID: planID, day: day, app: app, bytes: .defaultTopUp)) }
+        let bytes = AddDataAmount.current
+        await update { $0.addTopUp(bytes, plan: planID, app: app, day: day) }
+    }
+
+    /// False when another plan has the network.
+    func addNetwork(_ network: NetworkID, to planID: UUID) async -> Bool {
+        var next = configuration
+        guard next.addNetwork(network, to: planID) else { return false }
+        await apply(next)
+        await refresh()
+        return true
+    }
+
+    /// False for the plan's last network.
+    func removeNetwork(_ network: NetworkID, from planID: UUID) async -> Bool {
+        var next = configuration
+        guard next.removeNetwork(network, from: planID) else { return false }
+        await apply(next)
+        await refresh()
+        return true
+    }
+
+    func removePlan(_ planID: UUID) async {
+        await update { $0.removePlan(planID) }
+    }
+
+    // The popover's edits go to the plan the Mac is on, and only while Leash responds.
+
+    func setState(_ state: AppState?, for app: AppKey) async {
+        guard let planID = currentPlanID else { return }
+        await setState(state, for: [app], plan: planID)
+    }
+
+    func setLimit(_ limit: Bytes?, for app: AppKey) async {
+        guard let planID = currentPlanID else { return }
+        await setLimit(limit, for: [app], plan: planID)
+    }
+
+    func addTopUp(for app: AppKey? = nil) async {
+        guard let planID = currentPlanID else { return }
+        await addTopUp(plan: planID, app: app)
     }
 
     /// Nil resumes counting and blocking.
@@ -384,17 +487,8 @@ final class FilterControl {
         await update { $0.pause = pause }
     }
 
-    func removePlan() async {
-        guard let planID = editablePlanID else { return }
-        await update { configuration in
-            configuration.plans.removeAll { $0.id == planID }
-            configuration.rules[planID] = nil
-            configuration.topUps.removeAll { $0.planID == planID }
-        }
-    }
-
-    /// Edits for "the plan this Mac is on" wait for an answer from the extension, so they can't land on a plan the Mac left.
-    private var editablePlanID: UUID? {
+    /// The plan the Mac is on, while Leash responds, so an edit meant for it can't land on a plan the Mac left.
+    var currentPlanID: UUID? {
         reachable == true ? snapshot?.planID : nil
     }
 
@@ -421,9 +515,21 @@ final class FilterControl {
 
     /// Saves first. A send that fails is repeated by the next refresh.
     private func apply(_ next: FilterConfiguration) async {
+        #if DEBUG
+            if Demo.isOn {
+                configuration = next
+                return
+            }
+        #endif
         do {
             guard let file else { throw CocoaError(.fileNoSuchFile) }
-            try file.save(next)
+            do {
+                try file.save(next)
+                saveProblem = nil
+            } catch {
+                saveProblem = error.localizedDescription
+                throw error
+            }
             configuration = next
             storeProblem = nil
             setAsideURL = nil
@@ -479,4 +585,10 @@ final class FilterControl {
         lastMessage = message
         FileHandle.standardError.write(Data("leash: \(message)\n".utf8))
     }
+}
+
+/// A plan's extra data, or one app's on that plan.
+private struct TopUpTarget: Hashable {
+    let plan: UUID
+    let app: AppKey?
 }

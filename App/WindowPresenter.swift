@@ -9,6 +9,12 @@ enum WindowPresenter {
         openWindow(id: id.rawValue)
     }
 
+    /// Opens the main window on a plan, on a filter over its apps, or on the plan's edit sheet.
+    static func show(_ id: WindowID, route: MainRoute, using openWindow: OpenWindowAction) {
+        MainRouter.shared.pending = route
+        show(id, using: openWindow)
+    }
+
     static func showSettings(using openSettings: OpenSettingsAction) {
         comeForward(withDockIcon: true)
         openSettings()

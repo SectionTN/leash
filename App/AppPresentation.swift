@@ -5,8 +5,11 @@ import UniformTypeIdentifiers
 /// How an app shows in the window: its own name and icon when an app on this Mac has the identifier.
 struct AppPresentation {
     let name: String
+    /// Who made it, or what kind of process it is, in words a person reads.
     let detail: String
     let icon: NSImage
+    /// The name on the app's Developer ID certificate, for search.
+    var developer: String? = nil
     /// No app on this Mac had the identifier, so a later look may still find one.
     fileprivate var missed = false
 
@@ -24,20 +27,31 @@ struct AppPresentation {
     }
 
     @MainActor private static func make(_ app: AppKey) -> AppPresentation {
+        if let plain = AppleBasics.plainName(app) {
+            let icon = app == .other ? NSImage(named: NSImage.computerName) ?? appTile : toolTile
+            return AppPresentation(name: plain, detail: app == .other ? "Data no app claimed" : "Apple", icon: icon)
+        }
         switch app {
         case .signed(let team, let identifier):
-            let signer = team == "apple" ? "Apple" : "Team \(team)"
-            if let found = installed(identifier, detail: signer) { return found }
+            // Another team can reuse an app's identifier, so the installed app lends its look only once its signer matches.
+            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier),
+                CodeSigning.isSigned(appAt: url, identifier: identifier, team: team)
+            {
+                let developer = team == "apple" ? nil : CodeSigning.developerName(ofAppAt: url)
+                return AppPresentation(
+                    name: displayName(of: url), detail: team == "apple" ? "Apple" : developer ?? "Team \(team)",
+                    icon: NSWorkspace.shared.icon(forFile: url.path), developer: developer)
+            }
             // An Apple identifier with no app is a tool or a background task, anyone else's is likely an app.
             let looksLikeApp = team != "apple" && identifier.contains(".")
             return AppPresentation(
-                name: app.shortName, detail: "\(signer), \(identifier)", icon: looksLikeApp ? appTile : toolTile,
-                missed: true)
-        case .identifier(let identifier):
+                name: app.shortName, detail: team == "apple" ? "Apple" : "Team \(team)",
+                icon: looksLikeApp ? appTile : toolTile, missed: true)
+        case .identifier:
             // No team backs this identifier, so it never borrows the name and icon of the app that owns it.
-            return AppPresentation(name: app.shortName, detail: identifier, icon: toolTile)
+            return AppPresentation(name: app.shortName, detail: "Unknown developer", icon: toolTile)
         case .named(let name):
-            return AppPresentation(name: name, detail: "No developer signature", icon: toolTile)
+            return AppPresentation(name: name, detail: "Unknown developer", icon: toolTile)
         case .simulator:
             let simulator = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.iphonesimulator")
             return AppPresentation(
@@ -45,16 +59,9 @@ struct AppPresentation {
                 icon: simulator.map { NSWorkspace.shared.icon(forFile: $0.path) } ?? appTile, missed: simulator == nil)
         case .other:
             return AppPresentation(
-                name: app.shortName, detail: "Bytes no app claimed",
+                name: app.shortName, detail: "Data no app claimed",
                 icon: NSImage(named: NSImage.computerName) ?? appTile)
         }
-    }
-
-    /// The app on this Mac with the identifier, with the name and icon the Finder shows.
-    @MainActor private static func installed(_ identifier: String, detail: String) -> AppPresentation? {
-        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier) else { return nil }
-        return AppPresentation(
-            name: displayName(of: url), detail: detail, icon: NSWorkspace.shared.icon(forFile: url.path))
     }
 
     /// The localized name the Finder shows, without the extension it adds when all extensions are shown.

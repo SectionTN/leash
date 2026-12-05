@@ -178,4 +178,45 @@ struct PlanDigestTests {
             digest.notices.contains(.limitReached(sample.xcode, limit: 400 * .megabyte, triedAt: sample.at("14:20"))))
         #expect(digest.apps.first { $0.app == sample.xcode }?.limit == 400 * .megabyte)
     }
+
+    @Test func eachNameIsReadOncePerDigest() throws {
+        let keys: [AppKey] = (0..<6).map { .signed(team: "T", identifier: "com.example.app\($0)") }
+        var snapshot = sample.snapshot
+        for key in keys { snapshot.blockedAttempts[key] = sample.at("14:30") }
+        var reads: [AppKey: Int] = [:]
+        _ = try #require(
+            PlanDigest(
+                snapshot: snapshot, configuration: sample.configuration, now: sample.now, calendar: sample.utc,
+                name: {
+                    reads[$0, default: 0] += 1
+                    return $0.shortName
+                }))
+        #expect(!reads.isEmpty)
+        #expect(reads.values.allSatisfy { $0 == 1 })
+    }
+
+    @Test func aBlockedAppAmongTheBusiestIsListedOnce() throws {
+        var configuration = sample.configuration
+        var snapshot = sample.snapshot
+        let app = AppKey.signed(team: "T", identifier: "com.example.busy")
+        configuration.rules[sample.planID]?[app] = AppRule(state: .blocked)
+        snapshot.apps.append(sample.line(app, 900))
+        snapshot.blockedAttempts[app] = sample.at("14:10")
+        let digest = try #require(sample.digest(snapshot, configuration))
+        #expect(digest.apps.contains { $0.app == app })
+        #expect(!digest.blocked.contains { $0.app == app })
+    }
+
+    @Test func exactlyThreeBlockedAppsLeaveNoRest() throws {
+        var configuration = sample.configuration
+        var snapshot = sample.snapshot
+        let extra = (1...2).map { AppKey.signed(team: "T", identifier: "com.example.app\($0)") }
+        for (index, app) in extra.enumerated() {
+            configuration.rules[sample.planID]?[app] = AppRule(state: .blocked)
+            snapshot.blockedAttempts[app] = sample.at("14:1\(index)")
+        }
+        let digest = try #require(sample.digest(snapshot, configuration))
+        #expect(digest.blocked.count == 3)
+        #expect(digest.moreBlocked == 0)
+    }
 }

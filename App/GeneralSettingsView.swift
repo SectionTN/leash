@@ -2,7 +2,7 @@ import LeashCore
 import ServiceManagement
 import SwiftUI
 
-/// Open at login and what Quit does with the filter.
+/// Open at login, the menu bar text, the Add Data amount and what Quit does with the filter.
 struct GeneralSettingsView: View {
     @AppStorage(QuitChoice.key) private var quitChoice = QuitChoice.ask
     @State private var openAtLogin = SMAppService.mainApp.status == .enabled
@@ -16,8 +16,20 @@ struct GeneralSettingsView: View {
                         "Leash keeps limiting data when its app isn't open. Keeping it in the menu bar lets you change things."
                     )
                 }
+                Picker(
+                    "Show in menu bar",
+                    selection: Binding(get: { MenuBarText.current }, set: { MenuBarText.current = $0 })
+                ) {
+                    ForEach(MenuBarText.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
             }
             Section {
+                Picker(
+                    "Add Data amount",
+                    selection: Binding(get: { AddDataAmount.current }, set: { AddDataAmount.current = $0 })
+                ) {
+                    ForEach(AddDataAmount.choices, id: \.self) { Text(Wording.current.bytes($0)).tag($0) }
+                }
                 Picker("When I quit Leash", selection: $quitChoice) {
                     ForEach(QuitChoice.allCases) { Text($0.title).tag($0) }
                 }
@@ -35,6 +47,9 @@ struct GeneralSettingsView: View {
 
     /// The switch shows what macOS reports after the change, so a refused change flips it back.
     private func setOpenAtLogin(_ on: Bool) {
+        #if DEBUG
+            if Demo.isOn { return }
+        #endif
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
         } catch {

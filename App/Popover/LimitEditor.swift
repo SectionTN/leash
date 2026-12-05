@@ -1,27 +1,30 @@
 import LeashCore
 import SwiftUI
 
-/// The small popover behind Daily Limit…: one figure in MB, No Limit, and Set Limit.
+/// What Daily Limit… asks: one figure in MB, No Limit, and Set Limit. A popover in the menu bar, a sheet in the window.
 struct LimitEditor: View {
-    /// A petabyte a day, so a typed figure can't overflow the byte count.
-    private static let largest = 1_000_000_000
-
     let appName: String
     let planName: String
+    /// A sheet needs its own way out. A popover closes on a click outside it.
+    let showsCancel: Bool
     let set: (Bytes?) -> Void
     /// Text, so the figure is read on every keystroke instead of only on Return.
     @State private var text: String
     @Environment(\.dismiss) private var dismiss
 
-    init(appName: String, planName: String, limit: Bytes?, set: @escaping (Bytes?) -> Void) {
+    init(
+        appName: String, planName: String, limit: Bytes?, showsCancel: Bool = false, set: @escaping (Bytes?) -> Void
+    ) {
         self.appName = appName
         self.planName = planName
+        self.showsCancel = showsCancel
         self.set = set
-        _text = State(initialValue: limit.map { Int($0 / .megabyte).formatted(.number) } ?? "")
+        _text = State(initialValue: LimitText.text(limit, locale: .autoupdatingCurrent))
     }
 
-    private var megabytes: Int? {
-        (try? Int(text, format: .number)).flatMap { (1...Self.largest).contains($0) ? $0 : nil }
+    /// Nil while the text isn't a limit. No Limit has its own button, so empty text sets nothing.
+    private var limit: Bytes? {
+        if case .limit(let bytes) = LimitText.parse(text, locale: .autoupdatingCurrent) { bytes } else { nil }
     }
 
     var body: some View {
@@ -42,10 +45,11 @@ struct LimitEditor: View {
             HStack {
                 Button("No Limit") { set(nil) }
                 Spacer()
-                Button("Set Limit") { megabytes.map { set(Bytes($0) * .megabyte) } }
+                if showsCancel { Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction) }
+                Button("Set Limit") { limit.map { set($0) } }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(megabytes == nil)
+                    .disabled(limit == nil)
             }
         }
         .padding()
