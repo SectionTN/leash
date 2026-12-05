@@ -69,6 +69,13 @@ final class FilterControl {
 
     /// An unreadable store is moved aside, or kept and never saved over when it can't be moved.
     init() {
+        #if DEBUG
+            if Demo.isOn {
+                configuration = Demo.configuration
+                file = nil
+                return
+            }
+        #endif
         var file = ConfigurationFile.app
         var problem: String?
         do {
@@ -128,6 +135,13 @@ final class FilterControl {
     /// Reads the filter, extension and network, then polls every second while a surface shows, else every five.
     func start() {
         guard poller == nil else { return }
+        #if DEBUG
+            if Demo.isOn {
+                setup.showDemo()
+                filterEnabled = true
+                filterConfigured = true
+            }
+        #endif
         followFilterChanges()
         followPath()
         poller = Task { [weak self] in
@@ -183,6 +197,12 @@ final class FilterControl {
 
     /// Keeps the saved provider configuration, so turning the filter on doesn't reset packet filtering.
     func setEnabled(_ enabled: Bool) async {
+        #if DEBUG
+            if Demo.isOn {
+                filterEnabled = enabled
+                return
+            }
+        #endif
         await managed {
             let manager = NEFilterManager.shared()
             do {
@@ -214,6 +234,9 @@ final class FilterControl {
 
     /// Saves `filterPackets` only when it changes, so joining the same network twice costs nothing.
     func setPacketFiltering(_ on: Bool) async {
+        #if DEBUG
+            if Demo.isOn { return }
+        #endif
         await managed {
             let manager = NEFilterManager.shared()
             do {
@@ -246,6 +269,9 @@ final class FilterControl {
 
     /// A read that fails keeps what was known and is tried again, so a set-up Mac never looks like a fresh install.
     func loadState() async {
+        #if DEBUG
+            if Demo.isOn { return }
+        #endif
         await managed {
             let manager = NEFilterManager.shared()
             do {
@@ -274,6 +300,14 @@ final class FilterControl {
     /// Sends the configuration to a new connection or a restarted extension, and counts packets only on a plan.
     func refresh() async {
         now = Date()
+        #if DEBUG
+            if Demo.isOn {
+                snapshot = Demo.snapshot(for: configuration, at: now)
+                snapshotTime = now
+                reachable = true
+                return await applyPendingUsed()
+            }
+        #endif
         if filterSettingsUnread { await loadState() }
         do {
             if client.needsResync, storeProblem == nil { try await send() }
@@ -466,6 +500,12 @@ final class FilterControl {
 
     /// Saves first. A send that fails is repeated by the next refresh.
     private func apply(_ next: FilterConfiguration) async {
+        #if DEBUG
+            if Demo.isOn {
+                configuration = next
+                return
+            }
+        #endif
         do {
             guard let file else { throw CocoaError(.fileNoSuchFile) }
             try file.save(next)

@@ -47,6 +47,9 @@ struct GeneralSettingsView: View {
 
     /// The switch shows what macOS reports after the change, so a refused change flips it back.
     private func setOpenAtLogin(_ on: Bool) {
+        #if DEBUG
+            if Demo.isOn { return }
+        #endif
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
         } catch {

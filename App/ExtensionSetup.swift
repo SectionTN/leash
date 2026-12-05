@@ -44,7 +44,18 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
     }
 
     /// One request at a time, so a second click can't leave the first one waiting forever.
+    #if DEBUG
+        /// The demo shows the extension as on. `submit` then sends macOS nothing.
+        func showDemo() {
+            phase = .active
+            version = BundleVersion(short: "1.0", build: "1")
+        }
+    #endif
+
     private func submit(_ request: OSSystemExtensionRequest, _ kind: Kind) async {
+        #if DEBUG
+            if Demo.isOn { return log("the demo sends macOS nothing") }
+        #endif
         guard pending == nil else { return log("a request is already running") }
         self.kind = kind
         // An update keeps the running extension, so it stays active while macOS replaces it.
