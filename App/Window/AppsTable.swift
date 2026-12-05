@@ -47,7 +47,7 @@ struct AppComparator: SortComparator, Hashable {
     }
 }
 
-/// The plan's apps in a sortable table. Rows keep their places while a menu is open or a limit is being typed.
+/// The plan's apps in a sortable table. Rows keep their places while the pointer is over it or a row is in use.
 struct AppsTable: View {
     let control: FilterControl
     let plan: Plan
@@ -64,6 +64,7 @@ struct AppsTable: View {
     @State private var sortOrder = [AppComparator(key: .today, order: .reverse)]
     @State private var held = HeldOrder()
     @State private var menuOpen = false
+    @State private var pointerInside = false
     @State private var editingLimit: LimitEdit?
     @State private var limitRequest: LimitRequest?
     @AppStorage("macOSRowExpanded") private var expanded = false
@@ -126,6 +127,7 @@ struct AppsTable: View {
                 }
             }
         }
+        .onHover { inside in pointerInside = inside }
         .contextMenu(forSelectionType: AppRowItem.ID.self) { rows in
             let targets = editable(rows, among: lines)
             if !targets.isEmpty { AppsMenuItems(selection: commands(for: targets), shortcuts: false) }
@@ -265,8 +267,8 @@ struct AppsTable: View {
 
     private var basis: OrderBasis { OrderBasis(plan: plan.id, filter: filter, search: search, sort: sort) }
 
-    /// An open menu, a limit being typed and the limit sheet all point at a row, so rows stay where they are.
-    private var holding: Bool { menuOpen || editingLimit != nil || limitRequest != nil }
+    /// The pointer, an open menu, a limit being typed and the limit sheet all point at a row, so rows stay put.
+    private var holding: Bool { pointerInside || menuOpen || editingLimit != nil || limitRequest != nil }
 
     /// Sorted for the column in use. While held, each row keeps its place and only its figures change.
     private var orderedLines: [AppLine] {
