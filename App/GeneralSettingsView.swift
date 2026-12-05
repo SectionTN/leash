@@ -9,7 +9,7 @@ struct GeneralSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Toggle(isOn: Binding(get: { openAtLogin }, set: setOpenAtLogin)) {
+                Toggle(isOn: Binding(get: { openAtLogin }, set: { setOpenAtLogin($0) })) {
                     Text("Open Leash at login")
                     Text("The filter keeps working without the app. Keeping Leash in the menu bar lets you change it.")
                 }
