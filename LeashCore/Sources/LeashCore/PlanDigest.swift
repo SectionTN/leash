@@ -54,8 +54,17 @@ public struct PlanDigest: Equatable, Sendable {
             PlanApps.line(for: app, rules: rules, snapshots: snapshots, extra: extra, attempts: attempts)
         }
 
+        // Each name is read once, so a name that changes while a list is sorted can't give the sort two answers.
+        var names: [AppKey: String] = [:]
+        func shownName(_ app: AppKey) -> String {
+            if let known = names[app] { return known }
+            let found = name(app)
+            names[app] = found
+            return found
+        }
+
         func byName(_ first: AppKey, _ second: AppKey) -> Bool {
-            switch name(first).localizedStandardCompare(name(second)) {
+            switch shownName(first).localizedStandardCompare(shownName(second)) {
             case .orderedAscending: true
             case .orderedDescending: false
             // Two apps can share a name, so the key settles it and the rows never swap between refreshes.
