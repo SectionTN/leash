@@ -27,6 +27,21 @@ struct PauseTests {
         #expect(Pause(mode: .countOnly).isActive(at: .distantFuture))
     }
 
+    @Test func bytesUsedBeforeAFullPauseStartsStillCount() {
+        let used: [AppKey: UsageTotals] = [.named("curl"): UsageTotals(bytesIn: 900, bytesOut: 100)]
+        #expect(Pause.counted(used, under: nil) == used)
+    }
+
+    @Test func bytesUsedUnderAFullPauseAreDroppedEvenOnceItEnded() {
+        let used: [AppKey: UsageTotals] = [.named("curl"): UsageTotals(bytesIn: 900, bytesOut: 100)]
+        #expect(Pause.counted(used, under: .full) == [:])
+    }
+
+    @Test func bytesUsedUnderCountOnlyCount() {
+        let used: [AppKey: UsageTotals] = [.other: UsageTotals(bytesIn: 40, bytesOut: 0)]
+        #expect(Pause.counted(used, under: .countOnly) == used)
+    }
+
     @Test func anExpiredPauseIsNotActive() {
         var configuration = FilterConfiguration.empty
         configuration.pause = Pause(mode: .full, until: Date(timeIntervalSince1970: 10))
