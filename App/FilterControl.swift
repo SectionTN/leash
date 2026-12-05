@@ -35,7 +35,7 @@ final class FilterControl {
     private let file: ConfigurationFile?
     @ObservationIgnored private var managerQueue: Task<Void, Never>?
     @ObservationIgnored private var filterSettingsUnread = false
-    @ObservationIgnored private var addingData = false
+    @ObservationIgnored private var addingData: Set<TopUpTarget> = []
     @ObservationIgnored private var pendingUsed = PendingUsed()
     @ObservationIgnored private var packetFiltering: Bool?
     /// A packet switch that failed is tried again only when the wanted state or the filter changes.
@@ -392,10 +392,10 @@ final class FilterControl {
 
     /// Today's extra data, for the whole plan or one app's own limit.
     func addTopUp(plan planID: UUID, app: AppKey? = nil) async {
-        // The button stays on screen until the extension answers, so a second click in that time adds nothing.
-        guard !addingData else { return }
-        addingData = true
-        defer { addingData = false }
+        // The button stays on screen until the extension answers, so a second click on it in that time adds nothing.
+        let target = TopUpTarget(plan: planID, app: app)
+        guard addingData.insert(target).inserted else { return }
+        defer { addingData.remove(target) }
         let day = CalendarDay(Date(), calendar: .leash)
         let bytes = AddDataAmount.current
         await update { $0.addTopUp(bytes, plan: planID, app: app, day: day) }
@@ -537,4 +537,10 @@ final class FilterControl {
         lastMessage = message
         FileHandle.standardError.write(Data("leash: \(message)\n".utf8))
     }
+}
+
+/// A plan's extra data, or one app's on that plan.
+private struct TopUpTarget: Hashable {
+    let plan: UUID
+    let app: AppKey?
 }
