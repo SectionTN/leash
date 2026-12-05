@@ -54,7 +54,6 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
             .deactivationRequest(forExtensionWithIdentifier: LeashIDs.filterBundleID, queue: .main), .deactivation)
     }
 
-    /// One request at a time, so a second click can't leave the first one waiting forever.
     #if DEBUG
         /// The demo shows the extension as on. `submit` then sends macOS nothing.
         func showDemo() {
@@ -63,6 +62,7 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
         }
     #endif
 
+    /// One request at a time, so a second click can't leave the first one waiting forever.
     private func submit(_ request: OSSystemExtensionRequest, _ kind: Kind) async {
         #if DEBUG
             if Demo.isOn { return log("the demo sends macOS nothing") }

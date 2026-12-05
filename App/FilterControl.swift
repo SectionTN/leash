@@ -75,6 +75,7 @@ final class FilterControl {
             if Demo.isOn {
                 configuration = Demo.configuration
                 file = nil
+                setup.log = { [weak self] in self?.say($0) }
                 return
             }
         #endif
