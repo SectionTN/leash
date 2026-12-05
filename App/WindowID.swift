@@ -1,4 +1,4 @@
-/// The app's windows, by the ids their scenes declare. The developer window exists in Debug builds only.
+/// The app's windows, by the ids their scenes declare.
 enum WindowID: String {
-    case main, setup, developer
+    case main, setup
 }

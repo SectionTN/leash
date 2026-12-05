@@ -7,9 +7,4 @@ public enum AddDataAmount {
     public static func amount(saved: Int) -> Bytes {
         choices.first { $0 == Bytes(saved) } ?? standard
     }
-
-    /// "Add 200 MB"
-    public static func buttonTitle(_ amount: Bytes, wording: Wording) -> String {
-        "Add \(wording.bytes(amount))"
-    }
 }

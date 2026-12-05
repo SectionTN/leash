@@ -6,7 +6,7 @@ import NetworkExtension
 /// Turns the filter on and off, keeps the extension's configuration in step, and gathers what the app's status needs.
 @MainActor @Observable
 final class FilterControl {
-    /// The last thing that happened, for the debug window and the scripts.
+    /// The last thing that happened, for the diagnostics and the scripts.
     private(set) var lastMessage = "Idle"
     /// The last snapshot that arrived. It stays while the extension can't be reached, with its time.
     private(set) var snapshot: FilterSnapshot?

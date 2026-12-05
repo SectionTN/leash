@@ -22,5 +22,5 @@ extension AddDataAmount {
     }
 
     /// "Add 200 MB"
-    @MainActor static var title: String { buttonTitle(current, wording: .current) }
+    @MainActor static var title: String { Wording.current.addData(current) }
 }

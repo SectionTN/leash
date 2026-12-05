@@ -16,9 +16,4 @@ struct AddDataAmountTests {
         #expect(AddDataAmount.amount(saved: 0) == 200 * .megabyte)
         #expect(AddDataAmount.amount(saved: 300_000_000) == 200 * .megabyte)
     }
-
-    @Test func buttonsNameTheAmount() {
-        #expect(AddDataAmount.buttonTitle(.gigabyte, wording: w) == "Add 1 GB")
-        #expect(AddDataAmount.buttonTitle(100 * .megabyte, wording: w) == "Add 100 MB")
-    }
 }
