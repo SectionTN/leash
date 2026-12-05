@@ -9,6 +9,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var quitDecided = false
     /// A question or a turn-off is under way, so a second quit doesn't start another.
     private var deciding = false
+    /// macOS takes one answer to each postponed quit.
+    private var quitAnswered = false
+    /// Answers a postponed quit when the turn-off takes too long.
+    private var quitDeadline: Task<Void, Never>?
+    private static let turnOffWait = Duration.seconds(3)
     /// The menu bar icon, absent when a script drives the app.
     private var statusItem: StatusItemController?
 
@@ -49,9 +54,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if Self.quitFromOutside {
             // Logout, restart and other apps can't wait for a question, but a chosen turn-off still happens.
             guard QuitChoice.current == .turnFilterOff else { return .terminateNow }
+            // A quit another app cancelled was answered already, so this one starts fresh.
+            quitAnswered = false
+            quitDeadline?.cancel()
             Task {
                 await control.setEnabled(false)
-                NSApp.reply(toApplicationShouldTerminate: true)
+                answerQuit()
+            }
+            // A logout can't wait on filter settings that won't save, so the quit goes ahead either way.
+            quitDeadline = Task {
+                try? await Task.sleep(for: Self.turnOffWait)
+                guard !Task.isCancelled else { return }
+                answerQuit()
             }
             return .terminateLater
         }
@@ -60,6 +74,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.async { self.decideQuit() }
         }
         return .terminateCancel
+    }
+
+    private func answerQuit() {
+        guard !quitAnswered else { return }
+        quitAnswered = true
+        quitDeadline?.cancel()
+        quitDeadline = nil
+        NSApp.reply(toApplicationShouldTerminate: true)
     }
 
     /// Logout, restart, shutdown and quits sent by other processes, which can't wait for a question.

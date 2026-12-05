@@ -22,9 +22,9 @@ struct SetupSettingsView: View {
         ]
     }
 
-    /// macOS takes one extension request at a time, so an install and a removal never overlap.
+    /// macOS takes one extension request at a time, so an install and a removal never overlap, wherever they started.
     private var extensionRequestRunning: Bool {
-        removing || !running.isDisjoint(with: [.install, .reinstall, .installAgain])
+        removing || control.setup.isChanging || !running.isDisjoint(with: [.install, .reinstall, .installAgain])
     }
 
     private func disabled(_ action: SetupCheck.Action) -> Bool {

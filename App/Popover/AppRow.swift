@@ -11,23 +11,27 @@ struct AppRow: View {
     @State private var editingLimit = false
 
     private var wording: Wording { .current }
+    private static let iconSize: CGFloat = 24
 
     var body: some View {
         let presentation = AppPresentation.of(line.app)
-        HStack(spacing: 10) {
-            Image(nsImage: presentation.icon).resizable().frame(width: 24, height: 24)
-            VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                Image(nsImage: presentation.icon).resizable().frame(width: Self.iconSize, height: Self.iconSize)
                 Text(presentation.name).lineLimit(1)
-                if let note = line.note(over: over, wording: wording) {
-                    Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
+                Spacer(minLength: 8)
+                Text(wording.bytes(line.today)).monospacedDigit().foregroundStyle(.secondary)
+                StateMenu(
+                    line: line, onChange: { state in Task { await control.setState(state, for: line.app) } },
+                    onLimit: { editingLimit = true },
+                    onTopUp: { Task { await control.addTopUp(for: line.app) } })
             }
-            Spacer(minLength: 8)
-            Text(wording.bytes(line.today)).monospacedDigit().foregroundStyle(.secondary)
-            StateMenu(
-                line: line, onChange: { state in Task { await control.setState(state, for: line.app) } },
-                onLimit: { editingLimit = true },
-                onTopUp: { Task { await control.addTopUp(for: line.app) } })
+            // The note runs under the figure and the menu too, so a reason is read whole.
+            if let note = line.note(over: over, wording: wording) {
+                Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, Self.iconSize + 10)
+            }
         }
         .popover(isPresented: $editingLimit, arrowEdge: .trailing) {
             LimitEditor(appName: presentation.name, planName: planName, limit: line.rule?.dailyLimit) { limit in
