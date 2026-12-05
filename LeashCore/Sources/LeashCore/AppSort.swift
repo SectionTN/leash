@@ -31,6 +31,13 @@ public func sorted(
     }
 }
 
+/// The lines in an order held on screen: each keeps its place, gone apps leave, and unknown ones join at the end.
+public func keepingOrder(_ order: [AppKey], _ lines: [AppLine]) -> [AppLine] {
+    let byApp = Dictionary(lines.map { ($0.app, $0) }, uniquingKeysWith: { first, _ in first })
+    let known = Set(order)
+    return order.compactMap { byApp[$0] } + lines.filter { !known.contains($0.app) }
+}
+
 private func compare<Value: Comparable>(_ first: Value, _ second: Value) -> ComparisonResult {
     first < second ? .orderedAscending : first > second ? .orderedDescending : .orderedSame
 }

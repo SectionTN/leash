@@ -20,14 +20,12 @@ struct PlanDetail: View {
         let apps = PlanApps(
             plan: plan, configuration: control.configuration,
             snapshot: control.reachable == true ? control.snapshot : nil, now: control.now, calendar: .leash)
+        let digest = isCurrent ? control.lastDigest : nil
         VStack(alignment: .leading, spacing: 0) {
-            NumbersStrip(
-                digest: isCurrent ? control.lastDigest : nil, renewal: wording.renewalFigure(plan, on: control.now),
-                note: note
-            )
-            .padding(.horizontal, 18)
-            .padding(.top, 12)
-            .padding(.bottom, 14)
+            NumbersStrip(digest: digest, renewal: wording.renewalFigure(plan, on: control.now), note: note)
+                .padding(.horizontal, 18)
+                .padding(.top, 12)
+                .padding(.bottom, 14)
             Picker("Show", selection: $filter) {
                 ForEach(AppFilter.allCases, id: \.self) { Text(apps.title(of: $0)).tag($0) }
             }
@@ -36,16 +34,13 @@ struct PlanDetail: View {
             .fixedSize()
             .padding(.horizontal, 18)
             .padding(.bottom, 10)
-            List(shown(apps)) { line in
-                LabeledContent(AppPresentation.of(line.app).name, value: wording.bytes(line.today))
+            if control.reachable == nil {
+                LoadingApps()
+            } else {
+                AppsTable(
+                    control: control, plan: plan, apps: apps, filter: filter, search: search,
+                    over: digest?.isOver ?? false, isCurrent: isCurrent, focusSearch: { searching = true })
             }
-            Divider()
-            Text(apps.footer(wording, counting: control.snapshot?.counting))
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
-                .padding(.horizontal, 18)
-                .padding(.vertical, 8)
         }
         .navigationTitle(plan.name)
         .navigationSubtitle(wording.planSummary(plan))
@@ -55,7 +50,7 @@ struct PlanDetail: View {
                     .disabled(!isCurrent)
             }
             ToolbarItem(placement: .primaryAction) {
-                Button("Edit Data Plan…", action: edit)
+                Button("Edit Data Plan…") { edit() }
             }
         }
         .searchable(text: $search, placement: .toolbar, prompt: "Search apps")
@@ -67,10 +62,28 @@ struct PlanDetail: View {
         guard control.reachable == true, !isCurrent else { return nil }
         return "Today's use shows when your Mac is on this data plan's network."
     }
+}
 
-    private func shown(_ apps: PlanApps) -> [AppLine] {
-        apps.shown(
-            filter, search: search, name: { AppPresentation.of($0).name },
-            developer: { AppPresentation.of($0).developer })
+/// Stands in for the apps until Leash first answers. It waits 300 ms, so a quick answer never flashes it.
+private struct LoadingApps: View {
+    @State private var shown = false
+
+    var body: some View {
+        Group {
+            if shown {
+                ContentUnavailableView {
+                    Label {
+                        Text("Loading apps…")
+                    } icon: {
+                        ProgressView()
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task {
+            try? await Task.sleep(for: .milliseconds(300))
+            shown = true
+        }
     }
 }

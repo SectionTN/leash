@@ -72,6 +72,14 @@ public struct PlanApps: Equatable, Sendable {
         }
     }
 
+    /// The Apple basics and Other that a search keeps. They show under All only, since the user gives them no state.
+    public func shownSystem(
+        _ filter: AppFilter, search: String, name: (AppKey) -> String, developer: (AppKey) -> String?
+    ) -> [AppLine] {
+        guard filter == .all else { return [] }
+        return system.filter { Self.matches($0.app, search: search, name: name, developer: developer) }
+    }
+
     /// "11 apps · 600 MB today", with a word when the counts come from statistics.
     public func footer(_ wording: Wording, counting: CountingSource?) -> String {
         let total = count(.all)

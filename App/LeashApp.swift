@@ -33,6 +33,7 @@ struct LeashApp: App {
         .commands {
             CommandGroup(replacing: .appSettings) { SettingsCommand() }
             CommandGroup(replacing: .appTermination) { QuitCommand(quit: delegate.requestQuit) }
+            AppsCommands()
             #if DEBUG
                 CommandGroup(after: .windowArrangement) { DeveloperWindowCommand() }
             #endif

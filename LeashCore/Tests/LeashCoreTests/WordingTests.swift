@@ -122,6 +122,42 @@ struct WordingTests {
         #expect(line(sample.safari, allowed, nil, nil).note(over: false, wording: w) == nil)
     }
 
+    @Test func statusSaysWhatHappenedTodayAndNotWhatKindOfAppItIs() {
+        func line(_ app: AppKey, _ rule: AppRule?, _ cut: DropReason?, _ time: String?) -> AppLine {
+            AppLine(app: app, today: 0, rule: rule, limit: rule?.dailyLimit, cut: cut, triedAt: time.map(sample.at))
+        }
+        let node = line(sample.node, AppRule(state: .allowed), nil, nil)
+        #expect(node.status(over: false, wording: w) == nil)
+        #expect(node.note(over: false, wording: w) == "Runs without a window")
+        let dropbox = line(sample.dropbox, nil, .unknown, "14:31")
+        #expect(dropbox.status(over: false, wording: w) == "Blocked: new app · tried at 14:31")
+        #expect(dropbox.note(over: false, wording: w) == dropbox.status(over: false, wording: w))
+        let slack = line(sample.slack, AppRule(state: .blocked), nil, "14:02")
+        #expect(slack.status(over: false, wording: w) == "Tried at 14:02")
+        let basic = line(sample.dns, AppRule(state: .essential), nil, nil)
+        #expect(basic.status(over: true, wording: w) == "Always allowed · still working")
+        #expect(basic.status(over: false, wording: w) == nil)
+        let quietTool = line(sample.node, AppRule(state: .blocked), nil, nil)
+        #expect(quietTool.status(over: false, wording: w) == nil)
+        #expect(quietTool.note(over: false, wording: w) == nil)
+    }
+
+    @Test func stateButtonsNameTheirAppAndState() {
+        let xcode = AppLine(
+            app: sample.xcode, today: 0, rule: AppRule(state: .allowed), limit: nil, cut: nil, triedAt: nil)
+        #expect(xcode.stateAccessibilityLabel(name: "Xcode") == "Xcode, Allowed. Change state")
+        let dropbox = AppLine(app: sample.dropbox, today: 0, rule: nil, limit: nil, cut: nil, triedAt: nil)
+        #expect(dropbox.stateAccessibilityLabel(name: "Dropbox") == "Dropbox, New. Change state")
+    }
+
+    @Test func rowsOfAPlanTheMacIsNotOnReadWithoutUse() {
+        let xcode = AppLine(
+            app: sample.xcode, today: 0, rule: AppRule(state: .essential), limit: nil, cut: nil, triedAt: nil)
+        #expect(xcode.ruleAccessibilityLabel(name: "Xcode") == "Xcode, always allowed.")
+        let dropbox = AppLine(app: sample.dropbox, today: 0, rule: nil, limit: nil, cut: nil, triedAt: nil)
+        #expect(dropbox.ruleAccessibilityLabel(name: "Dropbox") == "Dropbox, new.")
+    }
+
     @Test func setupSumLine() {
         #expect(
             w.setupSumLine(left: 13 * .gigabyte, days: 13, perDay: .gigabyte)

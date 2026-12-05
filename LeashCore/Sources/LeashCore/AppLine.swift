@@ -30,8 +30,29 @@ public struct AppLine: Equatable, Sendable, Identifiable {
         return voice.sentences([head] + [note(over: over, wording: voice)].compactMap { $0 })
     }
 
-    /// The row's second line: why the app is cut, when a blocked app tried, or what kind of app it is.
+    /// "Xcode, allowed.", the row on a plan the Mac isn't on, where nothing is counted today.
+    public func ruleAccessibilityLabel(name: String) -> String {
+        "\(name), \((rule?.state.title ?? "New").lowercased())."
+    }
+
+    /// "Xcode, Allowed. Change state", what VoiceOver reads for the row's state button.
+    public func stateAccessibilityLabel(name: String) -> String {
+        "\(name), \(rule?.state.title ?? "New"). Change state"
+    }
+
+    /// The row's second line: what happened to the app today, or what kind of app it is.
     public func note(over: Bool, wording: Wording) -> String? {
+        if let status = status(over: over, wording: wording) { return status }
+        // A blocked app that didn't try has nothing to say.
+        if rule?.state == .blocked { return nil }
+        switch app {
+        case .named, .identifier: return "Runs without a window"
+        case .signed, .simulator, .other: return nil
+        }
+    }
+
+    /// Why the app is stopped, when a blocked app tried, or that an Always Allowed app still works. Nil on a quiet day.
+    public func status(over: Bool, wording: Wording) -> String? {
         let tried = triedAt.map { " · tried at \(wording.time($0))" } ?? ""
         switch cut {
         case .unknown: return "Blocked: new app" + tried
@@ -41,9 +62,6 @@ public struct AppLine: Equatable, Sendable, Identifiable {
         }
         if rule?.state == .blocked { return triedAt.map { "Tried at \(wording.time($0))" } }
         if over, rule?.state == .essential { return "Always allowed · still working" }
-        switch app {
-        case .named, .identifier: return "Runs without a window"
-        case .signed, .simulator, .other: return nil
-        }
+        return nil
     }
 }

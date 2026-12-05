@@ -84,6 +84,45 @@ struct PlanAppsTests {
         #expect(byUse.prefix(2) == [sample.safari, sample.xcode])
     }
 
+    @Test func theBasicsShowUnderAllAndFollowTheSearch() {
+        let apps = apps()
+        func system(_ filter: AppFilter, _ text: String) -> [AppKey] {
+            apps.shownSystem(
+                filter, search: text, name: { AppleBasics.plainName($0) ?? $0.shortName }, developer: { _ in nil }
+            )
+            .map(\.app)
+        }
+        #expect(system(.all, "") == [sample.dns, sample.trustd, sample.apsd, sample.timed, .other])
+        #expect(system(.all, "certificate") == [sample.trustd])
+        #expect(system(.all, "mdns") == [sample.dns])
+        #expect(system(.all, "zoomm") == [])
+        #expect(system(.alwaysAllowed, "") == [])
+        #expect(system(.needsYou, "") == [])
+    }
+
+    @Test func aHeldOrderKeepsRowsInPlaceWhileTheirUseChanges() {
+        let before = sorted(apps().lines, by: .today, ascending: false, name: \.shortName)
+        var snapshot = sample.snapshot
+        snapshot.apps = snapshot.apps.map { $0.app == sample.mail ? sample.line(sample.mail, 500) : $0 }
+        let after = sorted(apps(snapshot).lines, by: .today, ascending: false, name: \.shortName)
+        #expect(after.first?.app == sample.mail)
+        let held = keepingOrder(before.map(\.app), after)
+        #expect(held.map(\.app) == before.map(\.app))
+        #expect(held.first { $0.app == sample.mail }?.today == 500 * .megabyte)
+    }
+
+    @Test func aHeldOrderDropsGoneAppsAndPutsNewOnesLast() {
+        func line(_ app: AppKey, _ megabytes: Bytes) -> AppLine {
+            AppLine(app: app, today: megabytes * .megabyte, rule: nil, limit: nil, cut: nil, triedAt: nil)
+        }
+        let photos = AppKey.signed(team: "apple", identifier: "com.apple.Photos")
+        let music = AppKey.signed(team: "apple", identifier: "com.apple.Music")
+        let now = [line(photos, 900), line(sample.xcode, 200), line(music, 80), line(sample.safari, 10)]
+        let held = keepingOrder([sample.safari, sample.mail, sample.xcode], now)
+        #expect(held.map(\.app) == [sample.safari, sample.xcode, photos, music])
+        #expect(keepingOrder([], now) == now)
+    }
+
     @Test func filterTitlesCountAllAndWhatNeedsYou() {
         let onPlan = apps()
         #expect(

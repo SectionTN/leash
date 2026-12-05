@@ -47,7 +47,9 @@ struct PlanSidebar: View {
     /// The reason sits outside the button, so it stays readable while the button is dimmed.
     private var addPlan: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Button(action: add) {
+            Button {
+                add()
+            } label: {
                 Label("Add Data Plan…", systemImage: "plus")
             }
             .buttonStyle(.borderless)
