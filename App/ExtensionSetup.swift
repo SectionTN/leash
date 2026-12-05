@@ -23,6 +23,9 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
     @ObservationIgnored private var kind = Kind.properties
     /// The request whose answer is awaited, so a late answer to an older one changes nothing.
     @ObservationIgnored private var current: OSSystemExtensionRequest?
+    /// Goes up on every request, so a timeout can't end a later request than its own.
+    @ObservationIgnored private var serial = 0
+    @ObservationIgnored private var timeout: Task<Void, Never>?
     private static let checkTimeout = Duration.seconds(5)
 
     /// Asks macOS which versions of the extension it knows, so a relaunch shows the real state.
@@ -50,7 +53,8 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
         // An update keeps the running extension, so it stays active while macOS replaces it.
         if kind == .activation, phase != .active { phase = .installing }
         current = request
-        if kind == .properties { giveUp(on: ObjectIdentifier(request), after: Self.checkTimeout) }
+        serial += 1
+        if kind == .properties { giveUp(on: serial, after: Self.checkTimeout) }
         await withCheckedContinuation { continuation in
             pending = continuation
             request.delegate = self
@@ -65,13 +69,15 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
         pending?.resume()
         pending = nil
         current = nil
+        timeout?.cancel()
+        timeout = nil
     }
 
     /// A state check macOS never answers would hold every later request, so it ends on its own.
-    private func giveUp(on id: ObjectIdentifier, after timeout: Duration) {
-        Task { [weak self] in
-            try? await Task.sleep(for: timeout)
-            guard let self, self.isCurrent(id) else { return }
+    private func giveUp(on request: Int, after delay: Duration) {
+        timeout = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self, self.serial == request, self.pending != nil else { return }
             self.finish("extension state check got no answer", nil)
         }
     }
