@@ -23,14 +23,23 @@ public struct FilterConfiguration: Codable, Equatable, Sendable {
     public var topUps: [TopUp]
     /// Honored only by Debug builds of the extension, for tests against a LAN peer.
     public var countLocalTraffic: Bool
+    /// Kept after it ends, and inert from then on.
+    public var pause: Pause?
 
     public static let empty = FilterConfiguration(plans: [], rules: [:], topUps: [], countLocalTraffic: false)
 
-    public init(plans: [Plan], rules: [UUID: [AppKey: AppRule]], topUps: [TopUp], countLocalTraffic: Bool) {
+    public init(
+        plans: [Plan], rules: [UUID: [AppKey: AppRule]], topUps: [TopUp], countLocalTraffic: Bool, pause: Pause? = nil
+    ) {
         self.plans = plans
         self.rules = rules
         self.topUps = topUps
         self.countLocalTraffic = countLocalTraffic
+        self.pause = pause
+    }
+
+    public func activePause(at now: Date) -> Pause? {
+        pause.flatMap { $0.isActive(at: now) ? $0 : nil }
     }
 }
 

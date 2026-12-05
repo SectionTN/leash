@@ -28,9 +28,10 @@ public struct UsageContext: Equatable, Sendable {
     }
 }
 
-/// Decides a flow. A nil state is an app Leash has not seen before.
-public func decide(state: AppState?, onPlan: Bool, usage: UsageContext) -> Verdict {
+/// Decides a flow. A nil state is an app Leash has not seen before. Without blocking, every app on the plan is counted.
+public func decide(state: AppState?, onPlan: Bool, blocking: Bool = true, usage: UsageContext) -> Verdict {
     guard onPlan else { return .pass }
+    guard blocking else { return .watch }
     guard let state else { return .drop(.unknown) }
     if state == .blocked { return .drop(.blocked) }
     if let limit = usage.appLimit, usage.appTodayBytes >= limit { return .drop(.appLimit) }
