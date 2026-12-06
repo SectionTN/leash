@@ -30,13 +30,23 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
 
     override func handleNewFlow(_ flow: NEFilterFlow) -> NEFilterNewFlowVerdict {
         let onPlan = engine.onPlan.load(ordering: .relaxed)
-        guard onPlan || engine.undecided.load(ordering: .relaxed), flow is NEFilterSocketFlow,
+        let undecided = engine.undecided.load(ordering: .relaxed)
+        guard onPlan || undecided, let socket = flow as? NEFilterSocketFlow,
             let token = flow.sourceAppAuditToken ?? flow.sourceProcessAuditToken
         else { return .allow() }
         guard let app = identities.appKey(forAuditToken: token) else {
-            guard onPlan, engine.blocking.load(ordering: .relaxed) else { return .allow() }
-            logger.notice("dropped a flow from pid \(Self.pid(token), privacy: .public), its app is unknown")
-            return .drop()
+            let blocking = engine.blocking.load(ordering: .relaxed)
+            switch decideUnidentified(onPlan: onPlan, undecided: undecided, blocking: blocking) {
+            case .pass:
+                return .allow()
+            case .drop:
+                logger.notice("dropped a flow from pid \(Self.pid(token), privacy: .public), its app is unknown")
+                return .drop()
+            case .watch:
+                // A pause or an unknown plan lets it through, kept with no app so a tick can cut it once blocking is on.
+                engine.watching(flow.identifier, owner: .unidentified)
+                return watch(socket)
+            }
         }
         // Until the plan is known, every flow is kept so the first tick on a plan can still cut it.
         switch onPlan ? engine.verdict(for: app) : .watch {
@@ -46,23 +56,26 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
             engine.blocked(app)
             return .drop()
         case .watch:
-            engine.watching(flow.identifier, app: app)
-            // Data filtering stalls QUIC downloads, so a UDP flow that already has its port is linked and allowed now.
-            if let socket = flow as? NEFilterSocketFlow, socket.socketProtocol == IPPROTO_UDP,
-                let key = Self.connectionKey(socket)
-            {
-                engine.bound(socket, id: flow.identifier, key: key)
-                let verdict = NEFilterNewFlowVerdict.allow()
-                verdict.statisticsReportFrequency = .medium
-                verdict.shouldReport = true
-                return verdict
-            }
-            let verdict = NEFilterNewFlowVerdict.filterDataVerdict(
-                withFilterInbound: false, peekInboundBytes: 0, filterOutbound: true, peekOutboundBytes: 1)
+            engine.watching(flow.identifier, owner: .app(app))
+            return watch(socket)
+        }
+    }
+
+    /// The verdict that keeps a flow: it reports its close, and it is bound at its first outbound byte.
+    private func watch(_ socket: NEFilterSocketFlow) -> NEFilterNewFlowVerdict {
+        // Data filtering stalls QUIC downloads, so a UDP flow that already has its port is bound and allowed now.
+        if socket.socketProtocol == IPPROTO_UDP, let key = Self.connectionKey(socket) {
+            engine.bound(socket, id: socket.identifier, key: key)
+            let verdict = NEFilterNewFlowVerdict.allow()
             verdict.statisticsReportFrequency = .medium
             verdict.shouldReport = true
             return verdict
         }
+        let verdict = NEFilterNewFlowVerdict.filterDataVerdict(
+            withFilterInbound: false, peekInboundBytes: 0, filterOutbound: true, peekOutboundBytes: 1)
+        verdict.statisticsReportFrequency = .medium
+        verdict.shouldReport = true
+        return verdict
     }
 
     override func handleOutboundData(

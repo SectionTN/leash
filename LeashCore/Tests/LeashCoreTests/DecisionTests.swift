@@ -41,6 +41,38 @@ struct DecisionTests {
         #expect(decide(state: nil, onPlan: false, blocking: false, usage: spent) == .pass)
     }
 
+    @Test func anUnidentifiedFlowIsDroppedWhileBlockingOnAPlan() {
+        #expect(decideUnidentified(onPlan: true, undecided: false, blocking: true) == .drop(.unknown))
+    }
+
+    @Test func anUnidentifiedFlowIsWatchedDuringAPause() {
+        #expect(decideUnidentified(onPlan: true, undecided: false, blocking: false) == .watch)
+    }
+
+    @Test func anUnidentifiedFlowIsWatchedUntilThePlanIsKnown() {
+        #expect(decideUnidentified(onPlan: false, undecided: true, blocking: true) == .watch)
+        #expect(decideUnidentified(onPlan: false, undecided: true, blocking: false) == .watch)
+    }
+
+    @Test func anUnidentifiedFlowPassesOffAPlan() {
+        #expect(decideUnidentified(onPlan: false, undecided: false, blocking: true) == .pass)
+        #expect(decideUnidentified(onPlan: false, undecided: false, blocking: false) == .pass)
+    }
+
+    @Test func keptUnidentifiedFlowsAreDecidedAsANewOne() {
+        #expect(
+            decideKeptUnidentified(onPlan: true, undecided: false, networkNamed: true, blocking: true)
+                == .drop(.unknown))
+        #expect(decideKeptUnidentified(onPlan: true, undecided: false, networkNamed: true, blocking: false) == .watch)
+        #expect(decideKeptUnidentified(onPlan: false, undecided: true, networkNamed: false, blocking: true) == .watch)
+        #expect(decideKeptUnidentified(onPlan: false, undecided: false, networkNamed: true, blocking: true) == .pass)
+    }
+
+    @Test func keptUnidentifiedFlowsOutliveALostNetwork() {
+        #expect(decideKeptUnidentified(onPlan: false, undecided: false, networkNamed: false, blocking: true) == .watch)
+        #expect(decideKeptUnidentified(onPlan: false, undecided: false, networkNamed: false, blocking: false) == .watch)
+    }
+
     @Test func appLimitStopsEvenEssentialApps() {
         var usage = fresh
         usage.appLimit = 500 * .megabyte

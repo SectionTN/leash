@@ -38,3 +38,14 @@ public func decide(state: AppState?, onPlan: Bool, blocking: Bool = true, usage:
     if state != .essential && usage.todayBytes >= usage.todayLimit { return .drop(.allowance) }
     return .watch
 }
+
+/// Decides a flow whose app can't be named. It is watched while a pause or an unknown plan may still end, so it can be cut then.
+public func decideUnidentified(onPlan: Bool, undecided: Bool, blocking: Bool) -> Verdict {
+    guard onPlan else { return undecided ? .watch : .pass }
+    return blocking ? .drop(.unknown) : .watch
+}
+
+/// Decides the unidentified flows kept earlier, as a new one is decided. A lost network forgets none: it may come back as the plan.
+public func decideKeptUnidentified(onPlan: Bool, undecided: Bool, networkNamed: Bool, blocking: Bool) -> Verdict {
+    decideUnidentified(onPlan: onPlan, undecided: undecided || !networkNamed, blocking: blocking)
+}

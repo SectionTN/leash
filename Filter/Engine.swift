@@ -5,6 +5,7 @@ import Synchronization
 import os
 
 private let logger = Logger(subsystem: "me.sectiontn.leash", category: "storage")
+private let flowLogger = Logger(subsystem: "me.sectiontn.leash", category: "flows")
 
 /// What both providers share in the extension process: rules, the meter, kept flows and today's usage.
 final class Engine: @unchecked Sendable {
@@ -44,7 +45,7 @@ final class Engine: @unchecked Sendable {
     private var retryReadAt: Date?
     private var packetsRunning = false
     private var registry = FlowRegistry<NEFilterSocketFlow>()
-    private var waiting: [FlowID: AppKey] = [:]
+    private var waiting: [FlowID: FlowOwner] = [:]
     /// Counts filter stops, so a flow bound while one runs isn't kept.
     private var stops = 0
     private var cuts: [AppKey: DropReason] = [:]
@@ -100,8 +101,8 @@ final class Engine: @unchecked Sendable {
         let now = Date()
         let drained = meter.withMeter { $0.drain(at: now) }
         locked {
-            if let planID = active?.plan.id, pauseMode != .full {
-                archive.record(drained, planID: planID, at: now, calendar: calendar)
+            if let planID = active?.plan.id {
+                archive.record(Pause.counted(drained, under: pauseMode), planID: planID, at: now, calendar: calendar)
             }
             registry = FlowRegistry()
             waiting = [:]
@@ -129,8 +130,8 @@ final class Engine: @unchecked Sendable {
         }
     }
 
-    func watching(_ id: FlowID, app: AppKey) {
-        locked { waiting[id] = app }
+    func watching(_ id: FlowID, owner: FlowOwner) {
+        locked { waiting[id] = owner }
     }
 
     func blocked(_ app: AppKey) {
@@ -140,12 +141,13 @@ final class Engine: @unchecked Sendable {
     /// The flow's first outbound bytes named its connection. Nil key: the socket had no local port, so its packets go to Other.
     func bound(_ flow: NEFilterSocketFlow, id: FlowID, key: ConnectionKey?) {
         let now = Date()
-        guard let (app, stopsBefore) = locked({ waiting.removeValue(forKey: id).map { ($0, stops) } }) else { return }
-        if let key { meter.withMeter { $0.link(key, flow: id, app: app, at: now) } }
+        guard let (owner, stopsBefore) = locked({ waiting.removeValue(forKey: id).map { ($0, stops) } }) else { return }
+        // An unidentified flow is never linked, so its packets stay under Other.
+        if let key, case .app(let app) = owner { meter.withMeter { $0.link(key, flow: id, app: app, at: now) } }
         // A stop between those steps already forgot every flow, so this one is forgotten too.
         let registered = locked { () -> Bool in
             guard stops == stopsBefore else { return false }
-            registry.register(flow, id: id, app: app)
+            registry.register(flow, id: id, owner: owner)
             return true
         }
         if !registered { meter.withMeter { $0.forget(flow: id) } }
@@ -182,7 +184,11 @@ final class Engine: @unchecked Sendable {
     // MARK: App
 
     func apply(_ configuration: FilterConfiguration) {
+        let now = Date()
+        let drained = meter.withMeter { $0.drain(at: now) }
         let reapply = locked { () -> (@Sendable () -> Void)? in
+            // Counted before the change, so a pause that starts or ends here splits the bytes at this moment.
+            account(drained, at: now)
             let old = self.configuration
             for (planID, rules) in configuration.rules {
                 for (app, rule) in rules where old.rules[planID]?[app]?.state != rule.state { digest.forget(app) }
@@ -218,20 +224,18 @@ final class Engine: @unchecked Sendable {
 
     private func tick(at now: Date) {
         let drained = meter.withMeter { $0.drain(at: now) }
-        let (flows, cut, newDay) = locked {
-            () -> ([NEFilterSocketFlow], (@Sendable (NEFilterSocketFlow) -> Void)?, Bool) in
+        let (flows, unidentified, cut) = locked {
+            () -> ([NEFilterSocketFlow], Int, (@Sendable (NEFilterSocketFlow) -> Void)?) in
             // These bytes came under the mode before this tick, so a full pause that just ended still drops them.
-            let counted = pauseMode != .full ? drained : [:]
+            account(drained, at: now)
             if configuration.activePause(at: now)?.mode != pauseMode { choosePlan() }
-            guard var day = active else { return ([], nil, false) }
-            archive.record(counted, planID: day.plan.id, at: now, calendar: calendar)
-            let newDay = !day.holds(now, calendar: calendar)
-            if newDay || retryReadAt.map({ now >= $0 }) == true {
-                day = load(day.plan, at: now, current: day, drained: counted)
-            } else {
-                day.add(counted, at: now, calendar: calendar)
-            }
-            active = day
+            // Flows kept without an app are cut once blocking is on, and forgotten on a network off every plan.
+            var flows = registry.applyUnidentified(
+                decideKeptUnidentified(
+                    onPlan: active != nil, undecided: undecided.load(ordering: .relaxed),
+                    networkNamed: network.network != nil, blocking: pauseMode == nil))
+            let unidentified = flows.count
+            guard let day = active else { return (flows, unidentified, self.cut) }
             cuts =
                 pauseMode != nil
                 ? [:]
@@ -241,14 +245,13 @@ final class Engine: @unchecked Sendable {
                     appTopUps: appTopUps(configuration.topUps, planID: day.plan.id, day: day.today.day),
                     todayBytes: day.today.total.total,
                     todayLimit: day.todayLimit(topUps: configuration.topUps, calendar: calendar))
-            return (cuts.keys.flatMap { registry.takeUncut(for: $0) }, self.cut, newDay)
+            flows += cuts.keys.flatMap { registry.takeUncut(for: $0) }
+            return (flows, unidentified, self.cut)
+        }
+        if unidentified > 0 {
+            flowLogger.notice("cut \(unidentified, privacy: .public) kept flows, their app is unknown")
         }
         for flow in flows { cut?(flow) }
-        if newDay {
-            let archive = archive
-            let horizon = calendar.date(byAdding: .day, value: -UsageLedger.retentionDays, to: now) ?? .distantPast
-            storage.async { archive.prune(before: horizon) }
-        }
     }
 
     // MARK: Storage
@@ -282,6 +285,24 @@ final class Engine: @unchecked Sendable {
     }
 
     // MARK: Locked helpers
+
+    /// Adds drained bytes to the plan's day and the store. It runs before the pause or the plan they were used under changes.
+    private func account(_ drained: [AppKey: UsageTotals], at now: Date) {
+        guard var day = active else { return }
+        let counted = Pause.counted(drained, under: pauseMode)
+        archive.record(counted, planID: day.plan.id, at: now, calendar: calendar)
+        let newDay = !day.holds(now, calendar: calendar)
+        if newDay || retryReadAt.map({ now >= $0 }) == true {
+            day = load(day.plan, at: now, current: day, drained: counted)
+        } else {
+            day.add(counted, at: now, calendar: calendar)
+        }
+        active = day
+        guard newDay else { return }
+        let archive = archive
+        let horizon = calendar.date(byAdding: .day, value: -UsageLedger.retentionDays, to: now) ?? .distantPast
+        storage.async { archive.prune(before: horizon) }
+    }
 
     /// Returns true when the local traffic switch changed, so the provider's settings need applying again.
     private func install(_ configuration: FilterConfiguration) -> Bool {
