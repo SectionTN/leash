@@ -26,6 +26,29 @@ struct PlanDigestTests {
         #expect(digest.allowance == .gigabyte)
     }
 
+    @Test func allowAndCountListsNewAppsByUseWithoutNotices() throws {
+        var configuration = sample.configuration
+        configuration.newApps = .allowAndCount
+        var snapshot = sample.snapshot
+        snapshot.apps.append(sample.line(sample.dropbox, 30))
+        let digest = try #require(sample.digest(snapshot, configuration))
+        #expect(digest.newAppCount == 0)
+        #expect(digest.apps.map(\.app).contains(sample.dropbox))
+        #expect(digest.notices.map(\.app) == [sample.xcode])
+        #expect(!digest.countOnly)
+    }
+
+    @Test func anOldExtensionKeepsNewAppsWaiting() throws {
+        var configuration = sample.configuration
+        configuration.newApps = .allowAndCount
+        var snapshot = sample.snapshot
+        snapshot.serviceVersion = 1
+        snapshot.apps.append(sample.line(sample.dropbox, 30))
+        let digest = try #require(sample.digest(snapshot, configuration))
+        #expect(digest.newAppCount == 1)
+        #expect(!digest.apps.map(\.app).contains(sample.dropbox))
+    }
+
     @Test func eachLineCarriesItsRuleCutAndAttempt() throws {
         let digest = try #require(sample.digest())
         let xcode = try #require(digest.apps.first { $0.app == sample.xcode })

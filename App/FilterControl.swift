@@ -30,6 +30,8 @@ final class FilterControl {
     private(set) var saveProblem: String?
     let setup = ExtensionSetup()
     let client = FilterClient()
+    /// A second connection for calls the status doesn't need, so their failures and timeouts never drop `client`'s.
+    private let queries = FilterClient()
     /// dev.sh launches the app with arguments. Then only those run, so the app can't undo a timed revert.
     let scripted = CommandLine.arguments.dropFirst().contains { $0.hasPrefix("--") }
     private let file: ConfigurationFile?
@@ -79,7 +81,8 @@ final class FilterControl {
                 return
             }
         #endif
-        var file = ConfigurationFile.app
+        // A history query needs only the extension's snapshot and never repairs local settings.
+        var file = CommandLine.arguments.dropFirst().first == "--history" ? nil : ConfigurationFile.app
         var problem: String?
         do {
             configuration = try file?.load() ?? .empty
@@ -120,6 +123,8 @@ final class FilterControl {
             case "--packets": await setPacketFiltering(remaining.next() == "on")
             case "--configure-json": await configure(json: remaining.next() ?? "")
             case "--snapshot": await printSnapshot()
+            case "--history":
+                await printHistory(days: Int(remaining.next() ?? "") ?? 0)
             case "--used-so-far":
                 await refresh()
                 // An infinite or huge figure would trap when it turns into bytes.
@@ -355,6 +360,25 @@ final class FilterControl {
         client.needsResync = false
     }
 
+    // MARK: History
+
+    /// A plan's saved usage. A failure here never changes `reachable`: only the status poll decides that.
+    func history(_ request: HistoryRequest, from source: FilterSnapshot? = nil) async -> Result<
+        UsageHistory, HistoryFailure
+    > {
+        #if DEBUG
+            if Demo.isOn { return .success(Demo.history(request, at: now)) }
+        #endif
+        if let failure = HistoryFailure.beforeSending(to: source ?? snapshot) { return .failure(failure) }
+        do {
+            return .success(try await queries.history(request))
+        } catch FilterClient.ClientError.refused(let reason) {
+            return .failure(.refused(reason))
+        } catch {
+            return .failure(.unreachable)
+        }
+    }
+
     // MARK: Plan and rules
 
     /// Apple's basics start Essential. Debug builds also allow this app and Claude Code, so development keeps working.
@@ -565,6 +589,24 @@ final class FilterControl {
             say("snapshot \(String(decoding: json, as: UTF8.self))")
         } catch {
             say("snapshot failed: \(error)")
+        }
+    }
+
+    /// The last `days` days on the plan the Mac is on, as JSON, or why there is none.
+    func printHistory(days: Int) async {
+        guard let remote = try? await queries.snapshot() else {
+            return say("history failed: \(HistoryFailure.unreachable)")
+        }
+        guard let planID = remote.planID else { return say("history wasn't read: no plan on this network") }
+        guard let request = HistoryRequest.lastDays(days, planID: planID, now: Date(), calendar: .leash) else {
+            return say("--history needs a number of days")
+        }
+        switch await history(request, from: remote) {
+        case .success(let history):
+            let json = (try? JSONEncoder.leash.encode(history)) ?? Data()
+            say("history \(String(decoding: json, as: UTF8.self))")
+        case .failure(let failure):
+            say("history failed: \(failure)")
         }
     }
 

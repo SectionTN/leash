@@ -72,6 +72,17 @@ struct EnforcementTests {
         #expect(cut == [dns: .blocked])
     }
 
+    @Test func allowAndCountStopsANewAppOnlyAtTheAllowance() {
+        func cut(_ todayBytes: Bytes) -> [AppKey: DropReason] {
+            appsToCut(
+                rules: [dia: AppRule(state: .blocked)], appToday: [claude: 10], appsWithFlows: [claude],
+                appTopUps: [:], todayBytes: todayBytes, todayLimit: 100, newApps: .allowAndCount)
+        }
+        #expect(cut(10) == [dia: .blocked])
+        #expect(cut(100) == [claude: .allowance, dia: .blocked])
+        #expect(cut(100)[dns] == nil)
+    }
+
     @Test func unknownAppHoldingAFlowIsCutBeforeItsFirstByte() {
         let cut = appsToCut(
             rules: [:], appToday: [:], appsWithFlows: [.named("curl")], appTopUps: [:], todayBytes: 0,

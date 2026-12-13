@@ -25,17 +25,32 @@ public struct FilterConfiguration: Codable, Equatable, Sendable {
     public var countLocalTraffic: Bool
     /// Kept after it ends, and inert from then on.
     public var pause: Pause?
+    public var newApps: NewAppPolicy
 
     public static let empty = FilterConfiguration(plans: [], rules: [:], topUps: [], countLocalTraffic: false)
 
     public init(
-        plans: [Plan], rules: [UUID: [AppKey: AppRule]], topUps: [TopUp], countLocalTraffic: Bool, pause: Pause? = nil
+        plans: [Plan], rules: [UUID: [AppKey: AppRule]], topUps: [TopUp], countLocalTraffic: Bool, pause: Pause? = nil,
+        newApps: NewAppPolicy = .block
     ) {
         self.plans = plans
         self.rules = rules
         self.topUps = topUps
         self.countLocalTraffic = countLocalTraffic
         self.pause = pause
+        self.newApps = newApps
+    }
+
+    /// A missing, unknown or damaged new-app choice decodes as blocking, so nothing is let through by mistake.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            plans: try container.decode([Plan].self, forKey: .plans),
+            rules: try container.decode([UUID: [AppKey: AppRule]].self, forKey: .rules),
+            topUps: try container.decode([TopUp].self, forKey: .topUps),
+            countLocalTraffic: try container.decode(Bool.self, forKey: .countLocalTraffic),
+            pause: try container.decodeIfPresent(Pause.self, forKey: .pause),
+            newApps: (try? container.decodeIfPresent(NewAppPolicy.self, forKey: .newApps)) ?? .block)
     }
 
     public func activePause(at now: Date) -> Pause? {
@@ -102,11 +117,20 @@ public struct FilterSnapshot: Codable, Equatable, Sendable {
     /// macOS marks the current path as expensive, as it does for a hotspot.
     public var isExpensive: Bool
     public var storage: StorageHealth
+    /// Which calls and choices the extension knows. A snapshot without it comes from the first release.
+    public var serviceVersion: Int
+
+    /// Adds the history call and follows the new-app choice.
+    public static let currentServiceVersion = 2
+
+    public var answersHistory: Bool { serviceVersion >= 2 }
+    public var followsNewAppPolicy: Bool { serviceVersion >= 2 }
 
     public init(
         configured: Bool, network: NetworkID?, planID: UUID?, counting: CountingSource, todayTotal: UsageTotals,
         todayLimit: Bytes?, apps: [AppSnapshot], blockedAttempts: [AppKey: Date], period: PeriodSnapshot? = nil,
-        checkingNetwork: Bool = false, isExpensive: Bool = false, storage: StorageHealth = .saved
+        checkingNetwork: Bool = false, isExpensive: Bool = false, storage: StorageHealth = .saved,
+        serviceVersion: Int = currentServiceVersion
     ) {
         self.configured = configured
         self.network = network
@@ -120,9 +144,10 @@ public struct FilterSnapshot: Codable, Equatable, Sendable {
         self.checkingNetwork = checkingNetwork
         self.isExpensive = isExpensive
         self.storage = storage
+        self.serviceVersion = serviceVersion
     }
 
-    /// Fields added after the first release decode to their defaults when missing.
+    /// Fields added after the first release decode to their defaults when missing. A damaged version reads as the first.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
@@ -137,7 +162,14 @@ public struct FilterSnapshot: Codable, Equatable, Sendable {
             period: try container.decodeIfPresent(PeriodSnapshot.self, forKey: .period),
             checkingNetwork: try container.decodeIfPresent(Bool.self, forKey: .checkingNetwork) ?? false,
             isExpensive: try container.decodeIfPresent(Bool.self, forKey: .isExpensive) ?? false,
-            storage: try container.decodeIfPresent(StorageHealth.self, forKey: .storage) ?? .saved)
+            storage: try container.decodeIfPresent(StorageHealth.self, forKey: .storage) ?? .saved,
+            serviceVersion: (try? container.decodeIfPresent(Int.self, forKey: .serviceVersion)) ?? 1)
+    }
+
+    /// True while the extension drops new apps: no count-only pause, and blocking chosen or an extension too old to follow the choice.
+    public func newAppsWait(for configuration: FilterConfiguration, at now: Date) -> Bool {
+        guard configuration.activePause(at: now)?.mode != .countOnly else { return false }
+        return configuration.newApps == .block || !followsNewAppPolicy
     }
 }
 

@@ -28,18 +28,20 @@ public struct UsageContext: Equatable, Sendable {
     }
 }
 
-/// Decides a flow. A nil state is an app Leash has not seen before. Without blocking, every app on the plan is counted.
-public func decide(state: AppState?, onPlan: Bool, blocking: Bool = true, usage: UsageContext) -> Verdict {
+/// Decides a flow. A nil state is a new app, Allowed under Allow and Count. Without blocking, every app on the plan is counted.
+public func decide(
+    state: AppState?, onPlan: Bool, blocking: Bool = true, newApps: NewAppPolicy = .block, usage: UsageContext
+) -> Verdict {
     guard onPlan else { return .pass }
     guard blocking else { return .watch }
-    guard let state else { return .drop(.unknown) }
+    guard let state = state ?? (newApps == .allowAndCount ? .allowed : nil) else { return .drop(.unknown) }
     if state == .blocked { return .drop(.blocked) }
     if let limit = usage.appLimit, usage.appTodayBytes >= limit { return .drop(.appLimit) }
     if state != .essential && usage.todayBytes >= usage.todayLimit { return .drop(.allowance) }
     return .watch
 }
 
-/// Decides a flow whose app can't be named. It is watched while a pause or an unknown plan may still end, so it can be cut then.
+/// Decides a flow whose app can't be named, whatever the new-app choice. It is watched while a pause or an unknown plan may still end.
 public func decideUnidentified(onPlan: Bool, undecided: Bool, blocking: Bool) -> Verdict {
     guard onPlan else { return undecided ? .watch : .pass }
     return blocking ? .drop(.unknown) : .watch

@@ -35,6 +35,17 @@ struct PlanAppsTests {
         #expect(apps(nil, configuration).needsYou == Set(countOnly.notices.map(\.app)))
     }
 
+    @Test func allowAndCountNeedsNothingFromTheUser() throws {
+        var configuration = sample.configuration
+        configuration.newApps = .allowAndCount
+        #expect(apps(nil, configuration).needsYou == [sample.xcode])
+        let digest = try #require(sample.digest(nil, configuration))
+        #expect(apps(nil, configuration).needsYou == Set(digest.notices.map(\.app)))
+        var old = sample.snapshot
+        old.serviceVersion = 1
+        #expect(apps(old, configuration).needsYou == [sample.dropbox, sample.xcode])
+    }
+
     @Test func anotherPlanShowsRulesWithoutUse() {
         var snapshot = sample.snapshot
         snapshot.planID = UUID()

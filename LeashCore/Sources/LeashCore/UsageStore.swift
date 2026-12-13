@@ -20,6 +20,8 @@ public enum UsageStoreError: Error, Equatable {
     case sqlite(code: Int32, message: String)
     /// The file was written by a later version of Leash.
     case newerSchema(Int32)
+    /// The file has no usage table yet, and a reader never creates one.
+    case noSchema
 
     /// The file isn't a database, or its pages are damaged. Other errors may pass, so the file is kept.
     var isCorruption: Bool {
@@ -28,7 +30,7 @@ public enum UsageStoreError: Error, Equatable {
     }
 }
 
-/// Usage per plan, app and hour in a SQLite file. Not thread safe: the archive serializes every call.
+/// Usage per plan, app and hour in a SQLite file. Not thread safe: its owner serializes every call.
 public final class UsageStore {
     static let schemaVersion: Int32 = 1
 
@@ -36,19 +38,27 @@ public final class UsageStore {
 
     /// Opens or creates the file. Nil keeps everything in memory.
     public init(url: URL?) throws {
-        var handle: OpaquePointer?
-        let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_NOMUTEX
-        let code = sqlite3_open_v2(url?.path ?? ":memory:", &handle, flags, nil)
-        guard code == SQLITE_OK, let handle else {
-            let error = UsageStoreError.sqlite(
-                code: code, message: handle.map { String(cString: sqlite3_errmsg($0)) } ?? "")
+        let handle = try Self.open(
+            url?.path ?? ":memory:", flags: SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_NOMUTEX)
+        // The handle is stored only once the schema is ready, so deinit never closes it a second time.
+        do {
+            try Self.prepareSchema(handle)
+        } catch {
             sqlite3_close_v2(handle)
             throw error
         }
-        // The handle is stored only once the schema is ready, so deinit never closes it a second time.
+        db = handle
+    }
+
+    /// Opens a file another connection writes, for queries only. It never creates the file, its table or its journal.
+    public init(readingAt url: URL) throws {
+        // Read-write without create, since a read-only open of a WAL file needs its shared memory file to exist already.
+        let handle = try Self.open(url.path, flags: SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOMUTEX)
         do {
-            sqlite3_busy_timeout(handle, 1_000)
-            try Self.prepareSchema(handle)
+            try Self.execute(handle, "PRAGMA query_only = 1")
+            let version = try Self.userVersion(handle)
+            guard version <= Self.schemaVersion else { throw UsageStoreError.newerSchema(version) }
+            guard version == Self.schemaVersion else { throw UsageStoreError.noSchema }
         } catch {
             sqlite3_close_v2(handle)
             throw error
@@ -124,6 +134,52 @@ public final class UsageStore {
         }
     }
 
+    /// Every app summed per hour, for the hours that start in `[from, to)`, in order. Hours with nothing saved are left out.
+    public func hourly(planID: UUID, from: Date, to: Date) throws -> [HourUsage] {
+        try withStatement(
+            """
+            SELECT hour, SUM(bytes_in), SUM(bytes_out) FROM usage
+            WHERE plan = ? AND hour >= ? AND hour < ? GROUP BY hour ORDER BY hour
+            """
+        ) { statement in
+            bindRange(statement, planID: planID, from: from, to: to)
+            var hours: [HourUsage] = []
+            while true {
+                let step = sqlite3_step(statement)
+                if step == SQLITE_DONE { return hours }
+                guard step == SQLITE_ROW else { throw lastError() }
+                hours.append(
+                    HourUsage(
+                        start: Self.date(sqlite3_column_int64(statement, 0)),
+                        totals: UsageTotals(
+                            bytesIn: sqlite3_column_int64(statement, 1), bytesOut: sqlite3_column_int64(statement, 2))))
+            }
+        }
+    }
+
+    /// The plan's earliest saved hour. Nil when nothing is saved for it.
+    public func firstHour(planID: UUID) throws -> Date? {
+        try withStatement("SELECT MIN(hour) FROM usage WHERE plan = ?") { statement in
+            bind(statement, 1, planID.uuidString)
+            guard sqlite3_step(statement) == SQLITE_ROW else { throw lastError() }
+            guard sqlite3_column_type(statement, 0) != SQLITE_NULL else { return nil }
+            return Self.date(sqlite3_column_int64(statement, 0))
+        }
+    }
+
+    /// Runs `body` in one read transaction, so every query in it sees the same commits.
+    func reading<Result>(_ body: () throws -> Result) throws -> Result {
+        try execute("BEGIN")
+        do {
+            let result = try body()
+            try execute("COMMIT")
+            return result
+        } catch {
+            sqlite3_exec(db, "ROLLBACK", nil, nil, nil)
+            throw error
+        }
+    }
+
     /// Drops the hours that start before `date`, on every plan.
     public func prune(before date: Date) throws {
         try withStatement("DELETE FROM usage WHERE hour < ?") { statement in
@@ -138,13 +194,31 @@ public final class UsageStore {
 
     // MARK: Helpers
 
-    private static func prepareSchema(_ db: OpaquePointer) throws {
-        try execute(db, "PRAGMA journal_mode = WAL")
-        try execute(db, "PRAGMA synchronous = NORMAL")
-        let version = try withStatement(db, "PRAGMA user_version") { statement in
+    /// Opens a connection with the 1 s busy timeout. The caller closes it on any later failure.
+    private static func open(_ path: String, flags: Int32) throws -> OpaquePointer {
+        var handle: OpaquePointer?
+        let code = sqlite3_open_v2(path, &handle, flags, nil)
+        guard code == SQLITE_OK, let handle else {
+            let error = UsageStoreError.sqlite(
+                code: code, message: handle.map { String(cString: sqlite3_errmsg($0)) } ?? "")
+            sqlite3_close_v2(handle)
+            throw error
+        }
+        sqlite3_busy_timeout(handle, 1_000)
+        return handle
+    }
+
+    private static func userVersion(_ db: OpaquePointer) throws -> Int32 {
+        try withStatement(db, "PRAGMA user_version") { statement in
             guard sqlite3_step(statement) == SQLITE_ROW else { throw lastError(db) }
             return sqlite3_column_int(statement, 0)
         }
+    }
+
+    private static func prepareSchema(_ db: OpaquePointer) throws {
+        try execute(db, "PRAGMA journal_mode = WAL")
+        try execute(db, "PRAGMA synchronous = NORMAL")
+        let version = try userVersion(db)
         guard version <= schemaVersion else { throw UsageStoreError.newerSchema(version) }
         guard version < schemaVersion else { return }
         try execute(
@@ -199,6 +273,10 @@ public final class UsageStore {
     /// Whole seconds, rounded up, so a bound compares with hour starts as the dates do.
     private static func seconds(_ date: Date) -> Int64 {
         Int64(min(max(date.timeIntervalSince1970, -1e15), 1e15).rounded(.up))
+    }
+
+    private static func date(_ seconds: Int64) -> Date {
+        Date(timeIntervalSince1970: TimeInterval(seconds))
     }
 
     private static func text(_ app: AppKey) throws -> String {

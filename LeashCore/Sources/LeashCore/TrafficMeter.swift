@@ -97,11 +97,11 @@ public struct TrafficMeter: Sendable {
         for flow in Array(flows.keys) { forget(flow: flow) }
     }
 
-    /// Bytes per app since the last drain. Unlinked bytes go to `.other` once they are older than the link grace.
-    public mutating func drain(at date: Date) -> [AppKey: UsageTotals] {
+    /// At a plan boundary even the packets still waiting for an app belong to the outgoing plan.
+    public mutating func drain(at date: Date, includingUnlinked: Bool = false) -> [AppKey: UsageTotals] {
         for (key, var connection) in connections {
             if connection.app == nil, connection.unlinked != .zero,
-                date.timeIntervalSince(connection.firstSeen) >= linkGrace
+                includingUnlinked || date.timeIntervalSince(connection.firstSeen) >= linkGrace
             {
                 credit(.other, connection.unlinked)
                 connection.unlinked = .zero
@@ -161,9 +161,10 @@ extension UsageTotals {
     }
 }
 
-/// The meter behind one lock, for the packet handler's concurrent threads.
+/// Packet handlers can record traffic while the engine accounts for a previous batch.
 public final class SharedMeter: Sendable {
     private let meter: Mutex<TrafficMeter>
+    private let accounting = NSLock()
 
     public init(_ meter: TrafficMeter = TrafficMeter()) {
         self.meter = Mutex(meter)
@@ -171,5 +172,14 @@ public final class SharedMeter: Sendable {
 
     public func withMeter<Result: Sendable>(_ body: (inout TrafficMeter) -> Result) -> Result {
         meter.withLock { body(&$0) }
+    }
+
+    /// Each batch reaches its plan before the next tick, pause or network change can drain another.
+    public func withDrain<Result>(_ body: ([AppKey: UsageTotals], Date) -> Result) -> Result {
+        accounting.withLock {
+            let now = Date()
+            let batch = withMeter { $0.drain(at: now) }
+            return body(batch, now)
+        }
     }
 }

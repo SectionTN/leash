@@ -73,6 +73,16 @@ struct DecisionTests {
         #expect(decideKeptUnidentified(onPlan: false, undecided: false, networkNamed: false, blocking: false) == .watch)
     }
 
+    @Test func allowAndCountTreatsANewAppAsAllowed() {
+        #expect(decide(state: nil, onPlan: true, newApps: .allowAndCount, usage: fresh) == .watch)
+        #expect(decide(state: nil, onPlan: true, newApps: .allowAndCount, usage: spent) == .drop(.allowance))
+        #expect(decide(state: nil, onPlan: true, newApps: .block, usage: fresh) == .drop(.unknown))
+        #expect(decide(state: nil, onPlan: true, usage: fresh) == .drop(.unknown))
+        #expect(decide(state: .blocked, onPlan: true, newApps: .allowAndCount, usage: fresh) == .drop(.blocked))
+        #expect(decide(state: nil, onPlan: false, newApps: .allowAndCount, usage: spent) == .pass)
+        #expect(decide(state: nil, onPlan: true, blocking: false, newApps: .allowAndCount, usage: spent) == .watch)
+    }
+
     @Test func appLimitStopsEvenEssentialApps() {
         var usage = fresh
         usage.appLimit = 500 * .megabyte

@@ -26,6 +26,12 @@ public struct FlowRegistry<Flow> {
         entries[id] = Entry(flow: flow, owner: owner, isCut: false)
     }
 
+    /// Only named flows still open when the port becomes known can be linked to an app.
+    public func app(for id: FlowID) -> AppKey? {
+        guard case .app(let app)? = entries[id]?.owner else { return nil }
+        return app
+    }
+
     /// False when the flow was already gone, as with a repeated closed report.
     @discardableResult public mutating func remove(id: FlowID) -> Bool {
         entries.removeValue(forKey: id) != nil

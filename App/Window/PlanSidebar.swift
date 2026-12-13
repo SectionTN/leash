@@ -4,19 +4,23 @@ import SwiftUI
 /// The window's sidebar: every data plan with the one the Mac is on marked, and the way to add one for this network.
 struct PlanSidebar: View {
     let control: FilterControl
-    /// The plan the detail shows.
-    let shown: UUID?
+    let selection: SidebarItem?
     let offer: AddPlanOffer
-    let pick: (UUID?) -> Void
+    let select: (SidebarItem?) -> Void
     let add: () -> Void
 
     private var wording: Wording { .current }
 
     var body: some View {
-        List(selection: Binding(get: { shown }, set: { pick($0) })) {
+        List(selection: Binding(get: { selection }, set: { select($0) })) {
             Section("Data Plans") {
                 ForEach(control.configuration.plans) { plan in
-                    row(plan).tag(plan.id)
+                    row(plan).tag(SidebarItem.plan(plan.id))
+                }
+            }
+            if !control.configuration.plans.isEmpty {
+                Section("More") {
+                    Label("History", systemImage: "chart.bar").tag(SidebarItem.history)
                 }
             }
         }

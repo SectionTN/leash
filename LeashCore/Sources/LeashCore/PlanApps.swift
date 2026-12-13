@@ -33,8 +33,9 @@ public struct PlanApps: Equatable, Sendable {
         lines = sorted(keys.map(line), by: .today, ascending: false, name: \.shortName)
         self.system = Self.systemOrder.map(line)
 
-        let countOnly = configuration.activePause(at: now)?.mode == .countOnly
-        let newApps = countOnly ? [] : attempts.keys.filter { effectiveRule(for: $0, in: rules) == nil }
+        // Off this plan there are no attempts, so the fallback changes nothing.
+        let newAppsWait = snapshot?.newAppsWait(for: configuration, at: now) ?? true
+        let newApps = newAppsWait ? attempts.keys.filter { effectiveRule(for: $0, in: rules) == nil } : []
         let atLimit = snapshots.values.filter { $0.cut == .appLimit && line($0.app).limit != nil }.map(\.app)
         needsYou = Set(newApps).union(atLimit)
         today = onThisPlan ? snapshot?.todayTotal.total : nil

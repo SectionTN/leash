@@ -5,6 +5,7 @@ import SwiftUI
 struct MainView: View {
     let control: FilterControl
     @State private var selection = PlanSelection()
+    @State private var showsHistory = false
     @State private var filter = AppFilter.all
     @State private var search = ""
     @State private var sheet: WindowSheet?
@@ -18,12 +19,17 @@ struct MainView: View {
         let offer = AddPlanOffer(
             status: control.status, snapshot: control.reachable == true ? control.snapshot : nil, plans: plans)
         NavigationSplitView {
-            PlanSidebar(control: control, shown: shown, offer: offer, pick: { pick($0) }, add: { sheet = .add })
-                .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 300)
+            PlanSidebar(
+                control: control, selection: showsHistory ? .history : shown.map { .plan($0) }, offer: offer,
+                select: { select($0) }, add: { sheet = .add }
+            )
+            .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 300)
         } detail: {
             VStack(spacing: 0) {
                 WindowBanners(control: control)
-                if let plan = plans.first(where: { $0.id == shown }) {
+                if showsHistory, !plans.isEmpty {
+                    HistoryView(control: control, sidebarPlan: shown)
+                } else if let plan = plans.first(where: { $0.id == shown }) {
                     PlanDetail(control: control, plan: plan, filter: $filter, search: $search) {
                         sheet = .edit(plan.id)
                     }
@@ -41,6 +47,7 @@ struct MainView: View {
         }
         .onChange(of: Following(plans: plans.map(\.id), current: current), initial: true) { _, now in
             selection.settle(plans: plans, current: now.current)
+            if now.plans.isEmpty { showsHistory = false }
             // A plan removed while its sheet is open takes the sheet with it.
             if case .edit(let plan) = sheet, !now.plans.contains(plan) { sheet = nil }
         }
@@ -68,7 +75,16 @@ struct MainView: View {
         .navigationTitle("Leash")
     }
 
+    private func select(_ item: SidebarItem?) {
+        switch item {
+        case .history: showsHistory = true
+        case .plan(let plan): pick(plan)
+        case nil: pick(nil)
+        }
+    }
+
     private func pick(_ plan: UUID?) {
+        showsHistory = false
         selection.pick(plan, current: control.currentPlanID)
         selection.settle(plans: plans, current: control.currentPlanID)
     }
