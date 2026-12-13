@@ -396,11 +396,15 @@ final class FilterControl {
     }
 
     /// Apple's basics start Essential. Debug builds also allow this app and Claude Code, so development keeps working.
+    @discardableResult
     func markPlan(
-        _ network: NetworkID, name: String, size: Bytes, periodDays: Int, startDay: CalendarDay, usedSoFar: Bytes? = nil
-    ) async {
+        _ network: NetworkID, name: String, size: Bytes, periodDays: Int, startDay: CalendarDay,
+        usedSoFar: Bytes? = nil,
+        marked: ((UUID) -> Void)? = nil
+    ) async -> UUID? {
         guard !configuration.plans.contains(where: { $0.covers(network) }) else {
-            return say("this network already has a plan")
+            say("this network already has a plan")
+            return nil
         }
         let plan = Plan(name: name, size: size, periodDays: periodDays, startDay: startDay, networks: [network])
         var rules: [AppKey: AppRule] = [:]
@@ -408,11 +412,15 @@ final class FilterControl {
         #if DEBUG
             for app in Self.allowedFromTheStart { rules[app] = AppRule(state: .allowed) }
         #endif
-        if let usedSoFar { pendingUsed.hold(usedSoFar, for: plan.id, at: Date()) }
-        await update {
-            $0.plans.append(plan)
-            $0.rules[plan.id] = rules
+        var next = configuration
+        next.plans.append(plan)
+        next.rules[plan.id] = rules
+        await apply(next) {
+            if let usedSoFar { pendingUsed.hold(usedSoFar, for: plan.id, at: Date()) }
+            marked?(plan.id)
         }
+        await refresh()
+        return configuration.plans.contains { $0.id == plan.id } ? plan.id : nil
     }
 
     /// Keeps the plan's id and networks, and moves this period's correction with a date change.
@@ -552,10 +560,11 @@ final class FilterControl {
     }
 
     /// Saves first. A send that fails is repeated by the next refresh.
-    private func apply(_ next: FilterConfiguration) async {
+    private func apply(_ next: FilterConfiguration, saved: () -> Void = {}) async {
         #if DEBUG
             if Demo.isOn {
                 configuration = next
+                saved()
                 return
             }
         #endif
@@ -571,6 +580,7 @@ final class FilterControl {
             configuration = next
             storeProblem = nil
             setAsideURL = nil
+            saved()
             try await send()
             say("configuration applied")
         } catch {

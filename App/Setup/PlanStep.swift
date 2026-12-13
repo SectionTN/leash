@@ -4,6 +4,7 @@ import SwiftUI
 /// Step 3: marks the network the Mac is on as a plan, or says why it can't yet. Skip for Now is there in every case.
 struct PlanStep: View {
     let control: FilterControl
+    let marked: (UUID) -> Void
     let skip: () -> Void
     @Environment(\.openWindow) private var openWindow
 
@@ -31,7 +32,8 @@ struct PlanStep: View {
                         }
                     }
                 } else {
-                    MarkPlanView(control: control, network: network, cancelTitle: "Skip for Now", cancel: skip)
+                    MarkPlanView(
+                        control: control, network: network, cancelTitle: "Skip for Now", marked: marked, cancel: skip)
                 }
             } else {
                 Text("Leash can't identify this network").bold()

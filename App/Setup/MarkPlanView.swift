@@ -6,6 +6,7 @@ struct MarkPlanView: View {
     let control: FilterControl
     let network: NetworkID
     let cancelTitle: String
+    var marked: ((UUID) -> Void)? = nil
     let cancel: () -> Void
     @State private var draft = PlanDraft()
     @State private var marking = false
@@ -26,7 +27,7 @@ struct MarkPlanView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
-                Button(cancelTitle, action: cancel).keyboardShortcut(.cancelAction)
+                Button(cancelTitle, action: cancel).keyboardShortcut(.cancelAction).disabled(marking)
                 Spacer()
                 Button("Add Data Plan", action: mark)
                     .keyboardShortcut(.defaultAction)
@@ -37,12 +38,12 @@ struct MarkPlanView: View {
     }
 
     private func mark() {
-        guard let periodDays = draft.periodDays, draft.isValid() else { return }
+        guard !marking, let periodDays = draft.periodDays, draft.isValid() else { return }
+        marking = true
         Task {
-            marking = true
             await control.markPlan(
                 network, name: draft.trimmedName, size: draft.size, periodDays: periodDays, startDay: draft.startDay,
-                usedSoFar: draft.used())
+                usedSoFar: draft.used(), marked: marked)
             marking = false
         }
     }

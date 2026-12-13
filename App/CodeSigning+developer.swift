@@ -28,7 +28,7 @@ extension CodeSigning {
         return DeveloperName.parse(certificateSummary: summary)
     }
 
-    private static func staticCode(_ url: URL) -> SecStaticCode? {
+    static func staticCode(_ url: URL) -> SecStaticCode? {
         var code: SecStaticCode?
         guard SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess else { return nil }
         return code
