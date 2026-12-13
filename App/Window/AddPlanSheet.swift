@@ -108,11 +108,9 @@ struct AddPlanSheet: View {
                 Text(line).bold().monospacedDigit()
             }
         } footer: {
-            Text(
-                "New apps are blocked on this network until you allow them. What your Mac needs to stay online keeps working."
-            )
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+            Text(control.newAppPolicy.planNote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

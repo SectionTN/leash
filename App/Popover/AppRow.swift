@@ -22,7 +22,8 @@ struct AppRow: View {
                 Spacer(minLength: 8)
                 Text(wording.bytes(line.today)).monospacedDigit().foregroundStyle(.secondary)
                 StateMenu(
-                    line: line, onChange: { state in Task { await control.setState(state, for: line.app) } },
+                    line: line, newApps: control.newAppPolicy,
+                    onChange: { state in Task { await control.setState(state, for: line.app) } },
                     onLimit: { editingLimit = true },
                     onTopUp: { Task { await control.addTopUp(for: line.app) } })
             }

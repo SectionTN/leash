@@ -12,6 +12,14 @@ public enum NewAppPolicy: String, CaseIterable, Codable, Sendable {
         }
     }
 
+    /// Removing an app's rule returns it to this policy.
+    public var resetRuleTitle: String {
+        switch self {
+        case .block: "Ask Me Again"
+        case .allowAndCount: "Use Allow and Count"
+        }
+    }
+
     /// The line under the choice in Settings.
     public var caption: String {
         switch self {

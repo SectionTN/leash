@@ -388,6 +388,13 @@ final class FilterControl {
 
     // MARK: Plan and rules
 
+    var newAppPolicy: NewAppPolicy { configuration.effectiveNewApps(for: snapshot) }
+
+    func setNewApps(_ policy: NewAppPolicy) async {
+        guard snapshot?.followsNewAppPolicy != false, policy != configuration.newApps else { return }
+        await update { $0.newApps = policy }
+    }
+
     /// Apple's basics start Essential. Debug builds also allow this app and Claude Code, so development keeps working.
     func markPlan(
         _ network: NetworkID, name: String, size: Bytes, periodDays: Int, startDay: CalendarDay, usedSoFar: Bytes? = nil

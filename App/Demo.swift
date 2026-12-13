@@ -138,7 +138,10 @@
                 let context = UsageContext(
                     todayBytes: total, todayLimit: limit, appTodayBytes: usage[app]?.total ?? 0,
                     appLimit: rule?.dailyLimit.map { $0.saturatingAdd(extra[app] ?? 0) })
-                guard case .drop(let reason) = decide(state: rule?.state, onPlan: true, usage: context) else {
+                guard
+                    case .drop(let reason) = decide(
+                        state: rule?.state, onPlan: true, newApps: configuration.newApps, usage: context)
+                else {
                     return nil
                 }
                 return reason

@@ -56,6 +56,10 @@ public struct FilterConfiguration: Codable, Equatable, Sendable {
     public func activePause(at now: Date) -> Pause? {
         pause.flatMap { $0.isActive(at: now) ? $0 : nil }
     }
+
+    public func effectiveNewApps(for snapshot: FilterSnapshot?) -> NewAppPolicy {
+        snapshot?.followsNewAppPolicy == false ? .block : newApps
+    }
 }
 
 /// Where the extension's byte counts come from right now.
@@ -169,7 +173,7 @@ public struct FilterSnapshot: Codable, Equatable, Sendable {
     /// True while the extension drops new apps: no count-only pause, and blocking chosen or an extension too old to follow the choice.
     public func newAppsWait(for configuration: FilterConfiguration, at now: Date) -> Bool {
         guard configuration.activePause(at: now)?.mode != .countOnly else { return false }
-        return configuration.newApps == .block || !followsNewAppPolicy
+        return configuration.effectiveNewApps(for: self) == .block
     }
 }
 

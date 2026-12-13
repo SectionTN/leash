@@ -4,6 +4,7 @@ import SwiftUI
 
 /// Open at login, the menu bar text, the Add Data amount and what Quit does with the filter.
 struct GeneralSettingsView: View {
+    let control: FilterControl
     @AppStorage(QuitChoice.key) private var quitChoice = QuitChoice.ask
     @State private var openAtLogin = SMAppService.mainApp.status == .enabled
 
@@ -30,6 +31,22 @@ struct GeneralSettingsView: View {
                 ) {
                     ForEach(AddDataAmount.choices, id: \.self) { Text(Wording.current.bytes($0)).tag($0) }
                 }
+                Picker(
+                    "New apps on a data plan",
+                    selection: Binding(
+                        get: { control.newAppPolicy },
+                        set: { policy in Task { await control.setNewApps(policy) } })
+                ) {
+                    ForEach(NewAppPolicy.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .disabled(control.snapshot?.followsNewAppPolicy == false)
+                Text(
+                    control.snapshot?.followsNewAppPolicy == false
+                        ? "Reinstall Leash in Settings > Setup to use this." : control.newAppPolicy.caption
+                )
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
                 Picker("When I quit Leash", selection: $quitChoice) {
                     ForEach(QuitChoice.allCases) { Text($0.title).tag($0) }
                 }

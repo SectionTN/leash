@@ -4,6 +4,16 @@ import Testing
 @testable import LeashCore
 
 struct FilterConfigurationTests {
+    @Test func removingARuleNamesTheChoiceTheExtensionUses() {
+        var config = SampleDay().configuration
+        config.newApps = .allowAndCount
+        var snapshot = SampleDay().snapshot
+        snapshot.serviceVersion = 1
+        #expect(config.effectiveNewApps(for: snapshot).resetRuleTitle == "Ask Me Again")
+        snapshot.serviceVersion = FilterSnapshot.currentServiceVersion
+        #expect(config.effectiveNewApps(for: snapshot).resetRuleTitle == "Use Allow and Count")
+    }
+
     let hotspot = NetworkID(interfaceType: .wifi, gatewayMACBytes: [0x5e, 0xcc, 0xf5, 0x31, 0x65, 0xb1])!
     let claude = AppKey.identifier("com.anthropic.claude-code")
 
@@ -145,6 +155,18 @@ struct FilterConfigurationTests {
         }
         #expect(sample.snapshot.serviceVersion == FilterSnapshot.currentServiceVersion)
         #expect(try JSONDecoder.leash.decode(FilterSnapshot.self, from: encoded).followsNewAppPolicy)
+    }
+
+    @Test func newPlanNotesDescribeWhatTheInstalledExtensionCanEnforce() {
+        let sample = SampleDay()
+        var configuration = sample.configuration
+        configuration.newApps = .allowAndCount
+        var old = sample.snapshot
+        old.serviceVersion = 1
+        #expect(configuration.effectiveNewApps(for: old) == .block)
+        #expect(configuration.effectiveNewApps(for: sample.snapshot) == .allowAndCount)
+        #expect(configuration.effectiveNewApps(for: nil) == .allowAndCount)
+        #expect(configuration.newApps == .allowAndCount)
     }
 
     @Test func newAppsWaitUnlessLetThroughByThisExtension() {
