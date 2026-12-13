@@ -44,8 +44,10 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
                 return .drop()
             case .watch:
                 // A pause or an unknown plan lets it through, kept with no app so a tick can cut it once blocking is on.
-                engine.watching(flow.identifier, owner: .unidentified)
-                return watch(socket)
+                engine.watching(socket, owner: .unidentified)
+                let verdict = NEFilterNewFlowVerdict.allow()
+                verdict.shouldReport = true
+                return verdict
             }
         }
         // Until the plan is known, every flow is kept so the first tick on a plan can still cut it.
@@ -53,10 +55,9 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         case .pass:
             return .allow()
         case .drop:
-            engine.blocked(app)
             return .drop()
         case .watch:
-            engine.watching(flow.identifier, owner: .app(app))
+            engine.watching(socket, owner: .app(app))
             return watch(socket)
         }
     }
@@ -65,7 +66,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     private func watch(_ socket: NEFilterSocketFlow) -> NEFilterNewFlowVerdict {
         // Data filtering stalls QUIC downloads, so a UDP flow that already has its port is bound and allowed now.
         if socket.socketProtocol == IPPROTO_UDP, let key = Self.connectionKey(socket) {
-            engine.bound(socket, id: socket.identifier, key: key)
+            engine.bound(id: socket.identifier, key: key)
             let verdict = NEFilterNewFlowVerdict.allow()
             verdict.statisticsReportFrequency = .medium
             verdict.shouldReport = true
@@ -82,7 +83,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
         from flow: NEFilterFlow, readBytesStartOffset offset: Int, readBytes: Data
     ) -> NEFilterDataVerdict {
         if let socket = flow as? NEFilterSocketFlow {
-            engine.bound(socket, id: flow.identifier, key: Self.connectionKey(socket))
+            engine.bound(id: flow.identifier, key: Self.connectionKey(socket))
         }
         let verdict = NEFilterDataVerdict.allow()
         verdict.statisticsReportFrequency = .medium

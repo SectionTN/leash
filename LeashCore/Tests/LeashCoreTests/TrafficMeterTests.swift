@@ -31,6 +31,18 @@ struct TrafficMeterTests {
             proto: 1, local: local, localPort: 0, remote: remote, remotePort: 0, ipLength: bytes, direction: .inbound)
     }
 
+    @Test func aDrainFinishesAccountingBeforeTheNextDrainWhilePacketsStillArrive() {
+        let shared = SharedMeter()
+        let packet = icmp(100)
+        shared.withMeter { $0.record(packet, at: Date()) }
+        DispatchQueue.concurrentPerform(iterations: 100) { _ in
+            shared.withDrain { drained, now in
+                #expect(drained[.other]?.total == 100)
+                shared.withMeter { $0.record(packet, at: now) }
+            }
+        }
+    }
+
     @Test func packetsBeforeTheLinkGoToTheApp() {
         var meter = TrafficMeter()
         meter.record(tcp(out: 60), at: t0)
@@ -47,6 +59,16 @@ struct TrafficMeterTests {
         #expect(meter.drain(at: t0 + 6) == [.other: UsageTotals(bytesIn: 700, bytesOut: 0)])
         meter.record(tcp(in: 50), at: t0 + 7)
         #expect(meter.drain(at: t0 + 8) == [.other: UsageTotals(bytesIn: 50, bytesOut: 0)])
+    }
+
+    @Test func aLateLinkCannotMoveEarlierTrafficToAnotherPlan() {
+        var meter = TrafficMeter()
+        meter.record(tcp(in: 700), at: t0)
+        let previous = meter.drain(at: t0 + 1, includingUnlinked: true)
+        meter.link(key, flow: flowA, app: dia, at: t0 + 2)
+        meter.record(tcp(in: 50), at: t0 + 3)
+        #expect(previous == [.other: UsageTotals(bytesIn: 700, bytesOut: 0)])
+        #expect(meter.drain(at: t0 + 4) == [dia: UsageTotals(bytesIn: 50, bytesOut: 0)])
     }
 
     @Test func icmpGoesStraightToOther() {

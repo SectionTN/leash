@@ -102,6 +102,67 @@ struct FilterConfigurationTests {
         #expect(decoded.pause == nil)
     }
 
+    @Test func aMissingOrUnknownChoiceBlocksNewApps() throws {
+        let sample = SampleDay()
+        var allowing = sample.configuration
+        allowing.newApps = .allowAndCount
+        let encoded = try JSONEncoder.leash.encode(allowing)
+        #expect(try JSONDecoder.leash.decode(FilterConfiguration.self, from: encoded) == allowing)
+        var object = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        for damaged in [nil, "allowEverything", 1, ["allowAndCount"]] as [Any?] {
+            object["newApps"] = damaged
+            let decoded = try JSONDecoder.leash.decode(
+                FilterConfiguration.self, from: JSONSerialization.data(withJSONObject: object))
+            #expect(decoded.newApps == .block)
+            #expect(decoded.plans == sample.configuration.plans)
+            #expect(decoded.rules == sample.configuration.rules)
+        }
+    }
+
+    @Test func theChoiceReadsInPlainWords() {
+        #expect(NewAppPolicy.allCases.map(\.title) == ["Block Until I Choose", "Allow and Count"])
+        #expect(NewAppPolicy.block.caption == "A new app can't use data until you allow it.")
+        let basics = " What your Mac needs to stay online keeps working."
+        let blocked = "New apps are blocked on this network until you allow them."
+        let counted = "New apps can use data on this network and are counted."
+        #expect(NewAppPolicy.block.planNote == blocked + basics)
+        #expect(NewAppPolicy.allowAndCount.planNote == counted + basics)
+        let switchingBack = "Switching back stops every app without a choice at once."
+        #expect(NewAppPolicy.allowAndCount.caption.hasSuffix(switchingBack))
+    }
+
+    @Test func anOldSnapshotAnswersNoHistory() throws {
+        let sample = SampleDay()
+        let encoded = try JSONEncoder.leash.encode(sample.snapshot)
+        var object = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        for damaged in [nil, "2", [2]] as [Any?] {
+            object["serviceVersion"] = damaged
+            let old = try JSONDecoder.leash.decode(
+                FilterSnapshot.self, from: JSONSerialization.data(withJSONObject: object))
+            #expect(old.serviceVersion == 1)
+            #expect(!old.answersHistory)
+            #expect(!old.followsNewAppPolicy)
+        }
+        #expect(sample.snapshot.serviceVersion == FilterSnapshot.currentServiceVersion)
+        #expect(try JSONDecoder.leash.decode(FilterSnapshot.self, from: encoded).followsNewAppPolicy)
+    }
+
+    @Test func newAppsWaitUnlessLetThroughByThisExtension() {
+        let sample = SampleDay()
+        var configuration = sample.configuration
+        #expect(sample.snapshot.newAppsWait(for: configuration, at: sample.now))
+        configuration.newApps = .allowAndCount
+        #expect(!sample.snapshot.newAppsWait(for: configuration, at: sample.now))
+        var old = sample.snapshot
+        old.serviceVersion = 1
+        #expect(old.newAppsWait(for: configuration, at: sample.now))
+        configuration.newApps = .block
+        configuration.pause = Pause(mode: .countOnly)
+        #expect(!old.newAppsWait(for: configuration, at: sample.now))
+        configuration.pause = Pause(mode: .countOnly, until: sample.now)
+        #expect(old.newAppsWait(for: configuration, at: sample.now))
+    }
+
     @Test func aPauseRoundTrips() throws {
         var configuration = FilterConfiguration.empty
         configuration.pause = Pause(mode: .countOnly, until: Date(timeIntervalSince1970: 1_800_000_000))

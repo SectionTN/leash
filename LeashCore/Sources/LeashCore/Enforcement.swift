@@ -12,7 +12,7 @@ public struct AppRule: Codable, Hashable, Sendable {
 /// Apps to cut now with the reason, idle apps holding kept flows included. `todayLimit` includes today's top-ups.
 public func appsToCut(
     rules: [AppKey: AppRule], appToday: [AppKey: Bytes], appsWithFlows: Set<AppKey>, appTopUps: [AppKey: Bytes],
-    todayBytes: Bytes, todayLimit: Bytes
+    todayBytes: Bytes, todayLimit: Bytes, newApps: NewAppPolicy = .block
 ) -> [AppKey: DropReason] {
     var cut: [AppKey: DropReason] = [:]
     for app in Set(appToday.keys).union(rules.keys).union(appsWithFlows) where app != .other {
@@ -20,7 +20,7 @@ public func appsToCut(
         let usage = UsageContext(
             todayBytes: todayBytes, todayLimit: todayLimit, appTodayBytes: appToday[app] ?? 0,
             appLimit: rule?.dailyLimit.map { $0.saturatingAdd(appTopUps[app] ?? 0) })
-        if case .drop(let reason) = decide(state: rule?.state, onPlan: true, usage: usage) {
+        if case .drop(let reason) = decide(state: rule?.state, onPlan: true, newApps: newApps, usage: usage) {
             cut[app] = reason
         }
     }

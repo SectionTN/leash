@@ -70,6 +70,50 @@
                 countLocalTraffic: false)
         }
 
+        /// Sevenths of a gigabyte per day, 17 GB over the first 17 days.
+        private static let dayUnits: [Bytes] = [56, 84, 42, 98, 63, 70, 77, 49, 91, 70, 63, 84, 56, 77, 70, 63, 77]
+        /// The hours of a sample day that carry its bytes, with their eighteenths.
+        private static let hourShares: [(hour: Int, share: Bytes)] = [
+            (9, 2), (11, 3), (14, 4), (16, 2), (20, 5), (22, 2),
+        ]
+        private static let tools = [
+            "curl", "git", "brew", "python3", "ruby", "ssh", "npm", "swift", "pod", "gradle", "adb", "ffmpeg",
+        ]
+        /// Each app's share of a range, in 176ths, with twelve small tools after the named apps.
+        private static let appShares: [(app: AppKey, share: Bytes)] =
+            [(safari, 79), (xcode, 31), (mail, 16), (music, 14), (node, 9), (dns, 5), (.other, 4)]
+            + tools.map { (AppKey.named($0), 1) }
+
+        /// What the extension's store would hold for a sample plan: every past day of the plan, and today so far.
+        static func history(_ request: HistoryRequest, at now: Date) -> UsageHistory {
+            guard let plan = configuration.plans.first(where: { $0.id == request.planID }) else {
+                return UsageHistory(hours: [], apps: [], firstHour: nil)
+            }
+            let calendar = Calendar.leash
+            let today = calendar.startOfDay(for: now)
+            let scale: Bytes = plan.id == hotspotID ? 1 : 3
+            var hours: [HourUsage] = []
+            var day = plan.startDay.start(in: calendar)
+            for index in 0..<400 where day < today {
+                let bytes = dayUnits[index % dayUnits.count] * scale * .gigabyte / 70
+                for (hour, share) in hourShares {
+                    guard let start = calendar.date(byAdding: .hour, value: hour, to: day) else { continue }
+                    hours.append(HourUsage(start: start, totals: UsageTotals(bytesIn: bytes * share / 18, bytesOut: 0)))
+                }
+                day = calendar.date(byAdding: .day, value: 1, to: day) ?? today
+            }
+            if plan.id == hotspotID, let hour = calendar.dateInterval(of: .hour, for: now)?.start {
+                let total = megabytes.reduce(0) { $0 + $1.used } * .megabyte
+                hours.append(HourUsage(start: hour, totals: UsageTotals(bytesIn: total, bytesOut: 0)))
+            }
+            let shown = hours.filter { $0.start >= request.from && $0.start < request.to }
+            let total = shown.reduce(Bytes(0)) { $0 + $1.totals.total }
+            let apps = appShares.map {
+                AppUsage(app: $0.app, totals: UsageTotals(bytesIn: total * $0.share / 176, bytesOut: 0))
+            }
+            return UsageHistory(hours: shown, apps: apps.filter { $0.totals.total > 0 }, firstHour: hours.first?.start)
+        }
+
         /// What the extension would report for this configuration, worked out with the rules it uses.
         static func snapshot(for configuration: FilterConfiguration, at now: Date) -> FilterSnapshot {
             guard let plan = configuration.plans.first(where: { $0.covers(network) }) else {

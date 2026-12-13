@@ -26,6 +26,18 @@ struct FlowRegistryTests {
         #expect(registry.count == 0)
     }
 
+    @Test func aFlowCanBeCutBeforeItsFirstOutboundByte() {
+        var registry = FlowRegistry<String>()
+        registry.register("a", id: flowA, owner: .app(claude))
+        registry.register("u", id: flowB, owner: .unidentified)
+        #expect(registry.app(for: flowA) == claude)
+        #expect(registry.app(for: flowB) == nil)
+        let cut = registry.applyUnidentified(blocking)
+        #expect(cut == ["u"])
+        registry.remove(id: flowA)
+        #expect(registry.app(for: flowA) == nil)
+    }
+
     @Test func aFlowIsCutOnlyOnce() {
         var registry = FlowRegistry<String>()
         registry.register("a", id: flowA, owner: .app(claude))

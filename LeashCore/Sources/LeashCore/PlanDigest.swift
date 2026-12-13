@@ -48,6 +48,7 @@ public struct PlanDigest: Equatable, Sendable {
         let attempts = snapshot.blockedAttempts.filter { calendar.isDate($0.value, inSameDayAs: now) }
         let system = AppleBasics.essentials.union([.other])
         let countOnly = configuration.activePause(at: now)?.mode == .countOnly
+        let newAppsWait = snapshot.newAppsWait(for: configuration, at: now)
         let extra = appTopUps(configuration.topUps, planID: planID, day: today)
         let snapshots = Dictionary(snapshot.apps.map { ($0.app, $0) }, uniquingKeysWith: { first, _ in first })
         func line(_ app: AppKey) -> AppLine {
@@ -72,10 +73,10 @@ public struct PlanDigest: Equatable, Sendable {
             }
         }
 
-        // A new app waits as a notice, but count-only lets it through, so its data shows in the list.
+        // A new app waits as a notice, but count-only or Allow and Count lets it through, so its data shows in the list.
         let byUse = snapshot.apps.filter {
             !system.contains($0.app) && $0.today.total > 0
-                && (countOnly || effectiveRule(for: $0.app, in: rules) != nil)
+                && (!newAppsWait || effectiveRule(for: $0.app, in: rules) != nil)
         }.sorted {
             $0.today.total != $1.today.total ? $0.today.total > $1.today.total : byName($0.app, $1.app)
         }
@@ -85,14 +86,14 @@ public struct PlanDigest: Equatable, Sendable {
             !shownApps.contains($0.key) && effectiveRule(for: $0.key, in: rules)?.state == .blocked
         }.sorted { $0.value > $1.value }.map { line($0.key) }
 
-        // Count-only blocks nothing, so an earlier attempt no longer waits for the user.
+        // A new app let through no longer waits for the user, even after an attempt from earlier or at the allowance.
         // Name order, so a retry never moves an Allow button under the pointer.
         let newApps =
-            countOnly
-            ? []
-            : attempts.filter { effectiveRule(for: $0.key, in: rules) == nil }
+            newAppsWait
+            ? attempts.filter { effectiveRule(for: $0.key, in: rules) == nil }
                 .sorted { byName($0.key, $1.key) }
                 .map { Notice.newApp($0.key, triedAt: $0.value) }
+            : []
         let limitCuts = snapshot.apps.filter { $0.cut == .appLimit }.sorted { byName($0.app, $1.app) }
             .compactMap { app -> Notice? in
                 line(app.app).limit.map { .limitReached(app.app, limit: $0, triedAt: attempts[app.app]) }

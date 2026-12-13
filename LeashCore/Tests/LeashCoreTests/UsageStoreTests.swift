@@ -38,6 +38,37 @@ struct UsageStoreTests {
             perApp == [safari: UsageTotals(bytesIn: 150, bytesOut: 15), mail: UsageTotals(bytesIn: 7, bytesOut: 0)])
     }
 
+    @Test func hourlySumsOnePlanInOrder() throws {
+        let store = try UsageStore(url: url)
+        try store.add([
+            entry(safari, "2026-12-01 10:00", 50, 5), entry(safari, "2026-12-01 09:00", 100, 10),
+            entry(mail, "2026-12-01 10:00", 7, 0), entry(mail, "2026-12-01 10:00", 999, 0, plan: planB),
+        ])
+        let hours = try store.hourly(planID: planA, from: day("2026-12-01", cal), to: day("2026-12-02", cal))
+        #expect(
+            hours == [
+                HourUsage(start: day("2026-12-01 09:00", cal), totals: UsageTotals(bytesIn: 100, bytesOut: 10)),
+                HourUsage(start: day("2026-12-01 10:00", cal), totals: UsageTotals(bytesIn: 57, bytesOut: 5)),
+            ])
+        #expect(try store.hourly(planID: planA, from: day("2026-12-02", cal), to: day("2026-12-03", cal)).isEmpty)
+    }
+
+    @Test func hourlyLeavesOutTheRangeEnd() throws {
+        let store = try UsageStore(url: url)
+        try store.add([entry(safari, "2026-12-01 09:00", 1, 0), entry(safari, "2026-12-01 10:00", 2, 0)])
+        let hours = try store.hourly(
+            planID: planA, from: day("2026-12-01 09:00", cal), to: day("2026-12-01 10:00", cal))
+        #expect(hours.map(\.start) == [day("2026-12-01 09:00", cal)])
+    }
+
+    @Test func firstHourIsNilUntilSomethingIsSaved() throws {
+        let store = try UsageStore(url: url)
+        #expect(try store.firstHour(planID: planA) == nil)
+        try store.add([entry(safari, "2026-12-01 10:00", 1, 0), entry(safari, "2026-11-20 08:00", 1, 0)])
+        #expect(try store.firstHour(planID: planA) == day("2026-11-20 08:00", cal))
+        #expect(try store.firstHour(planID: planB) == nil)
+    }
+
     @Test func addingTheSameHourTwiceSumsIt() throws {
         let store = try UsageStore(url: url)
         try store.add([entry(safari, "2026-12-01 09:00", 100, 10)])

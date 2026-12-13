@@ -1,0 +1,57 @@
+import Foundation
+
+/// A nil anchor follows renewals. Opening a day changes the query, since app totals cover the entire requested range.
+public struct HistoryPosition: Equatable, Sendable {
+    public enum Direction: Sendable { case earlier, later }
+
+    private var anchor: CalendarDay?
+    public private(set) var highlighted: CalendarDay?
+    public private(set) var openDay: CalendarDay?
+
+    public init() {}
+
+    public func period(plan: Plan, now: Date, calendar: Calendar) -> PlanPeriod {
+        plan.period(containing: anchor?.start(in: calendar) ?? now, calendar: calendar)
+    }
+
+    public func request(plan: Plan, now: Date, calendar: Calendar) -> HistoryRequest {
+        if let openDay, let day = calendar.dateInterval(of: .day, for: openDay.start(in: calendar)) {
+            return HistoryRequest(planID: plan.id, from: day.start, to: day.end)
+        }
+        let range = period(plan: plan, now: now, calendar: calendar)
+        return HistoryRequest(planID: plan.id, from: range.start, to: range.end)
+    }
+
+    public mutating func previous(plan: Plan, now: Date, calendar: Calendar) {
+        let shown = period(plan: plan, now: now, calendar: calendar)
+        guard let previous = plan.period(before: shown, calendar: calendar) else { return }
+        self = HistoryPosition()
+        anchor = CalendarDay(previous.start, calendar: calendar)
+    }
+
+    public mutating func next(plan: Plan, now: Date, calendar: Calendar) {
+        let shown = period(plan: plan, now: now, calendar: calendar)
+        let current = plan.period(containing: now, calendar: calendar)
+        self = HistoryPosition()
+        if shown.end < current.start { anchor = CalendarDay(shown.end, calendar: calendar) }
+    }
+
+    public mutating func move(_ direction: Direction, in days: [DayUsage]) {
+        guard let index = days.firstIndex(where: { $0.day == highlighted }) else {
+            highlighted = days.last?.day
+            return
+        }
+        let next = index + (direction == .earlier ? -1 : 1)
+        if days.indices.contains(next) { highlighted = days[next].day }
+    }
+
+    public mutating func open(_ day: CalendarDay, in days: [DayUsage]) {
+        guard days.contains(where: { $0.day == day }) else { return }
+        highlighted = day
+        openDay = day
+    }
+
+    public mutating func close() {
+        openDay = nil
+    }
+}

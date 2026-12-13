@@ -32,6 +32,8 @@ final class Engine: @unchecked Sendable {
     /// Disk writes run here, never under the lock.
     private let storage = DispatchQueue(label: "me.sectiontn.leash.storage")
     private let archive: UsageArchive
+    /// Its own query-only connection to the archive's file, so a history request never waits on the archive or the lock.
+    private let reader: UsageReader
     private let configurationFile: ConfigurationFile?
     private let configurationSaveFailed = Atomic<Bool>(false)
     private var timer: DispatchSourceTimer?
@@ -45,13 +47,12 @@ final class Engine: @unchecked Sendable {
     private var retryReadAt: Date?
     private var packetsRunning = false
     private var registry = FlowRegistry<NEFilterSocketFlow>()
-    private var waiting: [FlowID: FlowOwner] = [:]
     /// Counts filter stops, so a flow bound while one runs isn't kept.
     private var stops = 0
     private var cuts: [AppKey: DropReason] = [:]
     /// The pause in force at the last plan choice, checked again every tick so a pause ends on time.
     private var pauseMode: Pause.Mode?
-    private var digest = BlockedDigest()
+    private var blocks = PlanBlocks()
     private var cut: (@Sendable (NEFilterSocketFlow) -> Void)?
     private var settingsChanged: (@Sendable () -> Void)?
 
@@ -66,7 +67,9 @@ final class Engine: @unchecked Sendable {
                 logger.error("can't create the storage folder: \(String(describing: error), privacy: .public)")
             }
         }
-        archive = UsageArchive(url: folder?.appendingPathComponent("usage.sqlite"))
+        let store = folder?.appendingPathComponent("usage.sqlite")
+        archive = UsageArchive(url: store)
+        reader = UsageReader(url: store)
         if archive.health == .failing { logger.error("usage store unavailable, counting in memory only") }
         configurationFile = folder.map { ConfigurationFile(url: $0.appendingPathComponent("configuration.json")) }
         loadConfiguration()
@@ -76,7 +79,7 @@ final class Engine: @unchecked Sendable {
     }
 
     func start(cut: @escaping @Sendable (NEFilterSocketFlow) -> Void, settingsChanged: @escaping @Sendable () -> Void) {
-        locked {
+        accounting { _ in
             self.cut = cut
             self.settingsChanged = settingsChanged
             // A filter that starts again in this process waits for a fresh network report, as it did at launch.
@@ -85,7 +88,7 @@ final class Engine: @unchecked Sendable {
             guard timer == nil else { return }
             let timer = DispatchSource.makeTimerSource(queue: queue)
             timer.schedule(deadline: .now() + 1, repeating: 1)
-            timer.setEventHandler { [weak self] in self?.tick(at: Date()) }
+            timer.setEventHandler { [weak self] in self?.tick() }
             timer.resume()
             self.timer = timer
             let flushTimer = DispatchSource.makeTimerSource(queue: storage)
@@ -98,14 +101,9 @@ final class Engine: @unchecked Sendable {
 
     /// A stopped filter can't cut its flows or hear them close. Their sockets can outlive it, so their apps stay linked.
     func stop() {
-        let now = Date()
-        let drained = meter.withMeter { $0.drain(at: now) }
-        locked {
-            if let planID = active?.plan.id {
-                archive.record(Pause.counted(drained, under: pauseMode), planID: planID, at: now, calendar: calendar)
-            }
+        accounting { _ in
             registry = FlowRegistry()
-            waiting = [:]
+            cuts = [:]
             stops += 1
         }
         meter.withMeter { $0.forgetAllFlows() }
@@ -126,31 +124,24 @@ final class Engine: @unchecked Sendable {
                     $0.saturatingAdd(
                         appTopUps(configuration.topUps, planID: active.plan.id, day: active.today.day)[app] ?? 0)
                 })
-            return decide(state: rule?.state, onPlan: true, blocking: pauseMode == nil, usage: usage)
+            let verdict = decide(
+                state: rule?.state, onPlan: true, blocking: pauseMode == nil, newApps: configuration.newApps,
+                usage: usage)
+            if case .drop = verdict { blocks.noteBlocked(app, on: active.plan.id, at: Date()) }
+            return verdict
         }
     }
 
-    func watching(_ id: FlowID, owner: FlowOwner) {
-        locked { waiting[id] = owner }
+    /// A server can send without waiting for an outbound byte, so keep the flow from the start.
+    func watching(_ flow: NEFilterSocketFlow, owner: FlowOwner) {
+        locked { registry.register(flow, id: flow.identifier, owner: owner) }
     }
 
-    func blocked(_ app: AppKey) {
-        locked { digest.noteBlocked(app, at: Date()) }
-    }
-
-    /// The flow's first outbound bytes named its connection. Nil key: the socket had no local port, so its packets go to Other.
-    func bound(_ flow: NEFilterSocketFlow, id: FlowID, key: ConnectionKey?) {
-        let now = Date()
-        guard let (owner, stopsBefore) = locked({ waiting.removeValue(forKey: id).map { ($0, stops) } }) else { return }
-        // An unidentified flow is never linked, so its packets stay under Other.
-        if let key, case .app(let app) = owner { meter.withMeter { $0.link(key, flow: id, app: app, at: now) } }
-        // A stop between those steps already forgot every flow, so this one is forgotten too.
-        let registered = locked { () -> Bool in
-            guard stops == stopsBefore else { return false }
-            registry.register(flow, id: id, owner: owner)
-            return true
-        }
-        if !registered { meter.withMeter { $0.forget(flow: id) } }
+    /// An unidentified flow or a socket with no local port stays under Other.
+    func bound(id: FlowID, key: ConnectionKey?) {
+        guard let key, let (app, stopsBefore) = locked({ registry.app(for: id).map { ($0, stops) } }) else { return }
+        meter.withMeter { $0.link(key, flow: id, app: app, at: Date()) }
+        if locked({ stops != stopsBefore }) { meter.withMeter { $0.forget(flow: id) } }
     }
 
     func flowTotals(_ id: FlowID, bytesIn: Bytes, bytesOut: Bytes) {
@@ -159,10 +150,7 @@ final class Engine: @unchecked Sendable {
 
     func closed(_ id: FlowID) {
         let now = Date()
-        locked {
-            waiting[id] = nil
-            registry.remove(id: id)
-        }
+        _ = locked { registry.remove(id: id) }
         meter.withMeter { $0.close(flow: id, at: now) }
     }
 
@@ -174,7 +162,7 @@ final class Engine: @unchecked Sendable {
     }
 
     func networkChanged(_ state: NetworkState) {
-        locked {
+        accounting { _ in
             network = state
             networkKnown = true
             choosePlan()
@@ -184,15 +172,9 @@ final class Engine: @unchecked Sendable {
     // MARK: App
 
     func apply(_ configuration: FilterConfiguration) {
-        let now = Date()
-        let drained = meter.withMeter { $0.drain(at: now) }
-        let reapply = locked { () -> (@Sendable () -> Void)? in
-            // Counted before the change, so a pause that starts or ends here splits the bytes at this moment.
-            account(drained, at: now)
-            let old = self.configuration
-            for (planID, rules) in configuration.rules {
-                for (app, rule) in rules where old.rules[planID]?[app]?.state != rule.state { digest.forget(app) }
-            }
+        let reapply = accounting { _ -> (@Sendable () -> Void)? in
+            blocks.reconfigure(from: self.configuration, to: configuration)
+            cuts = [:]
             // Queued under the lock, so two applies save in the order they were installed.
             save(configuration)
             return install(configuration) ? settingsChanged : nil
@@ -214,20 +196,24 @@ final class Engine: @unchecked Sendable {
                 counting: active == nil || pauseMode == .full ? .off : packetsRunning ? .packets : .statistics,
                 todayTotal: active?.today.total ?? .zero,
                 todayLimit: active?.todayLimit(topUps: configuration.topUps, calendar: calendar), apps: apps,
-                blockedAttempts: digest.lastAttempts, period: active?.periodSnapshot(calendar: calendar),
+                blockedAttempts: blocks.attempts(on: active?.plan.id),
+                period: active?.periodSnapshot(calendar: calendar),
                 checkingNetwork: network.interfaceIndex != nil && network.network == nil,
-                isExpensive: network.isExpensive, storage: failing ? .failing : .saved)
+                isExpensive: network.isExpensive, storage: failing ? .failing : .saved,
+                serviceVersion: FilterSnapshot.currentServiceVersion)
         }
+    }
+
+    /// Saved usage as last flushed, for the app's History. It takes neither the lock nor the archive.
+    func history(_ request: HistoryRequest) throws -> UsageHistory {
+        try reader.history(request)
     }
 
     // MARK: Tick
 
-    private func tick(at now: Date) {
-        let drained = meter.withMeter { $0.drain(at: now) }
-        let (flows, unidentified, cut) = locked {
-            () -> ([NEFilterSocketFlow], Int, (@Sendable (NEFilterSocketFlow) -> Void)?) in
-            // These bytes came under the mode before this tick, so a full pause that just ended still drops them.
-            account(drained, at: now)
+    private func tick() {
+        let (flows, unidentified, cut) = accounting {
+            now -> ([NEFilterSocketFlow], Int, (@Sendable (NEFilterSocketFlow) -> Void)?) in
             if configuration.activePause(at: now)?.mode != pauseMode { choosePlan() }
             // Flows kept without an app are cut once blocking is on, and forgotten on a network off every plan.
             var flows = registry.applyUnidentified(
@@ -244,7 +230,8 @@ final class Engine: @unchecked Sendable {
                     appsWithFlows: registry.appsWithUncutFlows,
                     appTopUps: appTopUps(configuration.topUps, planID: day.plan.id, day: day.today.day),
                     todayBytes: day.today.total.total,
-                    todayLimit: day.todayLimit(topUps: configuration.topUps, calendar: calendar))
+                    todayLimit: day.todayLimit(topUps: configuration.topUps, calendar: calendar),
+                    newApps: configuration.newApps)
             flows += cuts.keys.flatMap { registry.takeUncut(for: $0) }
             return (flows, unidentified, self.cut)
         }
@@ -286,6 +273,16 @@ final class Engine: @unchecked Sendable {
 
     // MARK: Locked helpers
 
+    /// Drain under the previous plan and pause before installing a change.
+    private func accounting<Result>(_ change: (Date) -> Result) -> Result {
+        meter.withDrain { drained, now in
+            locked {
+                account(drained, at: now)
+                return change(now)
+            }
+        }
+    }
+
     /// Adds drained bytes to the plan's day and the store. It runs before the pause or the plan they were used under changes.
     private func account(_ drained: [AppKey: UsageTotals], at now: Date) {
         guard var day = active else { return }
@@ -299,6 +296,7 @@ final class Engine: @unchecked Sendable {
         }
         active = day
         guard newDay else { return }
+        cuts = [:]
         let archive = archive
         let horizon = calendar.date(byAdding: .day, value: -UsageLedger.retentionDays, to: now) ?? .distantPast
         storage.async { archive.prune(before: horizon) }
@@ -319,18 +317,30 @@ final class Engine: @unchecked Sendable {
 
     /// Reads the store only when the plan or its settings change.
     private func choosePlan() {
+        let now = Date()
         let chosen = network.network.flatMap { id in configuration.plans.first { $0.covers(id) } }
-        if chosen != active?.plan {
-            active = chosen.map { load($0, at: Date(), current: active) }
+        let mode = configuration.activePause(at: now)?.mode
+        let nextInterface = chosen != nil && mode != .full ? network.interfaceIndex ?? 0 : 0
+        if chosen?.id != active?.plan.id || nextInterface != planInterface.load(ordering: .relaxed)
+            || (mode == .full) != (pauseMode == .full)
+        {
+            // Switch interfaces between packets, before loading the next plan's figures.
+            let remaining = meter.withMeter { meter in
+                planInterface.store(nextInterface, ordering: .relaxed)
+                return meter.drain(at: now, includingUnlinked: true)
+            }
+            if !remaining.isEmpty { account(remaining, at: now) }
         }
-        pauseMode = configuration.activePause(at: Date())?.mode
+        if chosen != active?.plan {
+            cuts = [:]
+            active = chosen.map { load($0, at: now, current: active) }
+        }
+        pauseMode = mode
         // A paused plan still watches its flows, so the first tick after the pause can cut them.
         onPlan.store(active != nil, ordering: .relaxed)
         blocking.store(pauseMode == nil, ordering: .relaxed)
         let unidentified = network.network == nil && network.interfaceIndex != nil
         undecided.store(active == nil && (!configured || !networkKnown || unidentified), ordering: .relaxed)
-        let counting = active != nil && pauseMode != .full
-        planInterface.store(counting ? network.interfaceIndex ?? 0 : 0, ordering: .relaxed)
     }
 
     /// The store's figures, or an estimate from memory while the store can't be read. `drained` is already in the archive.

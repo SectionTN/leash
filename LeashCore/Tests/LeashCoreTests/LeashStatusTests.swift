@@ -100,6 +100,15 @@ struct LeashStatusTests {
         guard case .onPlan = status(inputs) else { return #expect(Bool(false)) }
     }
 
+    @Test func allowAndCountNeedsNothingFromTheUser() {
+        var inputs = ready
+        inputs.configuration.newApps = .allowAndCount
+        #expect(status(inputs).glyph == .counting)
+        #expect(!status(inputs).accessibilityLabel(locale: us).contains("new app"))
+        inputs.snapshot?.serviceVersion = 1
+        #expect(status(inputs).glyph == .newApps)
+    }
+
     @Test func countOnlyStaysOnThePlan() {
         var inputs = ready
         inputs.configuration.pause = Pause(mode: .countOnly)

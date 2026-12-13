@@ -31,6 +31,16 @@ import Synchronization
         return try JSONDecoder.leash.decode(FilterSnapshot.self, from: json)
     }
 
+    /// Throws `refused` with the extension's reason. Only for an extension that reports service version 2.
+    func history(_ request: HistoryRequest) async throws -> UsageHistory {
+        let json = try JSONEncoder.leash.encode(request)
+        let answer: (history: Data?, refusal: String?) = try await call { service, reply in
+            service.history(json) { history, refusal in reply((history, refusal)) }
+        }
+        guard let history = answer.history else { throw ClientError.refused(answer.refusal ?? "no reason given") }
+        return try JSONDecoder.leash.decode(UsageHistory.self, from: history)
+    }
+
     private func call<Value: Sendable>(
         _ body: (LeashFilterService, @escaping @Sendable (Value) -> Void) -> Void
     ) async throws -> Value {

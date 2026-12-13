@@ -51,4 +51,10 @@ final class FilterService: NSObject, LeashFilterService {
     func snapshot(reply: @escaping @Sendable (Data) -> Void) {
         reply((try? JSONEncoder.leash.encode(Engine.shared.snapshot())) ?? Data())
     }
+
+    /// Every failure is a reason in the reply, since a trap here would stop the filter.
+    func history(_ request: Data, reply: @escaping @Sendable (Data?, String?) -> Void) {
+        let answer = HistoryAnswer(to: request) { try Engine.shared.history($0) }
+        reply(answer.history, answer.refusal)
+    }
 }

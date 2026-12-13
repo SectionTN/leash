@@ -22,7 +22,10 @@ final class FilterPacketProvider: NEFilterPacketProvider, @unchecked Sendable {
                 return .allow
             }
             let now = Date()
-            engine.meter.withMeter { $0.record(packet, at: now) }
+            engine.meter.withMeter { meter in
+                guard engine.planInterface.load(ordering: .relaxed) == plan else { return }
+                meter.record(packet, at: now)
+            }
             return .allow
         }
         engine.setPacketsRunning(true)

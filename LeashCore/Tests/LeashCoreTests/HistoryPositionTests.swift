@@ -1,0 +1,81 @@
+import Foundation
+import Testing
+
+@testable import LeashCore
+
+struct HistoryPositionTests {
+    let sample = SampleDay()
+    let plan = Plan(name: "Mobile", size: .gigabyte, periodDays: 3, startDay: calendarDay("2026-11-27"))
+
+    @Test func returningToTheCurrentPeriodFollowsTheNextRenewal() {
+        var position = HistoryPosition()
+        let calendar = sample.utc
+        let now = sample.now
+        let renewed = day("2026-12-03", calendar)
+        position.previous(plan: plan, now: now, calendar: calendar)
+        position.previous(plan: plan, now: now, calendar: calendar)
+        #expect(position.request(plan: plan, now: renewed, calendar: calendar).from == day("2026-11-27", calendar))
+        position.next(plan: plan, now: now, calendar: calendar)
+        #expect(position.request(plan: plan, now: now, calendar: calendar).from == day("2026-11-30", calendar))
+        #expect(position.request(plan: plan, now: renewed, calendar: calendar).from == renewed)
+    }
+
+    @Test func selectionStopsAtBothEndsAndNeverOpensAFutureDay() {
+        var position = HistoryPosition()
+        let dates = ["2026-11-30", "2026-12-01"].map { calendarDay($0) }
+        let bars = dates.map { DayUsage(day: $0, bytes: 0, isToday: $0 == dates.last) }
+        position.move(.earlier, in: bars)
+        #expect(position.highlighted == dates.last)
+        position.move(.earlier, in: bars)
+        position.move(.earlier, in: bars)
+        #expect(position.highlighted == dates.first)
+        position.move(.later, in: bars)
+        position.move(.later, in: bars)
+        #expect(position.highlighted == dates.last)
+        position.open(calendarDay("2026-12-02"), in: bars)
+        #expect(position.openDay == nil)
+        position.open(dates[0], in: bars)
+        #expect(position.openDay == dates.first)
+        position.close()
+        #expect(position.openDay == nil)
+        #expect(position.highlighted == dates.first)
+        position.previous(plan: plan, now: sample.now, calendar: sample.utc)
+        #expect(position.highlighted == nil)
+    }
+
+    @Test func anOpenDayUsesItsOwnRangeAcrossAClockChangeAndRenewal() throws {
+        var calendar = sample.utc
+        calendar.timeZone = try #require(TimeZone(identifier: "America/New_York"))
+        let sunday = calendarDay("2026-11-01")
+        let plan = Plan(name: "Mobile", size: .gigabyte, periodDays: 2, startDay: calendarDay("2026-10-31"))
+        var position = HistoryPosition()
+        position.open(sunday, in: [DayUsage(day: sunday, bytes: 0, isToday: true)])
+        let monday = day("2026-11-02", calendar)
+        let request = position.request(plan: plan, now: monday, calendar: calendar)
+        #expect(request.planID == plan.id)
+        #expect(request.from == day("2026-11-01", calendar))
+        #expect(request.to == monday)
+        #expect(request.to.timeIntervalSince(request.from) == 25 * 3600)
+        position.close()
+        #expect(position.request(plan: plan, now: monday, calendar: calendar).from == monday)
+    }
+
+    @MainActor
+    @Test func aLateResultCannotReplaceTheNewSelectionAndRetryKeepsTheLastReading() async {
+        let loader = HistoryLoader()
+        let first = HistoryRequest(planID: plan.id, from: day("2026-11-30", sample.utc), to: sample.now)
+        let second = HistoryRequest(planID: sample.planID, from: first.from, to: first.to)
+        let saved = UsageHistory(hours: [], apps: [], firstHour: first.from)
+        await loader.load(first) {
+            await loader.load(second) { .success(saved) }
+            return .failure(.unreachable)
+        }
+        #expect(loader.state(for: first) == .loading)
+        #expect(loader.state(for: second) == .loaded(saved))
+        await loader.load(second) { .failure(.unreachable) }
+        #expect(loader.state(for: second) == .loaded(saved))
+        await loader.load(first) { .failure(.refused("No store")) }
+        #expect(loader.state(for: first) == .failed(.refused("No store")))
+        #expect(loader.state(for: second) == .loaded(saved))
+    }
+}
