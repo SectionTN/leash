@@ -18,6 +18,7 @@ struct SetupView: View {
     @AppStorage("setupFinished") private var finishedBefore = false
     @Environment(\.dismissWindow) private var dismissWindow
     @State private var started = false
+    @State private var choosingFor: UUID?
 
     private var done: [Bool] {
         [
@@ -28,7 +29,13 @@ struct SetupView: View {
 
     var body: some View {
         Group {
-            if done.allSatisfy({ $0 }) {
+            if let choosingFor, control.newAppPolicy == .block,
+                let plan = control.configuration.plans.first(where: { $0.id == choosingFor }),
+                done.allSatisfy({ $0 })
+            {
+                ChooseAppsView(control: control, planID: plan.id, planName: plan.name) { self.choosingFor = nil }
+                    .id(plan.id)
+            } else if done.allSatisfy({ $0 }) {
                 SetupDoneView(
                     glyph: control.status.glyph,
                     openAtLogin: !finishedBefore || SMAppService.mainApp.status == .enabled,
@@ -47,6 +54,7 @@ struct SetupView: View {
         .onAppear { control.surface(.setup, visible: true) }
         .onDisappear {
             control.surface(.setup, visible: false)
+            choosingFor = nil
             showsChecklist = false
         }
     }
@@ -71,7 +79,12 @@ struct SetupView: View {
                 doneTitle: control.configuration.plans.isEmpty ? "Skipped for now" : "Your data plan is added",
                 state: state(2)
             ) {
-                PlanStep(control: control) { skippedPlan = true }
+                PlanStep(
+                    control: control,
+                    marked: { id in
+                        if control.newAppPolicy == .block { choosingFor = id }
+                    }
+                ) { skippedPlan = true }
             }
         }
     }
