@@ -4,6 +4,7 @@ import SwiftUI
 /// The plan's fields as one form section. Already used can be turned off, with a note under it.
 struct PlanForm: View {
     @Binding var draft: PlanDraft
+    var defaultPolicy: NewAppPolicy?
     var usedEnabled = true
     /// Leash's own count, shown while Already used is empty.
     var usedPrompt: String?
@@ -17,6 +18,12 @@ struct PlanForm: View {
             DatePicker("Started on", selection: $draft.startDate, displayedComponents: .date)
             TextField("Already used (GB)", text: $draft.usedText, prompt: usedPrompt.map { Text($0) })
                 .disabled(!usedEnabled)
+            if let defaultPolicy {
+                Picker("New apps", selection: $draft.newApps) {
+                    Text(defaultPolicy == .block ? "Default (Block)" : "Default (Allow)").tag(NewAppPolicy?.none)
+                    ForEach(NewAppPolicy.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
+                }
+            }
         } footer: {
             if let usedNote {
                 Text(usedNote)

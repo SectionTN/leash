@@ -10,7 +10,7 @@ enum RunningApps {
     @MainActor static func open() async -> [OpenApp] {
         #if DEBUG
             if Demo.isOn {
-                return [OpenApp(key: .named("Mail"), name: "Mail"), OpenApp(key: .named("Safari"), name: "Safari")]
+                return Demo.openApps
             }
         #endif
         let paths = NSWorkspace.shared.runningApplications.compactMap { app -> Paths? in

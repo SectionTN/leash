@@ -58,7 +58,7 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
         /// The demo shows the extension as on. `submit` then sends macOS nothing.
         func showDemo() {
             phase = .active
-            version = BundleVersion(short: "1.0", build: "1")
+            version = BundleVersion(info: Bundle.main.infoDictionary)
         }
     #endif
 

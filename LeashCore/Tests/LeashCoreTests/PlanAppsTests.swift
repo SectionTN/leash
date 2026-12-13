@@ -26,6 +26,13 @@ struct PlanAppsTests {
         #expect(apps.lines.first { $0.app == sample.safari }?.today == 274 * .megabyte)
     }
 
+    @Test func newAppShowsWhyItStoppedOnlyWhileWaiting() {
+        #expect(apps().lines.first { $0.app == sample.dropbox }?.cut == .unknown)
+        var configuration = sample.configuration
+        configuration.newApps = .allowAndCount
+        #expect(apps(nil, configuration).lines.first { $0.app == sample.dropbox }?.cut == nil)
+    }
+
     @Test func needsYouMatchesThePopoversNotices() throws {
         let digest = try #require(sample.digest())
         #expect(apps().needsYou == Set(digest.notices.map(\.app)))

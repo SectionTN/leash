@@ -150,6 +150,14 @@ final class FilterControl {
 
     // MARK: Live state
 
+    private var usingDemo: Bool {
+        #if DEBUG
+            Demo.isOn
+        #else
+            false
+        #endif
+    }
+
     /// Reads the filter, extension and network, then polls every second while a surface shows, else every five.
     func start() {
         guard poller == nil else { return }
@@ -160,11 +168,15 @@ final class FilterControl {
                 filterConfigured = true
             }
         #endif
-        followFilterChanges()
-        followPath()
+        if !usingDemo {
+            followFilterChanges()
+            followPath()
+        }
         poller = Task { [weak self] in
-            await self?.loadState()
-            self?.checkExtension()
+            if self?.usingDemo == false {
+                await self?.loadState()
+                self?.checkExtension()
+            }
             while !Task.isCancelled {
                 guard let self else { return }
                 await self.refresh()
@@ -385,7 +397,7 @@ final class FilterControl {
         UsageHistory, HistoryFailure
     > {
         #if DEBUG
-            if Demo.isOn { return .success(Demo.history(request, at: now)) }
+            if Demo.isOn { return .success(Demo.history(request, configuration: configuration, at: now)) }
         #endif
         if let failure = HistoryFailure.beforeSending(to: source ?? snapshot) { return .failure(failure) }
         do {
@@ -399,25 +411,58 @@ final class FilterControl {
 
     // MARK: Plan and rules
 
-    var newAppPolicy: NewAppPolicy { configuration.effectiveNewApps(for: snapshot) }
+    var newAppPolicy: NewAppPolicy { policy(for: nil) }
 
-    func setNewApps(_ policy: NewAppPolicy) async {
+    func policy(for plan: UUID?) -> NewAppPolicy {
+        configuration.policy(for: plan, snapshot: snapshot)
+    }
+
+    func setNewApps(_ policy: NewAppPolicy, allowing choices: [UUID: Set<AppKey>] = [:]) async {
         guard snapshot?.followsNewAppPolicy != false, policy != configuration.newApps else { return }
-        await update { $0.newApps = policy }
+        var next = configuration
+        next.newApps = policy
+        next.keepAllowed(choices, changingFrom: configuration, snapshot: snapshot)
+        await apply(next)
+        await refresh()
+    }
+
+    func unruledUsageToday(for plan: Plan, on date: Date, source: PeriodSource) async -> [AppUsage]? {
+        let calendar = Calendar.leash
+        guard reachable == true, let snapshot, let day = calendar.dateInterval(of: .day, for: date) else { return nil }
+        let usage: [AppUsage]
+        switch source {
+        case .live:
+            guard snapshot.planID == plan.id, snapshotIsToday else { return nil }
+            usage = snapshot.apps.map { AppUsage(app: $0.app, totals: $0.today) }
+        case .history:
+            guard periodSource(for: plan, at: date) == source,
+                case .success(let history) = await history(
+                    HistoryRequest(planID: plan.id, from: day.start, to: day.end)),
+                let latest = await historySnapshot(),
+                source == PeriodSource(plan: plan, snapshot: latest, now: date, calendar: calendar)
+            else { return nil }
+            usage = history.apps
+        case .offline, .saving, .storageFailed, .unsupported:
+            return nil
+        }
+        return configuration.unruledUsage(usage, plan: plan.id)
     }
 
     /// Apple's basics start Essential. Debug builds also allow this app and Claude Code, so development keeps working.
     @discardableResult
     func markPlan(
         _ network: NetworkID, name: String, size: Bytes, periodDays: Int, startDay: CalendarDay,
-        usedSoFar: Bytes? = nil,
+        usedSoFar: Bytes? = nil, newApps: NewAppPolicy? = nil,
         marked: ((UUID) -> Void)? = nil
     ) async -> UUID? {
+        guard reachable == true, snapshot?.network == network else { return nil }
         guard !configuration.plans.contains(where: { $0.covers(network) }) else {
             say("this network already has a plan")
             return nil
         }
-        let plan = Plan(name: name, size: size, periodDays: periodDays, startDay: startDay, networks: [network])
+        guard newApps == nil || snapshot?.followsPlanPolicy == true else { return nil }
+        let plan = Plan(
+            name: name, size: size, periodDays: periodDays, startDay: startDay, networks: [network], newApps: newApps)
         var rules: [AppKey: AppRule] = [:]
         for app in AppleBasics.essentials { rules[app] = AppRule(state: .essential) }
         #if DEBUG
@@ -437,7 +482,7 @@ final class FilterControl {
     /// Recheck a carrier figure against the draft dates before saving any part of the edit.
     func editPlan(
         _ original: Plan, draft: PlanDraft, removing networks: Set<NetworkID>, source: PeriodSource,
-        saved: () -> Void
+        allowing choices: [UUID: Set<AppKey>], saved: () -> Void
     ) async -> Bool {
         guard draft.isValid(), configuration.plans.contains(original) else { return false }
         let requested = Date()
@@ -473,8 +518,11 @@ final class FilterControl {
             else { return false }
         }
         var next = configuration
-        guard let index = next.plans.firstIndex(of: original) else { return false }
+        guard let index = next.plans.firstIndex(of: original),
+            edited.newApps == original.newApps || snapshot?.followsPlanPolicy == true
+        else { return false }
         next.plans[index] = edited
+        next.keepAllowed(choices, changingFrom: configuration, snapshot: snapshot)
         // A schedule change needs the new period's count before the current network can be removed.
         if liveCorrection == nil {
             for network in networks {
@@ -553,10 +601,13 @@ final class FilterControl {
     /// False when another plan has the network.
     func addNetwork(_ network: NetworkID, to planID: UUID) async -> Bool {
         var next = configuration
-        guard next.addNetwork(network, to: planID) else { return false }
-        await apply(next)
+        guard reachable == true, snapshot?.network == network, next.addNetwork(network, to: planID) else {
+            return false
+        }
+        var saved = false
+        await apply(next) { saved = true }
         await refresh()
-        return true
+        return saved
     }
 
     /// False for the plan's last network.

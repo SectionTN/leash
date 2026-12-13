@@ -30,12 +30,14 @@ struct PlanDetail: View {
             .padding(.horizontal, 18)
             .padding(.top, 12)
             .padding(.bottom, 14)
-            Picker("Show", selection: $filter) {
-                ForEach(AppFilter.allCases, id: \.self) { Text(apps.title(of: $0)).tag($0) }
+            if let note = digest?.newAppsLine {
+                Text(note).font(.callout).foregroundStyle(.secondary)
+                    .padding(.horizontal, 18).padding(.bottom, 8)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
+            ViewThatFits(in: .horizontal) {
+                filters(apps).pickerStyle(.segmented).labelsHidden().fixedSize()
+                filters(apps).pickerStyle(.menu).fixedSize()
+            }
             .padding(.horizontal, 18)
             .padding(.bottom, 10)
             if control.reachable == nil {
@@ -59,6 +61,12 @@ struct PlanDetail: View {
         }
         .searchable(text: $search, placement: .toolbar, prompt: "Search apps")
         .searchFocused($searching)
+    }
+
+    private func filters(_ apps: PlanApps) -> some View {
+        Picker("Show", selection: $filter) {
+            ForEach(AppFilter.allCases, id: \.self) { Text(apps.title(of: $0)).tag($0) }
+        }
     }
 
     /// Said only while Leash responds. Any other state has its banner above.

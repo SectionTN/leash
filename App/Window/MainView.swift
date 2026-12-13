@@ -5,7 +5,11 @@ import SwiftUI
 struct MainView: View {
     let control: FilterControl
     @State private var selection = PlanSelection()
-    @State private var showsHistory = false
+    #if DEBUG
+        @State private var showsHistory = Demo.screen == .history || Demo.screen == .hours
+    #else
+        @State private var showsHistory = false
+    #endif
     @State private var filter = AppFilter.all
     @State private var search = ""
     @State private var sheet: WindowSheet?
@@ -21,7 +25,7 @@ struct MainView: View {
         NavigationSplitView {
             PlanSidebar(
                 control: control, selection: showsHistory ? .history : shown.map { .plan($0) }, offer: offer,
-                select: { select($0) }, add: { sheet = .add }
+                select: { select($0) }, add: { add(offer) }
             )
             .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 300)
         } detail: {
@@ -42,7 +46,7 @@ struct MainView: View {
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .edit(let plan): EditPlanSheet(control: control, plan: plan)
-            case .add: AddPlanSheet(control: control)
+            case .add(let network): AddPlanSheet(control: control, expected: network)
             }
         }
         .onChange(of: Following(plans: plans.map(\.id), current: current), initial: true) { _, now in
@@ -61,13 +65,17 @@ struct MainView: View {
         .onDisappear { control.surface(.main, visible: false) }
     }
 
+    private func add(_ offer: AddPlanOffer) {
+        if case .offered(let network) = offer { sheet = .add(network) }
+    }
+
     private func noPlans(_ offer: AddPlanOffer) -> some View {
         ContentUnavailableView {
             Label("No data plans yet", systemImage: "simcard")
         } description: {
             Text("Join the network that has the data limit, then add its data plan.")
         } actions: {
-            Button("Add Data Plan…") { sheet = .add }
+            Button("Add Data Plan…") { add(offer) }
                 .buttonStyle(.borderedProminent)
                 .disabled(!offer.isOffered)
         }
@@ -100,8 +108,8 @@ struct MainView: View {
         pick(target.pick)
         filter = route.filter
         search = ""
-        if route.adding {
-            sheet = .add
+        if let network = route.adding {
+            sheet = .add(network)
         } else if let plan = target.edit {
             sheet = .edit(plan)
         }
@@ -117,7 +125,7 @@ struct MainView: View {
 /// The sheets the main window presents.
 enum WindowSheet: Hashable, Identifiable {
     case edit(UUID)
-    case add
+    case add(NetworkID)
 
     var id: Self { self }
 }

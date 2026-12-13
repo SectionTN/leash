@@ -1,0 +1,11 @@
+Leash works on your Mac. It sends no data to the developer or advertisers. It has no analytics, tracking or user accounts.
+
+When you add a data plan, Leash saves the plan details, your rules and an identifier for the network. It uses your router's hardware address and the type of connection to recognize the network.
+
+The filter uses app identifiers and connections to count downloads and uploads and apply your rules. Leash keeps hourly totals by app. It does not save the contents of your traffic or a list of sites you visit.
+
+The filter removes usage records older than 400 days during regular maintenance. Removing a plan clears its rules. Its saved usage can remain until that maintenance runs. Turning off the filter stops counting and blocking. Your settings stay on your Mac.
+
+If you allow notifications, macOS can display app names, plan names and usage. Leash remembers which alerts it sent to avoid repeats. You can turn off alerts in Settings under Notifications.
+
+You decide what to share. Export History saves hourly totals to a CSV file where you choose. Copy Summary puts versions and status on the clipboard. Copy Full Report also includes the router address, app identifiers, usage and diagnostic details. Review the file or report before sharing it.

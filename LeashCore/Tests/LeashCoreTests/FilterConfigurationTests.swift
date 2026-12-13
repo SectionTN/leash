@@ -153,7 +153,7 @@ struct FilterConfigurationTests {
         let counted = "New apps can use data on this network and are counted."
         #expect(NewAppPolicy.block.planNote == blocked + basics)
         #expect(NewAppPolicy.allowAndCount.planNote == counted + basics)
-        let switchingBack = "Switching back stops every app without a choice at once."
+        let switchingBack = "When you switch back, you can keep apps that used data today."
         #expect(NewAppPolicy.allowAndCount.caption.hasSuffix(switchingBack))
     }
 

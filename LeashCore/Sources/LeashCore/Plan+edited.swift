@@ -5,7 +5,9 @@ extension Plan {
     public func edited(
         name: String, size: Bytes, periodDays: Int, startDay: CalendarDay, on now: Date, calendar: Calendar
     ) -> Plan {
-        let draft = Plan(id: id, name: name, size: size, periodDays: periodDays, startDay: startDay, networks: networks)
+        let draft = Plan(
+            id: id, name: name, size: size, periodDays: periodDays, startDay: startDay, networks: networks,
+            newApps: newApps)
         guard let correction, correction.periodStart == periodStartDay(containing: now, calendar: calendar) else {
             return draft
         }
@@ -18,13 +20,13 @@ extension Plan {
     public func with(networks: Set<NetworkID>) -> Plan {
         Plan(
             id: id, name: name, size: size, periodDays: periodDays, startDay: startDay, networks: networks,
-            correction: correction)
+            correction: correction, newApps: newApps)
     }
 
     /// The same plan with another correction.
     public func with(correction: UsageCorrection?) -> Plan {
         Plan(
             id: id, name: name, size: size, periodDays: periodDays, startDay: startDay, networks: networks,
-            correction: correction)
+            correction: correction, newApps: newApps)
     }
 }

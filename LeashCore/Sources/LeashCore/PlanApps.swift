@@ -23,8 +23,11 @@ public struct PlanApps: Equatable, Sendable {
             onThisPlan
             ? Dictionary((snapshot?.apps ?? []).map { ($0.app, $0) }, uniquingKeysWith: { first, _ in first }) : [:]
         let extra = appTopUps(configuration.topUps, planID: plan.id, day: day)
+        let newAppsWait = snapshot?.newAppsWait(for: configuration, at: now) ?? true
         func line(_ app: AppKey) -> AppLine {
-            Self.line(for: app, rules: rules, snapshots: snapshots, extra: extra, attempts: attempts)
+            var row = Self.line(for: app, rules: rules, snapshots: snapshots, extra: extra, attempts: attempts)
+            if newAppsWait, row.rule == nil, row.triedAt != nil, app != .other { row.cut = .unknown }
+            return row
         }
 
         let system = Set(Self.systemOrder)
@@ -33,8 +36,6 @@ public struct PlanApps: Equatable, Sendable {
         lines = sorted(keys.map(line), by: .today, ascending: false, name: \.shortName)
         self.system = Self.systemOrder.map(line)
 
-        // Off this plan there are no attempts, so the fallback changes nothing.
-        let newAppsWait = snapshot?.newAppsWait(for: configuration, at: now) ?? true
         let newApps = newAppsWait ? attempts.keys.filter { effectiveRule(for: $0, in: rules) == nil } : []
         let atLimit = snapshots.values.filter { $0.cut == .appLimit && line($0.app).limit != nil }.map(\.app)
         needsYou = Set(newApps).union(atLimit)

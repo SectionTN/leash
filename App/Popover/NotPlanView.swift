@@ -6,6 +6,7 @@ struct NotPlanView: View {
     let network: NetworkID
     let control: FilterControl
     let actions: PopoverActions
+    let marked: (UUID) -> Void
     @State private var marking = false
 
     private var wording: Wording { .current }
@@ -13,7 +14,9 @@ struct NotPlanView: View {
     var body: some View {
         PopoverFrame(title: network.interfaceType.networkTitle, subtitle: "No data plan", actions: actions) {
             if marking {
-                MarkPlanView(control: control, network: network, cancelTitle: "Cancel") { marking = false }
+                MarkPlanView(control: control, network: network, cancelTitle: "Cancel", marked: marked) {
+                    marking = false
+                }
             } else {
                 ContentUnavailableView {
                     Label {

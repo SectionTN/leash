@@ -35,6 +35,7 @@ private struct PlanEditor: View {
     /// The plan as the sheet opened, so its rows stay while a removal elsewhere closes the sheet.
     @State private var opened: Plan?
     @State private var confirmingRemoval = false
+    @State private var review = false
     @State private var saving = false
     @State private var saveFailed = false
 
@@ -83,7 +84,9 @@ private struct PlanEditor: View {
                 .padding([.horizontal, .top], 20)
             Form {
                 PlanForm(
-                    draft: $draft, usedEnabled: reading.canCorrect || !draft.usedText.isEmpty,
+                    draft: $draft,
+                    defaultPolicy: control.snapshot?.followsPlanPolicy == true ? control.newAppPolicy : nil,
+                    usedEnabled: reading.canCorrect || !draft.usedText.isEmpty,
                     usedPrompt: used.map { PlanDraft.usedHint($0) },
                     usedNote: current
                         ? reading.note ?? "Change this figure to match your carrier's number if it differs."
@@ -117,8 +120,7 @@ private struct PlanEditor: View {
                 }
             }
             .formStyle(.grouped)
-            .scrollDisabled(true)
-            .fixedSize(horizontal: false, vertical: true)
+            .frame(height: min(470, 384 + 52 * CGFloat(rows.count) + (saveFailed ? 36 : 0)))
         }
         .disabled(saving)
         .frame(width: 440)
@@ -131,7 +133,20 @@ private struct PlanEditor: View {
                 Button("Cancel") { close() }.disabled(saving)
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save") { save(plan, source: reading.source) }.disabled(!canSave || saving)
+                Button("Save") {
+                    if control.policy(for: plan.id) == .allowAndCount,
+                        (draft.newApps ?? control.newAppPolicy) == .block, draft.newApps != plan.newApps
+                    {
+                        review = true
+                    } else {
+                        save(plan, source: reading.source)
+                    }
+                }.disabled(!canSave || saving)
+            }
+        }
+        .sheet(isPresented: $review) {
+            PolicyReview(control: control, plans: [plan]) { choices in
+                save(plan, source: reading.source, allowing: choices)
             }
         }
         .alert("Remove this data plan?", isPresented: $confirmingRemoval) {
@@ -142,12 +157,13 @@ private struct PlanEditor: View {
         }
     }
 
-    private func save(_ plan: Plan, source: PeriodSource) {
+    private func save(_ plan: Plan, source: PeriodSource, allowing choices: [UUID: Set<AppKey>] = [:]) {
         guard !saving else { return }
         saving = true
         saveFailed = false
         Task {
-            let success = await control.editPlan(plan, draft: draft, removing: removed, source: source, saved: close)
+            let success = await control.editPlan(
+                plan, draft: draft, removing: removed, source: source, allowing: choices, saved: close)
             saveFailed = !success
             saving = false
         }

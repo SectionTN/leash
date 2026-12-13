@@ -6,7 +6,9 @@ import SwiftUI
 struct GeneralSettingsView: View {
     let control: FilterControl
     @AppStorage(QuitChoice.key) private var quitChoice = QuitChoice.ask
-    @State private var openAtLogin = SMAppService.mainApp.status == .enabled
+    @State private var review = false
+    @State private var privacy = false
+    @State private var openAtLogin = false
 
     var body: some View {
         Form {
@@ -35,7 +37,13 @@ struct GeneralSettingsView: View {
                     "New apps on a data plan",
                     selection: Binding(
                         get: { control.newAppPolicy },
-                        set: { policy in Task { await control.setNewApps(policy) } })
+                        set: { policy in
+                            if policy == .block, control.newAppPolicy != .block, !affectedPlans.isEmpty {
+                                review = true
+                            } else {
+                                Task { await control.setNewApps(policy) }
+                            }
+                        })
                 ) {
                     ForEach(NewAppPolicy.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
@@ -54,18 +62,38 @@ struct GeneralSettingsView: View {
             Section {
                 Text(Wording.current.unitsNote)
                     .foregroundStyle(.secondary)
+                Button("Privacy Policy…") { privacy = true }
+                    .buttonStyle(.link)
+                    .sheet(isPresented: $privacy) { PrivacyPolicyView() }
             }
         }
         .formStyle(.grouped)
-        .onAppear { openAtLogin = SMAppService.mainApp.status == .enabled }
+        .sheet(isPresented: $review) {
+            PolicyReview(control: control, plans: affectedPlans) { choices in
+                Task { await control.setNewApps(.block, allowing: choices) }
+            }
+        }
+        .onAppear {
+            #if DEBUG
+                if Demo.isOn { return }
+            #endif
+            openAtLogin = SMAppService.mainApp.status == .enabled
+        }
         .scrollDisabled(true)
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var affectedPlans: [Plan] {
+        control.configuration.plans.filter { $0.newApps == nil || control.snapshot?.followsPlanPolicy == false }
     }
 
     /// The switch shows what macOS reports after the change, so a refused change flips it back.
     private func setOpenAtLogin(_ on: Bool) {
         #if DEBUG
-            if Demo.isOn { return }
+            if Demo.isOn {
+                openAtLogin = on
+                return
+            }
         #endif
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
