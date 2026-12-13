@@ -1,15 +1,41 @@
 # Leash
 
-Leash is a Mac menu bar app for metered networks. On a network you mark as a data plan, it counts what each app downloads and uploads, blocks the apps you choose and holds the Mac to a daily allowance.
+Leash tracks data use from your Mac's menu bar. It counts downloads and uploads by app on networks you add to a data plan.
 
-## Roadmap
+## Features
 
-Leash is in early development and doesn't run yet:
+- A daily allowance based on how much data you have left
+- Per-app limits and extra data for today
+- Separate rules for each plan, including how to handle new apps
+- One plan for multiple connections to the same phone or router
+- Alerts for blocked apps, limits and renewals
+- Daily and hourly usage charts with CSV export
 
-- [ ] Core logic: plan allowance, app identity, rules and usage totals
-- [ ] Content filter extension that counts and blocks traffic per app
-- [ ] Menu bar app and settings window
-- [ ] 1.0: First release on the Mac App Store
+## Try the preview
+
+Build the preview from the repository root with Xcode 26 or later.
+
+```sh
+scripts/build-preview.sh
+```
+
+Open `build/Leash Preview.app` on macOS 15 or later. The preview uses sample plans and its own preferences. It runs without the network filter.
+
+## Usage
+
+The full app requires a signed system extension. Open Leash from the menu bar and follow the setup checklist.
+
+Connect to your metered network and choose **Add Data Plan**. Enter the plan size, renewal period, start date and any data you've already used. Choose which apps can connect.
+
+Open **History** to see usage by day or hour. Export a CSV to compare measured traffic with your bill. Carrier corrections affect the plan balance and stay out of the export.
+
+Leash stores usage on your Mac. Read the [privacy policy](App/PrivacyPolicy.txt) or open **Settings** and choose **General**.
+
+## Tests
+
+```sh
+swift test --package-path LeashCore
+```
 
 ## License
 

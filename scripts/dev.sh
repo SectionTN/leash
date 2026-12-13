@@ -52,14 +52,18 @@ profile_certs() {
 profile_identity() {
   local hash
   for hash in $(security find-identity -v -p codesigning | awk '/\) [0-9A-F]{40} / { print $2 }'); do
-    profile_certs App | grep -qx "$hash" && profile_certs Filter | grep -qx "$hash" && { echo "$hash"; return; }
+    if profile_certs App | grep -x "$hash" >/dev/null && profile_certs Filter | grep -x "$hash" >/dev/null; then
+      echo "$hash"
+      return
+    fi
   done
 }
 
 cmd_build() {
   has_profiles || { echo "Put App.provisionprofile and Filter.provisionprofile in $PROFILES" >&2; exit 1; }
-  decode_profile App && decode_profile Filter
-  local identity team app ext
+  decode_profile App
+  decode_profile Filter
+  local identity team app ext target name id
   identity=$(profile_identity)
   [ -n "$identity" ] || { echo "No certificate in the keychain matches the profiles" >&2; exit 1; }
   team=$(plutil -extract TeamIdentifier.0 raw -o - build/App.profile.plist)
@@ -69,8 +73,8 @@ cmd_build() {
     || { grep -E 'error:' build/xcodebuild.log | sort -u; exit 1; }
   app=build/dd/Build/Products/$CONFIG/Leash.app
   ext=$app/Contents/Library/SystemExtensions/$EXT_ID.systemextension
-  for target in Leash:App:$SUBSYSTEM LeashFilter:Filter:$EXT_ID; do
-    IFS=: read -r name profile id <<< "$target"
+  for target in Leash:$SUBSYSTEM LeashFilter:$EXT_ID; do
+    IFS=: read -r name id <<< "$target"
     sed "s/\$(TeamIdentifierPrefix)/$team./g" "Config/$name.entitlements" > "build/$name.entitlements"
     /usr/libexec/PlistBuddy -c "Add :com.apple.application-identifier string $team.$id" \
       -c "Add :com.apple.developer.team-identifier string $team" "build/$name.entitlements" > /dev/null
