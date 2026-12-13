@@ -16,6 +16,7 @@ struct AppRow: View {
 
     var body: some View {
         let presentation = AppPresentation.of(line.app)
+        let newApps = control.policy(for: control.currentPlanID)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 Image(nsImage: presentation.icon).resizable().frame(width: Self.iconSize, height: Self.iconSize)
@@ -23,10 +24,8 @@ struct AppRow: View {
                 Spacer(minLength: 8)
                 Text(wording.bytes(line.today)).monospacedDigit().foregroundStyle(.secondary)
                 StateMenu(
-                    line: line, newApps: control.policy(for: control.currentPlanID),
-                    onChange: { state in Task { await control.setState(state, for: line.app) } },
-                    onLimit: { editingLimit = true },
-                    onTopUp: { Task { await control.addTopUp(for: line.app) } }
+                    line: line, newApps: newApps, onChange: set,
+                    onLimit: { editingLimit = true }, onTopUp: addTopUp
                 )
                 .focused(focus, equals: line.app)
             }
@@ -50,10 +49,18 @@ struct AppRow: View {
             Button("Always Allow") { set(.essential) }
             Button("Block") { set(.blocked) }
             Button("Set Daily Limit") { editingLimit = true }
+            if line.rule?.dailyLimit != nil {
+                Button("\(wording.forVoiceOver.addData(AddDataAmount.current)) Today", action: addTopUp)
+            }
+            Button(newApps.resetRuleTitle) { set(nil) }
         }
     }
 
-    private func set(_ state: AppState) {
+    private func set(_ state: AppState?) {
         Task { await control.setState(state, for: line.app) }
+    }
+
+    private func addTopUp() {
+        Task { await control.addTopUp(for: line.app) }
     }
 }

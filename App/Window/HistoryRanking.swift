@@ -9,7 +9,7 @@ struct HistoryRanking: View {
         if !rows.isEmpty {
             Divider()
             VStack(alignment: .leading, spacing: 10) {
-                Text(title).font(.headline)
+                Text(title).font(.headline).accessibilityAddTraits(.isHeader)
                 Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
                     ForEach(rows) { row in
                         let name = row.title { AppPresentation.of($0).name }
@@ -22,15 +22,17 @@ struct HistoryRanking: View {
                                 Text(name).lineLimit(1)
                             }
                             .frame(maxWidth: 190, alignment: .leading)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(name)
+                            .accessibilityValue(Wording.current.spoken(row.bytes))
                             ProgressView(value: row.fraction)
                                 .progressViewStyle(.linear)
                                 .frame(minWidth: 70)
+                                .accessibilityHidden(true)
                             Text(Wording.current.bytes(row.bytes))
                                 .monospacedDigit().fixedSize().gridColumnAlignment(.trailing)
+                                .accessibilityHidden(true)
                         }
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(name)
-                        .accessibilityValue(Wording.current.spoken(row.bytes))
                     }
                 }
             }

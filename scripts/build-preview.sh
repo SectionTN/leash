@@ -6,7 +6,12 @@ cd "$(dirname "$0")/.."
 xcodebuild -quiet -project Leash.xcodeproj -scheme Leash -configuration Debug \
   -arch "$(uname -m)" -derivedDataPath build/preview-dd CODE_SIGNING_ALLOWED=NO build
 
-source_app=build/preview-dd/Build/Products/Debug/Leash.app/Contents
+products=build/preview-dd/Build/Products/Debug
+swiftc -D DEBUG -I "$products" App/Demo.swift scripts/check-demo.swift "$products/LeashCore.o" \
+  -o build/preview-dd/check-demo
+build/preview-dd/check-demo
+
+source_app="$products/Leash.app/Contents"
 preview="build/Leash Preview.app/Contents"
 if ! LC_ALL=C grep -aFq -- '-LeashDemo' "$source_app/MacOS/Leash"; then
   echo "Missing demo support in the Debug build." >&2

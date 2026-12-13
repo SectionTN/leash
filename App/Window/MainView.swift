@@ -41,6 +41,8 @@ struct MainView: View {
                     noPlans(offer)
                 }
             }
+            // The table chooses its initial columns at the split view's ideal width.
+            .navigationSplitViewColumnWidth(min: AppsTable.minimumWidth, ideal: AppsTable.minimumWidth)
         }
         .frame(minWidth: 760, minHeight: 520)
         .sheet(item: $sheet) { sheet in

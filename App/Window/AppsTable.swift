@@ -49,6 +49,9 @@ struct AppComparator: SortComparator, Hashable {
 
 /// The plan's apps in a sortable table. Rows keep their places while the pointer is over it or a row is in use.
 struct AppsTable: View {
+    static let minimumWidth: CGFloat = 550
+    private static let widthWithStatus: CGFloat = 720
+
     let control: FilterControl
     let plan: Plan
     let apps: PlanApps
@@ -61,9 +64,9 @@ struct AppsTable: View {
     let focusSearch: () -> Void
 
     @State private var selection: Set<AppRowItem.ID> = []
-    @State private var sortOrder = [AppComparator(key: .today, order: .reverse)]
+    @State private var usageOrder = [AppComparator(key: .today, order: .reverse)]
+    @State private var rulesOrder = [AppComparator(key: .name)]
     @State private var held = HeldOrder()
-    @State private var compact = false
     @State private var menuOpen = false
     @State private var pointerInside = false
     @State private var editingLimit: LimitEdit?
@@ -81,7 +84,9 @@ struct AppsTable: View {
             if apps.lines.isEmpty, filter == .all, searchText.isEmpty {
                 noAppsYet
             } else {
-                table(lines, system: system, chosen: chosen)
+                GeometryReader { bounds in
+                    table(lines, system: system, chosen: chosen, compact: bounds.size.width < Self.widthWithStatus)
+                }
                 Divider()
                 Text(apps.footer(wording, counting: control.snapshot?.counting))
                     .font(.callout)
@@ -91,7 +96,6 @@ struct AppsTable: View {
                     .padding(.vertical, 8)
             }
         }
-        .onGeometryChange(for: Bool.self, of: { $0.size.width < 650 }) { compact = $0 }
         .sheet(item: $limitRequest) { request in
             LimitEditor(
                 appName: title(of: request.apps), planName: plan.name, limit: sharedLimit(of: request.apps),
@@ -117,9 +121,9 @@ struct AppsTable: View {
         }
     }
 
-    private func table(_ lines: [AppLine], system: [AppLine], chosen: Set<AppKey>) -> some View {
-        Table(of: AppRowItem.self, selection: $selection, sortOrder: $sortOrder) {
-            columns
+    private func table(_ lines: [AppLine], system: [AppLine], chosen: Set<AppKey>, compact: Bool) -> some View {
+        Table(of: AppRowItem.self, selection: $selection, sortOrder: sortOrder) {
+            columns(compact: compact)
         } rows: {
             ForEach(lines.map { AppRowItem.app($0, editable: true) }) { TableRow($0) }
             // An empty group has no row, so a search or a filter that keeps none of it hides it.
@@ -159,31 +163,40 @@ struct AppsTable: View {
     // MARK: Columns
 
     @TableColumnBuilder<AppRowItem, AppComparator>
-    private var columns: some TableColumnContent<AppRowItem, AppComparator> {
-        TableColumn("App", sortUsing: AppComparator(key: .name)) { item in appCell(item) }
-            .width(min: 140, ideal: compact ? 170 : 225)
+    private func columns(compact: Bool) -> some TableColumnContent<AppRowItem, AppComparator> {
+        TableColumn("App", sortUsing: AppComparator(key: .name)) { item in appCell(item, compact: compact) }
+            .width(min: 150, ideal: compact ? 150 : 225)
         TableColumn("State", sortUsing: AppComparator(key: .state)) { item in stateCell(item) }
-            .width(min: 132, ideal: 140, max: 190)
+            .width(min: 132, ideal: compact ? 132 : 140, max: 190)
         TableColumn("Daily limit", sortUsing: AppComparator(key: .limit)) { item in limitCell(item) }
-            .width(min: 98, ideal: 104, max: 140)
+            .width(min: 98, ideal: compact ? 98 : 104, max: 140)
         // The first click on Today or Status puts the most first.
-        TableColumn("Today", sortUsing: AppComparator(key: .today, order: .reverse)) { item in todayCell(item) }
-            .width(min: 60, ideal: 80, max: 120)
-            .alignment(.trailing)
-        if !compact {
-            TableColumn("Status", sortUsing: AppComparator(key: .status, order: .reverse)) { item in statusCell(item) }
-                .width(min: 146, ideal: 230)
+        if apps.today != nil {
+            TableColumn("Today", sortUsing: AppComparator(key: .today, order: .reverse)) { item in todayCell(item) }
+                .width(min: 60, ideal: compact ? 60 : 80, max: 120)
+                .alignment(.trailing)
+            if !compact {
+                TableColumn("Status", sortUsing: AppComparator(key: .status, order: .reverse)) { item in
+                    statusCell(item)
+                }
+                .width(min: 146, ideal: 180)
+            }
         }
     }
 
     /// The first cell speaks for the whole row: the app, today's use, its state and what happened to it.
-    private func appCell(_ item: AppRowItem) -> some View {
+    private func appCell(_ item: AppRowItem, compact: Bool) -> some View {
         HStack(spacing: 10) {
             Image(nsImage: item.icon).resizable().frame(width: 24, height: 24)
             VStack(alignment: .leading, spacing: 1) {
-                Text(item.name).fontWeight(.medium).lineLimit(1)
-                let detail = compact ? item.line?.status(over: over, wording: wording) ?? item.detail : item.detail
-                Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(1).help(detail)
+                Text(item.name).fontWeight(.medium).lineLimit(1).help(item.name)
+                let status = compact ? item.line?.status(over: over, wording: wording, compact: true) : nil
+                Text(status ?? item.detail)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .allowsTightening(true)
+                    .help(compact ? item.line?.status(over: over, wording: wording) ?? item.detail : item.detail)
             }
         }
         .padding(.vertical, 2)
@@ -232,15 +245,11 @@ struct AppsTable: View {
         }
     }
 
-    /// Empty for a plan the Mac isn't on, where nothing is counted and a zero would read as a count.
-    @ViewBuilder
     private func todayCell(_ item: AppRowItem) -> some View {
-        if apps.today != nil {
-            Text(wording.bytes(item.today))
-                .monospacedDigit()
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .accessibilityLabel("\(wording.forVoiceOver.bytes(item.today)) today")
-        }
+        Text(wording.bytes(item.today))
+            .monospacedDigit()
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .accessibilityLabel("\(wording.forVoiceOver.bytes(item.today)) today")
     }
 
     @ViewBuilder
@@ -270,9 +279,13 @@ struct AppsTable: View {
 
     // MARK: Order
 
-    private var sort: AppComparator { sortOrder.first ?? AppComparator(key: .today, order: .reverse) }
+    private var sortOrder: Binding<[AppComparator]> { apps.today == nil ? $rulesOrder : $usageOrder }
 
-    private var basis: OrderBasis { OrderBasis(plan: plan.id, filter: filter, search: search, sort: sort) }
+    private var sort: AppComparator { sortOrder.wrappedValue.first ?? AppComparator(key: .name) }
+
+    private var basis: OrderBasis {
+        OrderBasis(plan: plan.id, filter: filter, search: search, usage: usageOrder.first, rules: rulesOrder.first)
+    }
 
     /// The pointer, an open menu, a limit being typed and the limit sheet all point at a row, so rows stay put.
     private var holding: Bool { pointerInside || menuOpen || editingLimit != nil || limitRequest != nil }
@@ -353,7 +366,9 @@ private struct OrderBasis: Equatable {
     let plan: UUID
     let filter: AppFilter
     let search: String
-    let sort: AppComparator
+    // Losing the connection changes which sort applies without changing the user's choices.
+    let usage: AppComparator?
+    let rules: AppComparator?
 }
 
 /// The order on screen and what it was sorted for.
