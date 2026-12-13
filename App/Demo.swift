@@ -12,6 +12,7 @@
         }()
 
         private static let started = Date()
+        private static let historyStatus = HistoryStatus()
         private static let network = NetworkID(
             interfaceType: .wifi, gatewayMACBytes: [0xa4, 0x83, 0xe7, 0x2b, 0x91, 0x1c])!
         private static let homeNetwork = NetworkID(
@@ -119,7 +120,7 @@
             guard let plan = configuration.plans.first(where: { $0.covers(network) }) else {
                 return FilterSnapshot(
                     configured: true, network: network, planID: nil, counting: .off, todayTotal: .zero,
-                    todayLimit: nil, apps: [], blockedAttempts: [:], isExpensive: true)
+                    todayLimit: nil, apps: [], blockedAttempts: [:], isExpensive: true, historyStatus: historyStatus)
             }
             let calendar = Calendar.leash
             let today = CalendarDay(now, calendar: calendar)
@@ -160,7 +161,7 @@
                 configured: true, network: network, planID: plan.id, counting: .packets,
                 todayTotal: UsageTotals(bytesIn: total, bytesOut: 0), todayLimit: limit, apps: apps,
                 blockedAttempts: Dictionary(uniqueKeysWithValues: tried),
-                period: planDay.periodSnapshot(calendar: calendar), isExpensive: true)
+                period: planDay.periodSnapshot(calendar: calendar), isExpensive: true, historyStatus: historyStatus)
         }
     }
 #endif

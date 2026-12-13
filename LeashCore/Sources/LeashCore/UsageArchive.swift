@@ -8,9 +8,29 @@ public enum StorageHealth: String, Codable, Sendable {
     case failing
 }
 
+/// A saved count is valid until this plan receives more traffic or the extension restarts.
+public struct HistoryStatus: Codable, Equatable, Sendable {
+    private let opened: UUID
+    fileprivate var revisions: [UUID: UUID] = [:]
+    var unsavedPlans: Set<UUID> = []
+
+    public init() {
+        opened = UUID()
+    }
+
+    func revision(for planID: UUID) -> UUID? {
+        unsavedPlans.contains(planID) ? nil : revisions[planID] ?? opened
+    }
+}
+
 /// Holds counts in memory until a flush writes them to the store, so a restart can read today back.
 public final class UsageArchive: Sendable {
-    private let pending = Mutex(UsageLedger())
+    private struct Pending {
+        var ledger = UsageLedger()
+        var status = HistoryStatus()
+    }
+
+    private let pending = Mutex(Pending())
     /// Nil only when even an in-memory database couldn't open. The pending ledger then holds everything.
     private let store: Mutex<UsageStore?>
     private let persistent: Bool
@@ -42,11 +62,15 @@ public final class UsageArchive: Sendable {
         persistent && !writeFailed.load(ordering: .relaxed) && !readFailed.load(ordering: .relaxed) ? .saved : .failing
     }
 
+    public var historyStatus: HistoryStatus { pending.withLock { $0.status } }
+
     /// Memory only, so the tick never waits for the disk.
     public func record(_ drained: [AppKey: UsageTotals], planID: UUID, at date: Date, calendar: Calendar) {
-        pending.withLock { ledger in
+        guard !drained.isEmpty else { return }
+        pending.withLock { buffer in
+            buffer.status.unsavedPlans.insert(planID)
             for (app, bytes) in drained {
-                ledger.record(
+                buffer.ledger.record(
                     app: app, planID: planID, bytesIn: bytes.bytesIn, bytesOut: bytes.bytesOut, at: date,
                     calendar: calendar)
             }
@@ -57,18 +81,24 @@ public final class UsageArchive: Sendable {
     public func flush() {
         withStore { store in
             guard let store else { return }
-            let batch = pending.withLock { ledger in
-                let taken = ledger
-                ledger = UsageLedger()
+            let batch = pending.withLock { buffer in
+                let taken = buffer.ledger
+                buffer.ledger = UsageLedger()
                 return taken
             }
             let entries = batch.entries
             guard !entries.isEmpty else { return }
             do {
                 try store.add(entries)
+                let saved = batch.planIDs
+                pending.withLock { buffer in
+                    for id in saved { buffer.status.revisions[id] = UUID() }
+                    // Another batch may have arrived during the transaction.
+                    buffer.status.unsavedPlans = buffer.ledger.planIDs
+                }
                 writeFailed.store(false, ordering: .relaxed)
             } catch {
-                pending.withLock { $0.merge(batch) }
+                pending.withLock { $0.ledger.merge(batch) }
                 writeFailed.store(true, ordering: .relaxed)
             }
         }
@@ -81,7 +111,7 @@ public final class UsageArchive: Sendable {
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: dayStart).map(calendar.startOfDay) ?? dayStart
         let periodStart = plan.period(containing: date, calendar: calendar).start
         return try withStore { store in
-            let unsaved = pending.withLock { $0 }
+            let unsaved = pending.withLock { $0.ledger }
             var counted = unsaved.totals(planID: plan.id, from: periodStart, to: dayStart).total
             var perApp = Dictionary(
                 uniqueKeysWithValues: unsaved.ranking(planID: plan.id, from: dayStart, to: tomorrow).map {
@@ -110,7 +140,10 @@ public final class UsageArchive: Sendable {
     /// Drops the hours that start before `date`, the unsaved ones too, so the next flush can't bring them back.
     public func prune(before date: Date) {
         withStore { store in
-            pending.withLock { $0.prune(before: date) }
+            pending.withLock {
+                $0.ledger.prune(before: date)
+                $0.status.unsavedPlans = $0.ledger.planIDs
+            }
             do {
                 try store?.prune(before: date)
             } catch {
