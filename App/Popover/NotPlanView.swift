@@ -8,13 +8,14 @@ struct NotPlanView: View {
     let actions: PopoverActions
     let marked: (UUID) -> Void
     @State private var marking = false
+    @State private var draft = PlanDraft()
 
     private var wording: Wording { .current }
 
     var body: some View {
         PopoverFrame(title: network.interfaceType.networkTitle, subtitle: "No data plan", actions: actions) {
             if marking {
-                MarkPlanView(control: control, network: network, cancelTitle: "Cancel", marked: marked) {
+                MarkPlanView(control: control, network: network, draft: $draft, cancelTitle: "Cancel", marked: marked) {
                     marking = false
                 }
             } else {
@@ -27,7 +28,10 @@ struct NotPlanView: View {
                 } description: {
                     Text("Leash isn't counting or blocking here. If this network has a data limit, add its data plan.")
                 } actions: {
-                    Button("Add Data Plan…") { marking = true }
+                    Button("Add Data Plan…") {
+                        draft = PlanDraft()
+                        marking = true
+                    }
                 }
                 if !control.configuration.plans.isEmpty { plans }
             }

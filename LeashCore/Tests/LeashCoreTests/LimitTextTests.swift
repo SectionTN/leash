@@ -36,6 +36,14 @@ struct LimitTextTests {
         #expect(LimitText.parse("12,5", locale: german) == nil)
     }
 
+    @Test func aDailyLimitMustUseTheWholeField() {
+        for text in ["200 MB", "200abc", "50\n60", "1,2", "1,00,0", "1.2.3", "20-30", "1 2", "5%"] {
+            #expect(LimitText.parse(text, locale: us) == nil, "Unexpected limit for \(text.debugDescription)")
+        }
+        #expect(LimitText.parse("12.5", locale: german) == nil)
+        #expect(LimitText.parse("1.500 MB", locale: german) == nil)
+    }
+
     @Test func aLimitIsWrittenInWholeMegabytes() {
         #expect(LimitText.text(200 * .megabyte, locale: us) == "200")
         #expect(LimitText.text(1_500 * .megabyte, locale: us) == "1,500")
