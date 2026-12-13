@@ -22,11 +22,9 @@ struct MarkPlanView: View {
             if let line = draft.sumLine(now: Date(), wording: .current) {
                 Text(line).bold().monospacedDigit()
             }
-            Text(
-                "New apps are blocked on this network until you allow them. What your Mac needs to stay online keeps working."
-            )
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+            Text(control.newAppPolicy.planNote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button(cancelTitle, action: cancel).keyboardShortcut(.cancelAction)
                 Spacer()

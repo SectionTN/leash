@@ -191,7 +191,7 @@ struct AppsTable: View {
         if let line = item.line {
             if item.editable {
                 StateMenu(
-                    line: line, onChange: { state in setState(state, for: [line.app]) },
+                    line: line, newApps: control.newAppPolicy, onChange: { state in setState(state, for: [line.app]) },
                     onLimit: { askLimit(for: [line.app]) },
                     onTopUp: isCurrent ? { addData(to: line.app) } : nil
                 )

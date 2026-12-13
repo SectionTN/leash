@@ -4,7 +4,8 @@ import SwiftUI
 /// An app's state pop-up: Allowed, Always Allowed or Blocked, its daily limit and a top-up, or back to new.
 struct StateMenu: View {
     let line: AppLine
-    /// Nil asks about the app again, as if it were new.
+    let newApps: NewAppPolicy
+    /// Nil removes the app's rule.
     let onChange: (AppState?) -> Void
     let onLimit: () -> Void
     /// Adds today's extra data to the app's own limit. Nil where today's data can't be added.
@@ -29,7 +30,7 @@ struct StateMenu: View {
                 Button("\(AddDataAmount.title) Today") { onTopUp() }
             }
             Divider()
-            Button("Ask Me Again") { onChange(nil) }
+            Button(newApps.resetRuleTitle) { onChange(nil) }
         } label: {
             Label {
                 Text(Self.title(of: line.rule?.state))

@@ -7,7 +7,7 @@ struct SettingsView: View {
 
     var body: some View {
         TabView {
-            Tab("General", systemImage: "gearshape") { GeneralSettingsView() }
+            Tab("General", systemImage: "gearshape") { GeneralSettingsView(control: control) }
             Tab("Notifications", systemImage: "bell") { NotificationsSettingsView(notifier: notifier) }
             Tab("Setup", systemImage: "checklist") { SetupSettingsView(control: control) }
         }

@@ -13,7 +13,7 @@ struct AppsSelection {
     /// Moves the keyboard to the search field.
     let search: () -> Void
 
-    /// One save for every selected app. Nil asks about them again, as if they were new.
+    /// One save for every selected app. Nil removes their rules.
     func set(_ state: AppState?) {
         guard !apps.isEmpty else { return }
         Task { await control.setState(state, for: apps, plan: plan) }
@@ -40,7 +40,7 @@ struct AppsCommands: Commands {
     }
 }
 
-/// Allow, Always Allow, Block, Daily Limit… and Ask Me Again, the same in the Apps menu and the context menu.
+/// The Apps menu and the context menu share these choices.
 struct AppsMenuItems: View {
     let selection: AppsSelection?
     /// The menu bar shows the shortcuts. A context menu doesn't repeat them.
@@ -54,7 +54,7 @@ struct AppsMenuItems: View {
             Divider()
             item("Daily Limit…", "l", [.option, .command]) { selection?.askLimit() }
             Divider()
-            Button("Ask Me Again") { selection?.set(nil) }
+            Button((selection?.control.newAppPolicy ?? .block).resetRuleTitle) { selection?.set(nil) }
         }
         .disabled(selection?.apps.isEmpty ?? true)
     }
