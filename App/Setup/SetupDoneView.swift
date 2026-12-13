@@ -5,13 +5,22 @@ import SwiftUI
 struct SetupDoneView: View {
     /// The icon the menu bar shows right now, so the user looks for what is really there.
     let glyph: MenuBarGlyph
-    let done: (_ openAtLogin: Bool) -> Void
+    let notify: Bool
+    let permissionDenied: Bool
+    let done: (_ openAtLogin: Bool, _ notify: Bool) -> Void
     @State private var openAtLogin: Bool
+    @State private var wantsNotifications: Bool
 
-    init(glyph: MenuBarGlyph, openAtLogin: Bool, done: @escaping (_ openAtLogin: Bool) -> Void) {
+    init(
+        glyph: MenuBarGlyph, openAtLogin: Bool, notify: Bool, permissionDenied: Bool,
+        done: @escaping (Bool, Bool) -> Void
+    ) {
         self.glyph = glyph
+        self.notify = notify
+        self.permissionDenied = permissionDenied
         self.done = done
         _openAtLogin = State(initialValue: openAtLogin)
+        _wantsNotifications = State(initialValue: notify)
     }
 
     var body: some View {
@@ -28,9 +37,20 @@ struct SetupDoneView: View {
                 )
             }
             .toggleStyle(.switch)
+            Toggle(isOn: $wantsNotifications) {
+                Text("Notify me")
+                if permissionDenied {
+                    Text("Notifications for Leash are off in System Settings.")
+                } else {
+                    Text("When a new app is blocked or today's data runs low. macOS will ask for permission.")
+                }
+            }
+            .toggleStyle(.switch)
+            .disabled(permissionDenied)
+            .onChange(of: notify) { _, value in wantsNotifications = value }
             HStack {
                 Spacer()
-                Button("Done") { done(openAtLogin) }
+                Button("Done") { done(openAtLogin, wantsNotifications) }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
             }

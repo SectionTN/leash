@@ -4,7 +4,8 @@ import LeashCore
 /// Starts the app, and asks before Leash quits whether the filter should keep running.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    let control = FilterControl()
+    let control: FilterControl
+    let notifier: Notifier
     /// Set once the user has answered, so the quit that follows goes through.
     private var quitDecided = false
     /// A question or a turn-off is under way, so a second quit doesn't start another.
@@ -16,6 +17,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let turnOffWait = Duration.seconds(3)
     /// The menu bar icon, absent when a script drives the app.
     private var statusItem: StatusItemController?
+
+    override init() {
+        let control = FilterControl()
+        self.control = control
+        notifier = Notifier(control: control)
+        super.init()
+    }
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        guard !control.scripted else { return }
+        #if DEBUG
+            if Demo.isOn { return }
+        #endif
+        notifier.start()
+        control.afterRefresh = { [weak notifier] in notifier?.update() }
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        Task { await notifier.refreshAuthorization() }
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if control.scripted {

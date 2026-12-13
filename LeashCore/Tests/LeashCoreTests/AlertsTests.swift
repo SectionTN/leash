@@ -68,6 +68,24 @@ struct AlertsTests {
         #expect(digest.lastAttempts.isEmpty)
     }
 
+    @Test func aDigestRoundTripsThroughJSON() throws {
+        var digest = BlockedDigest()
+        digest.noteBlocked(steam, at: start)
+        _ = digest.takeDigest(at: start)
+        digest.noteBlocked(update, at: start + 60)
+        var decoded = try JSONDecoder.leash.decode(BlockedDigest.self, from: JSONEncoder.leash.encode(digest))
+        #expect(decoded == digest)
+        #expect(decoded.waiting == [update])
+        #expect(decoded.takeDigest(at: start + 120) == nil)
+        #expect(decoded.takeDigest(at: start + 600) == [update])
+    }
+
+    @Test func theEightyPercentMarkNeverOverflows() {
+        #expect(AllowanceThreshold.eightyPercent.mark(of: 1_000 * .megabyte) == 800 * .megabyte)
+        #expect(AllowanceThreshold.full.mark(of: 999) == 999)
+        #expect(AllowanceThreshold.eightyPercent.mark(of: .max) == .max / 100 * 80 + .max % 100 * 80 / 100)
+    }
+
     @Test func thresholdsFireOnTheWayUp() {
         let limit = 1000 * Bytes.megabyte
         #expect(crossedThreshold(before: 790 * .megabyte, after: 810 * .megabyte, limit: limit) == .eightyPercent)

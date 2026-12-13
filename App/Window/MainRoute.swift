@@ -8,6 +8,7 @@ struct MainRoute: Hashable, Codable {
     var plan: UUID?
     var filter: AppFilter = .all
     var editing = false
+    var adding = false
 }
 
 /// Hands a route to the main window, since a Window scene takes no value. The window takes the route and clears it.

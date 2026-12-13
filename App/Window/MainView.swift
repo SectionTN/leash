@@ -100,7 +100,11 @@ struct MainView: View {
         pick(target.pick)
         filter = route.filter
         search = ""
-        if let plan = target.edit { sheet = .edit(plan) }
+        if route.adding {
+            sheet = .add
+        } else if let plan = target.edit {
+            sheet = .edit(plan)
+        }
     }
 
     /// What decides the plan shown when the user picked none.
