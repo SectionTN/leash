@@ -40,6 +40,10 @@ struct SavedPeriodTests {
             PeriodSource(plan: plan, snapshot: snapshot, now: now, calendar: calendar)
         }
         #expect(source() == .live)
+        snapshot.storage = .failing
+        #expect(source() == .storageFailed)
+        #expect(source().correctionFailure(since: .live) == .usageStorage)
+        snapshot.storage = .saved
         snapshot.period = nil
         #expect(source() == .unsupported)
         snapshot.planID = UUID()
@@ -57,6 +61,37 @@ struct SavedPeriodTests {
         snapshot.serviceVersion = 1
         #expect(source() == .unsupported)
         #expect(PeriodSource(plan: plan, snapshot: nil, now: now, calendar: calendar) == .offline)
+    }
+
+    @Test func aSaveDistinguishesSwitchingNetworksFromNewUsage() {
+        let saved = PeriodSource.history(periodQuery(plan))
+        let midnight = day("2026-12-02 00:00", calendar)
+        let nextDay = PeriodSource(plan: plan, snapshot: disconnected, now: midnight, calendar: calendar)
+        let updated = PeriodSource.history(PeriodQuery(plan: plan, now: now, calendar: calendar, revision: UUID()))
+
+        #expect(PeriodSource.live.correctionFailure(since: .live) == nil)
+        #expect(saved.correctionFailure(since: saved) == nil)
+        #expect(PeriodSource.live.correctionFailure(since: saved) == .networkChanged)
+        #expect(saved.correctionFailure(since: .live) == .networkChanged)
+        #expect(nextDay.correctionFailure(since: saved) == .usageChanged)
+        #expect(updated.correctionFailure(since: saved) == .usageChanged)
+    }
+
+    @Test func aSaveReportsWhyTheLatestCountIsUnavailable() {
+        let saved = PeriodSource.history(periodQuery(plan))
+        var latest = disconnected
+        func problem() -> PlanEditFailure? {
+            PeriodSource(plan: plan, snapshot: latest, now: now, calendar: calendar).correctionFailure(since: saved)
+        }
+        latest.historyStatus?.unsavedPlans = [plan.id]
+        #expect(problem() == .savingUsage)
+        latest.storage = .failing
+        #expect(problem() == .usageStorage)
+        latest.serviceVersion = 1
+        #expect(problem() == .unsupportedUsage)
+        latest.configured = false
+        #expect(problem() == .offline)
+        #expect(PeriodSource.offline.correctionFailure(since: .offline) == .offline)
     }
 
     @Test func aSavedPeriodMatchesTheLiveFigureAndHistory() throws {

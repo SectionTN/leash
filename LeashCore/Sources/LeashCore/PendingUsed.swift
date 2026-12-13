@@ -23,6 +23,23 @@ public struct PendingUsed: Equatable, Sendable {
         entries[planID] = nil
     }
 
+    /// Apply the new period's count and remove the selected networks in one save.
+    public mutating func finishEdit(
+        of plan: Plan, in configuration: inout FilterConfiguration, removing networks: Set<NetworkID>,
+        snapshot: FilterSnapshot?, at now: Date, calendar: Calendar
+    ) -> Bool {
+        guard let index = configuration.plans.firstIndex(of: plan),
+            networks.isEmpty || networks.isStrictSubset(of: plan.networks),
+            let snapshot, snapshot.configured, snapshot.storage == .saved,
+            snapshot.planID == plan.id, let period = snapshot.period,
+            let used = take(onPlan: plan.id, period: period, at: now, calendar: calendar)
+        else { return false }
+        let correction = UsageCorrection.reaching(used, period: period, todayTotal: snapshot.todayTotal.total)
+        configuration.plans[index] = plan.with(correction: correction).with(
+            networks: plan.networks.subtracting(networks))
+        return true
+    }
+
     /// A poll started before an edit can still describe the old schedule.
     public mutating func take(onPlan planID: UUID?, period: PeriodSnapshot?, at now: Date, calendar: Calendar) -> Bytes?
     {

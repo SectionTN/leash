@@ -184,8 +184,8 @@ final class Engine: @unchecked Sendable {
     }
 
     func snapshot() -> FilterSnapshot {
-        let failing = archive.health == .failing || configurationSaveFailed.load(ordering: .relaxed)
-        return locked {
+        locked {
+            let failing = archive.health == .failing || configurationSaveFailed.load(ordering: .relaxed)
             let rules = active.flatMap { configuration.rules[$0.plan.id] } ?? [:]
             let perApp = active?.today.perApp ?? [:]
             let apps = Set(perApp.keys).union(rules.keys).map { app in

@@ -12,6 +12,49 @@ struct NotificationRelevanceTests {
             turnedOffByLeash: false, surfaceVisible: false, enabled: Set(MomentKind.allCases))
     }
 
+    @Test func aBriefNetworkCheckKeepsDeliveredLimitsWithoutSendingPendingOnes() {
+        let fixture = MomentTrackerTests()
+        let over = fixture.status(1_000, cuts: [sample.xcode: .appLimit])
+        for status: LeashStatus in [.checkingNetwork, .unreachable] {
+            var tracker = MomentTracker()
+            var delivered = DeliveredMoments()
+            let alerts = tracker.update(input(over), now: sample.now, calendar: sample.utc)
+            #expect(alerts.map(\.kind) == [.usedUp, .appLimit])
+            for alert in alerts {
+                delivered.record(alert.target, id: alert.requestIdentifier)
+                #expect(!alert.target.isCurrent(in: input(status), today: today))
+            }
+            #expect(tracker.update(input(status), now: sample.now + 3, calendar: sample.utc).isEmpty)
+            #expect(delivered.obsolete(in: input(status), today: today).isEmpty)
+            #expect(tracker.update(input(over), now: sample.now + 6, calendar: sample.utc).isEmpty)
+            #expect(delivered.obsolete(in: input(over), today: today).isEmpty)
+            #expect(
+                Set(delivered.obsolete(in: input(.notPlan(sample.network)), today: today))
+                    == Set(alerts.map(\.requestIdentifier)))
+        }
+    }
+
+    @Test func anUnconfirmedNetworkStillHonorsSettingsAndDayChanges() {
+        let warning = Moment.eightyPercent(plan: sample.planID, planName: sample.plan.name, left: 1, day: today)
+        let limit = Moment.appLimit(plan: sample.planID, app: sample.xcode, limit: 200 * .megabyte, day: today)
+        var delivered = DeliveredMoments()
+        delivered.record(warning.target, id: warning.requestIdentifier)
+        delivered.record(limit.target, id: limit.requestIdentifier)
+        var checking = input(.checkingNetwork)
+        #expect(delivered.obsolete(in: checking, today: today).isEmpty)
+        checking.configuration.addTopUp(.megabyte, plan: sample.planID, app: sample.xcode, day: today)
+        #expect(delivered.obsolete(in: checking, today: today) == [limit.requestIdentifier])
+        checking.enabled.remove(.eightyPercent)
+        #expect(delivered.obsolete(in: checking, today: today) == [warning.requestIdentifier])
+
+        var offline = input(.unreachable)
+        delivered.record(limit.target, id: limit.requestIdentifier)
+        #expect(delivered.obsolete(in: offline, today: calendarDay("2026-12-02")) == [limit.requestIdentifier])
+        delivered.record(warning.target, id: warning.requestIdentifier)
+        offline.configuration = .empty
+        #expect(delivered.obsolete(in: offline, today: today) == [warning.requestIdentifier])
+    }
+
     @Test func aGroupedAlertCannotDescribeAppsAlreadyHandled() throws {
         let app = AppKey.named("Photos")
         var snapshot = sample.snapshot
