@@ -28,7 +28,8 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         button.action = #selector(toggle)
         // Even digits, so the icon doesn't shift as the figure beside it changes.
         button.font = .monospacedDigitSystemFont(ofSize: NSFont.menuBarFont(ofSize: 0).pointSize, weight: .regular)
-        let offer = NSHostingView(rootView: SetupOffer(control: control))
+        let offer = NSHostingView(
+            rootView: WindowOpener(control: control) { [weak self] in self?.showPopover() })
         offer.frame = NSRect(x: 0, y: 0, width: 1, height: 1)
         offer.setAccessibilityElement(false)
         button.addSubview(offer)
@@ -36,7 +37,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     }
 
     @objc private func toggle() {
-        if popover.isShown { close() } else { show() }
+        if popover.isShown { close() } else { showPopover() }
     }
 
     /// An open popover holds back Leash's activation, so it closes once a window or alert has come forward.
@@ -44,8 +45,8 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         popover.close()
     }
 
-    private func show() {
-        guard let button = item.button else { return }
+    func showPopover() {
+        guard !popover.isShown, let button = item.button else { return }
         let view = PopoverView(control: control, close: { [weak self] in self?.close() }, quit: quit)
         let host = NSHostingController(rootView: view)
         // Without a preferred size the popover opens far below the icon.

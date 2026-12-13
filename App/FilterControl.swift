@@ -15,6 +15,8 @@ final class FilterControl {
     private(set) var reachable: Bool?
     private(set) var configuration: FilterConfiguration
     private(set) var filterEnabled = false
+    private(set) var turnedOffByLeash = false
+    @ObservationIgnored var afterRefresh: (@MainActor () -> Void)?
     /// The filter has a saved configuration, so it was set up at least once. Nil until the filter settings are read.
     private(set) var filterConfigured: Bool?
     /// The user clicked Don't Allow on Apple's prompt the last time the filter was turned on.
@@ -46,6 +48,7 @@ final class FilterControl {
     @ObservationIgnored private var pathMonitor: NWPathMonitor?
     @ObservationIgnored private var poller: Task<Void, Never>?
     @ObservationIgnored private var visible: Set<Surface> = []
+    var surfaceVisible: Bool { !visible.isEmpty }
     @ObservationIgnored private var sleeper: Task<Void, Never>?
     @ObservationIgnored private var lastExtensionCheck: Date?
 
@@ -215,6 +218,7 @@ final class FilterControl {
         #if DEBUG
             if Demo.isOn {
                 filterEnabled = enabled
+                turnedOffByLeash = !enabled
                 return
             }
         #endif
@@ -232,6 +236,7 @@ final class FilterControl {
                 manager.isEnabled = enabled
                 try await manager.saveToPreferences()
                 self.filterEnabled = enabled
+                self.turnedOffByLeash = !enabled
                 self.filterConfigured = manager.providerConfiguration != nil
                 self.filterDeclined = false
                 self.packetFiltering = manager.providerConfiguration?.filterPackets
@@ -297,6 +302,7 @@ final class FilterControl {
             }
             self.filterSettingsUnread = false
             self.filterEnabled = manager.isEnabled
+            if manager.isEnabled { self.turnedOffByLeash = false }
             self.filterConfigured = manager.providerConfiguration != nil
             self.packetFiltering = manager.providerConfiguration?.filterPackets
         }
@@ -314,6 +320,7 @@ final class FilterControl {
 
     /// Sends the configuration to a new connection or a restarted extension, and counts packets only on a plan.
     func refresh() async {
+        defer { afterRefresh?() }
         now = Date()
         #if DEBUG
             if Demo.isOn {

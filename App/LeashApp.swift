@@ -6,7 +6,7 @@ struct LeashApp: App {
 
     var body: some Scene {
         Window("Set Up Leash", id: WindowID.setup.rawValue) {
-            SetupView(control: delegate.control)
+            SetupView(control: delegate.control, notifier: delegate.notifier)
         }
         .windowResizability(.contentSize)
         .defaultLaunchBehavior(.suppressed)
@@ -19,7 +19,7 @@ struct LeashApp: App {
         .defaultLaunchBehavior(.suppressed)
 
         Settings {
-            SettingsView(control: delegate.control)
+            SettingsView(control: delegate.control, notifier: delegate.notifier)
         }
         .commands {
             CommandGroup(replacing: .appSettings) { SettingsCommand() }

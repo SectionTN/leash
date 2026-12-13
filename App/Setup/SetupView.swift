@@ -1,5 +1,6 @@
 import ServiceManagement
 import SwiftUI
+import UserNotifications
 
 /// The Set Up Leash window: a welcome, then a three-step checklist read from the live state, then Done.
 struct SetupView: View {
@@ -8,6 +9,7 @@ struct SetupView: View {
     static let checklistKey = "setupShowsChecklist"
 
     let control: FilterControl
+    let notifier: Notifier
     @AppStorage(Self.postponedKey) private var postponed = false
     @AppStorage(Self.checklistKey) private var showsChecklist = false
     /// A skip counts as finished, so step 3 stays done at the next launch.
@@ -29,7 +31,10 @@ struct SetupView: View {
             if done.allSatisfy({ $0 }) {
                 SetupDoneView(
                     glyph: control.status.glyph,
-                    openAtLogin: !finishedBefore || SMAppService.mainApp.status == .enabled, done: finish)
+                    openAtLogin: !finishedBefore || SMAppService.mainApp.status == .enabled,
+                    notify: notifier.authorized
+                        ? notifier.switches.notify : !finishedBefore && notifier.authorization == .notDetermined,
+                    permissionDenied: notifier.authorization == .denied, done: finish)
             } else if !started, !showsChecklist, !control.setup.isStarted, !done.contains(true) {
                 WelcomeView(notNow: postpone) { started = true }
             } else {
@@ -82,7 +87,7 @@ struct SetupView: View {
         dismissWindow(id: WindowID.setup.rawValue)
     }
 
-    private func finish(openAtLogin: Bool) {
+    private func finish(openAtLogin: Bool, notify: Bool) {
         #if DEBUG
             // The demo leaves the login item and the saved setup state as they are.
             if Demo.isOn { return dismissWindow(id: WindowID.setup.rawValue) }
@@ -99,5 +104,10 @@ struct SetupView: View {
         finishedBefore = true
         postponed = false
         dismissWindow(id: WindowID.setup.rawValue)
+        if notifier.authorized {
+            notifier.switches.notify = notify
+        } else if notify && notifier.authorization == .notDetermined {
+            Task { await notifier.requestPermission() }
+        }
     }
 }
