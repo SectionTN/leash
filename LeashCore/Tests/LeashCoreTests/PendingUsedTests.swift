@@ -32,6 +32,66 @@ struct PendingUsedTests {
         #expect(pending.take(onPlan: plan.id, period: reply, at: typed, calendar: calendar) == .gigabyte)
     }
 
+    @Test func aCorrectionWithoutRemovalsStillNeedsTheNewPeriodsCount() {
+        let revised = plan.edited(
+            name: plan.name, size: plan.size, periodDays: 7, startDay: plan.startDay, on: typed, calendar: calendar)
+        var pending = PendingUsed()
+        pending.hold(.gigabyte, for: revised, at: typed, calendar: calendar)
+        var config = sample.configuration
+        config.plans = [revised]
+        let before = config
+        func finish(_ snapshot: FilterSnapshot?) -> Bool {
+            pending.finishEdit(
+                of: revised, in: &config, removing: [], snapshot: snapshot, at: typed + 2, calendar: calendar)
+        }
+        #expect(!finish(nil))
+        var snapshot = sample.snapshot
+        #expect(!finish(snapshot))
+        #expect(config == before)
+        snapshot.period?.start = calendarDay("2026-11-28")
+        snapshot.period?.end = calendarDay("2026-12-05")
+        #expect(finish(snapshot))
+        #expect(config.plans.first?.networks == revised.networks)
+        #expect(config.plans.first?.correction?.periodStart == calendarDay("2026-11-28"))
+        #expect(pending == PendingUsed())
+    }
+
+    @Test func removingTheCurrentNetworkWaitsForTheNewSchedulesCount() throws {
+        let usb = try #require(NetworkID(interfaceType: .wired, gatewayMACBytes: [1, 2, 3, 4, 5, 6]))
+        let revised = plan.edited(
+            name: plan.name, size: plan.size, periodDays: 7, startDay: plan.startDay, on: typed, calendar: calendar
+        ).with(networks: [sample.network, usb])
+        var pending = PendingUsed()
+        pending.hold(.gigabyte, for: revised, at: typed, calendar: calendar)
+        var config = sample.configuration
+        config.plans = [revised]
+        let before = config
+        var snapshot = sample.snapshot
+        func finish(_ removing: Set<NetworkID>) -> Bool {
+            pending.finishEdit(
+                of: revised, in: &config, removing: removing, snapshot: snapshot, at: typed + 2, calendar: calendar)
+        }
+        #expect(!finish([sample.network]))
+        snapshot.period?.start = calendarDay("2026-11-28")
+        snapshot.period?.end = calendarDay("2026-12-05")
+        snapshot.planID = other.id
+        #expect(!finish([sample.network]))
+        snapshot.planID = revised.id
+        #expect(!finish([sample.network, usb]))
+        snapshot.storage = .failing
+        #expect(!finish([sample.network]))
+        snapshot.storage = .saved
+        #expect(config == before)
+        config.plans = [plan]
+        #expect(!finish([sample.network]))
+        #expect(config.plans == [plan])
+        config = before
+        #expect(finish([sample.network]))
+        #expect(config.plans.first?.networks == [usb])
+        #expect(config.plans.first?.correction?.periodStart == calendarDay("2026-11-28"))
+        #expect(pending == PendingUsed())
+    }
+
     @Test func aQueuedFigureExpiresAtRenewalEvenIfAnOldReplyArrives() {
         var pending = PendingUsed()
         let renewal = day("2026-12-14 00:00", calendar)

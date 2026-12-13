@@ -15,7 +15,11 @@ public enum PeriodSource: Equatable, Sendable {
             return
         }
         if snapshot.planID == plan.id {
-            self = snapshot.period == nil ? .unsupported : .live
+            if snapshot.storage == .failing {
+                self = .storageFailed
+            } else {
+                self = snapshot.period == nil ? .unsupported : .live
+            }
             return
         }
         guard snapshot.answersHistory, let status = snapshot.historyStatus else {

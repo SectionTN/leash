@@ -24,6 +24,14 @@ public struct MomentTarget: Codable, Hashable, Sendable {
         self.day = day
         self.limit = limit
     }
+
+    func matchesAppLimit(in configuration: FilterConfiguration, plan: UUID, today: CalendarDay) -> Bool {
+        guard let app, let rule = configuration.rules[plan]?[app], rule.state != .blocked,
+            let base = rule.dailyLimit
+        else { return false }
+        let extra = appTopUps(configuration.topUps, planID: plan, day: today)[app] ?? 0
+        return base.saturatingAdd(extra) == limit
+    }
 }
 
 extension Moment {
@@ -65,19 +73,18 @@ public enum MomentReply: Equatable, Sendable {
         let plan = target.plan.flatMap { id in configuration.plans.contains { $0.id == id } ? id : nil }
         switch button {
         case .allow, .keepBlocked:
-            guard target.kind == .newApps, let plan, let app = target.app, configuration.rules[plan]?[app] == nil,
-                target.day == nil || target.day == today
+            guard target.kind == .newApps, let plan, let app = target.app, configuration.rules[plan]?[app] == nil
             else { return .nothing }
+            if let day = target.day, day != today {
+                return button == .allow ? .openApps(plan: plan, filter: .all) : .nothing
+            }
             return .setState(button == .allow ? .allowed : .blocked, app: app, plan: plan)
         case .addData:
             guard target.kind == .usedUp || target.kind == .appLimit else { return .nothing }
             guard let plan, target.day == today else { return .openPopover }
             if target.kind == .usedUp { return .addData(plan: plan, app: nil) }
-            guard let app = target.app, let rule = configuration.rules[plan]?[app], rule.state != .blocked,
-                let limit = rule.dailyLimit
+            guard let app = target.app, target.matchesAppLimit(in: configuration, plan: plan, today: today)
             else { return .openPopover }
-            let extra = appTopUps(configuration.topUps, planID: plan, day: today)[app] ?? 0
-            guard limit.saturatingAdd(extra) == target.limit else { return .openPopover }
             return .addData(plan: plan, app: app)
         case .review: return .openApps(plan: plan, filter: .needsYou)
         case .openLeash: return .openApps(plan: nil, filter: .all)

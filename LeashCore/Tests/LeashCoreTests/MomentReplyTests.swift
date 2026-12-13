@@ -25,6 +25,21 @@ struct MomentReplyTests {
         #expect(reply(.keepBlocked, target, plans: []) == .nothing)
     }
 
+    @Test func aLateAllowOpensTheOriginalPlanWithoutChangingAnyRule() {
+        var notification = target(.newApps, app: sample.dropbox)
+        notification.day = calendarDay("2026-11-30")
+        #expect(reply(.allow, notification) == .openApps(plan: sample.planID, filter: .all))
+        #expect(reply(.keepBlocked, notification) == .nothing)
+        #expect(reply(.allow, notification, plans: []) == .nothing)
+        notification.app = sample.slack
+        #expect(reply(.allow, notification) == .nothing)
+        notification.app = nil
+        #expect(reply(.allow, notification) == .nothing)
+        notification.app = sample.dropbox
+        notification.day = nil
+        #expect(reply(.allow, notification) == .setState(.allowed, app: sample.dropbox, plan: sample.planID))
+    }
+
     @Test func anOldNotificationDoesNotReplaceAChoice() {
         let original = target(.newApps, app: sample.slack)
         #expect(reply(.allow, original) == .nothing)

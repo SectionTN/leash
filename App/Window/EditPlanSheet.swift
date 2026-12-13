@@ -37,7 +37,7 @@ private struct PlanEditor: View {
     @State private var confirmingRemoval = false
     @State private var review = false
     @State private var saving = false
-    @State private var saveFailed = false
+    @State private var saveFailure: PlanEditFailure?
 
     init(control: FilterControl, planID: UUID, close: @escaping () -> Void) {
         self.control = control
@@ -102,10 +102,6 @@ private struct PlanEditor: View {
                     Text("Clear Already used to save your other changes without updating usage.")
                         .font(.callout).foregroundStyle(.secondary)
                 }
-                if saveFailed {
-                    Text("Leash couldn't save this data plan. Check the usage figure and try again.")
-                        .font(.callout).foregroundStyle(.red)
-                }
                 Section("Networks in this data plan") {
                     ForEach(rows) { row in
                         LabeledContent {
@@ -120,8 +116,20 @@ private struct PlanEditor: View {
                 }
             }
             .formStyle(.grouped)
-            .frame(height: min(470, 384 + 52 * CGFloat(rows.count) + (saveFailed ? 36 : 0)))
+            .frame(height: min(470, 384 + 52 * CGFloat(rows.count)))
+            if let saveFailure {
+                Label {
+                    Text(saveFailure.message).fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                }
+                .font(.callout)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 12)
+            }
         }
+        .onChange(of: draft) { saveFailure = nil }
+        .onChange(of: removed) { saveFailure = nil }
         .disabled(saving)
         .frame(width: 440)
         .toolbar {
@@ -160,11 +168,10 @@ private struct PlanEditor: View {
     private func save(_ plan: Plan, source: PeriodSource, allowing choices: [UUID: Set<AppKey>] = [:]) {
         guard !saving else { return }
         saving = true
-        saveFailed = false
+        saveFailure = nil
         Task {
-            let success = await control.editPlan(
+            saveFailure = await control.editPlan(
                 plan, draft: draft, removing: removed, source: source, allowing: choices, saved: close)
-            saveFailed = !success
             saving = false
         }
     }
@@ -173,5 +180,30 @@ private struct PlanEditor: View {
         let (control, planID) = (control, planID)
         Task { await control.removePlan(planID) }
         close()
+    }
+}
+
+extension PlanEditFailure {
+    fileprivate var message: String {
+        switch self {
+        case .invalidFields: "Check the plan name, data amount and billing dates."
+        case .planChanged: "This plan changed while you were editing it. Reopen the plan to see the latest settings."
+        case .periodChanged: "The billing period changed. Enter the new total or clear Already used."
+        case .networkChanged: "Your network changed. Check the latest usage before saving again."
+        case .usageChanged: "Leash updated the usage for this plan. Check the new total and try again."
+        case .offline: "Leash couldn't reach its extension. Wait for it to reconnect and try again."
+        case .unsupportedUsage: "To update usage, reinstall the extension in Settings > Setup."
+        case .savingUsage: "Leash is still saving usage. Try again in a few seconds."
+        case .usageStorage: "Leash couldn't save usage. Check the available disk space and try again."
+        case .historyRefused: "Leash couldn't read this plan's usage. Try again or clear Already used."
+        case .unsupportedPolicy:
+            "To change how this plan handles new apps, reinstall the extension in Settings > Setup."
+        case .lastNetwork: "Keep at least one network in this plan."
+        case .saveFailed: "Leash couldn't save this plan. Check the available disk space and try again."
+        case .incompleteEdit(removingNetworks: true):
+            "Leash saved the plan but couldn't update usage or remove networks. Check the total and try again."
+        case .incompleteEdit(removingNetworks: false):
+            "Leash saved the plan but couldn't update usage. Check the total and try again."
+        }
     }
 }

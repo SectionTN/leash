@@ -483,20 +483,28 @@ final class FilterControl {
     func editPlan(
         _ original: Plan, draft: PlanDraft, removing networks: Set<NetworkID>, source: PeriodSource,
         allowing choices: [UUID: Set<AppKey>], saved: () -> Void
-    ) async -> Bool {
-        guard draft.isValid(), configuration.plans.contains(original) else { return false }
+    ) async -> PlanEditFailure? {
+        func failed(_ reason: PlanEditFailure) -> PlanEditFailure {
+            say("plan edit failed: \(reason)")
+            return reason
+        }
+        guard draft.isValid() else { return failed(.invalidFields) }
+        guard configuration.plans.contains(original) else { return failed(.planChanged) }
         let requested = Date()
         var edited = draft.revising(original, now: requested, calendar: .leash)
         var liveCorrection: Bytes?
         if let used = draft.used() {
-            guard draft.usageMatches(edited, at: requested, calendar: .leash),
-                source == periodSource(for: edited, at: requested)
-            else { return false }
+            func checkUsage(at date: Date) -> PlanEditFailure? {
+                guard draft.usageMatches(edited, at: date, calendar: .leash) else { return .periodChanged }
+                return periodSource(for: edited, at: date).correctionFailure(since: source)
+            }
+            if let reason = checkUsage(at: requested) { return failed(reason) }
             switch source {
             case .live:
-                guard let latest = await historySnapshot(), latest.configured, latest.planID == edited.id,
-                    let period = latest.period
-                else { return false }
+                guard let latest = await historySnapshot(), latest.configured else { return failed(.offline) }
+                guard latest.planID == edited.id else { return failed(.networkChanged) }
+                guard latest.storage == .saved else { return failed(.usageStorage) }
+                guard let period = latest.period else { return failed(.unsupportedUsage) }
                 if draft.usagePeriod?.matches(period, calendar: .leash) == true {
                     let correction = UsageCorrection.reaching(used, period: period, todayTotal: latest.todayTotal.total)
                     edited = edited.with(correction: correction)
@@ -504,53 +512,70 @@ final class FilterControl {
                     liveCorrection = used
                 }
             case .history(let query):
-                guard case .success(let history) = await history(query.request),
-                    let latest = await historySnapshot(),
+                let history: UsageHistory
+                switch await self.history(query.request) {
+                case .success(let result): history = result
+                case .failure(let error): return failed(PlanEditFailure(history: error))
+                }
+                let latest = await historySnapshot()
+                let checked = Date()
+                guard
                     let corrected = query.read(history).correcting(
-                        edited, to: used, snapshot: latest, now: Date(), calendar: .leash)
-                else { return false }
+                        edited, to: used, snapshot: latest, now: checked, calendar: .leash)
+                else {
+                    let current = PeriodSource(plan: edited, snapshot: latest, now: checked, calendar: .leash)
+                    return failed(current.correctionFailure(since: source) ?? .usageChanged)
+                }
                 edited = corrected
             case .offline, .unsupported, .saving, .storageFailed:
-                return false
+                return failed(source.correctionFailure(since: source) ?? .usageChanged)
             }
-            guard draft.usageMatches(edited, at: Date(), calendar: .leash),
-                source == periodSource(for: edited, at: Date())
-            else { return false }
+            if let reason = checkUsage(at: Date()) { return failed(reason) }
         }
         var next = configuration
-        guard let index = next.plans.firstIndex(of: original),
-            edited.newApps == original.newApps || snapshot?.followsPlanPolicy == true
-        else { return false }
-        next.plans[index] = edited
-        next.keepAllowed(choices, changingFrom: configuration, snapshot: snapshot)
-        // A schedule change needs the new period's count before the current network can be removed.
-        if liveCorrection == nil {
-            for network in networks {
-                guard next.removeNetwork(network, from: original.id) else { return false }
-            }
+        guard let index = next.plans.firstIndex(of: original) else { return failed(.planChanged) }
+        guard edited.newApps == original.newApps || snapshot?.followsPlanPolicy == true else {
+            return failed(snapshot == nil ? .offline : .unsupportedPolicy)
         }
+        guard networks.isSubset(of: original.networks) else { return failed(.planChanged) }
+        guard networks.isEmpty || networks != original.networks else { return failed(.lastNetwork) }
+        next.plans[index] =
+            liveCorrection == nil ? edited.with(networks: edited.networks.subtracting(networks)) : edited
+        next.keepAllowed(choices, changingFrom: configuration, snapshot: snapshot)
         var didSave = false
         await apply(next) {
-            if let liveCorrection {
-                pendingUsed.hold(liveCorrection, for: edited, at: requested, calendar: .leash)
-            } else if draft.used() != nil {
-                pendingUsed.discard(for: original.id)
-            }
+            if draft.used() != nil { pendingUsed.discard(for: original.id) }
+            didSave = true
+            if liveCorrection == nil { saved() }
+        }
+        guard didSave else { return .saveFailed }
+        await refresh()
+        guard let liveCorrection else { return nil }
+
+        // Confirm the new period's count before removing the current network or closing the editor.
+        var deferred = PendingUsed()
+        deferred.hold(liveCorrection, for: edited, at: requested, calendar: .leash)
+        let incomplete = PlanEditFailure.incompleteEdit(removingNetworks: !networks.isEmpty)
+        var final = configuration
+        guard
+            deferred.finishEdit(
+                of: edited, in: &final, removing: networks, snapshot: reachable == true ? snapshot : nil,
+                at: Date(), calendar: .leash)
+        else { return failed(incomplete) }
+        didSave = false
+        await apply(final) {
             didSave = true
             saved()
         }
-        guard didSave else { return false }
+        guard didSave else { return incomplete }
         await refresh()
-        if liveCorrection != nil {
-            for network in networks { _ = await removeNetwork(network, from: original.id) }
-        }
-        return true
+        return nil
     }
 
     /// The extension names a new plan a moment after it is added, and only then has a period to correct.
     private func applyPendingUsed() async {
         let planID = snapshot?.planID
-        guard let planID,
+        guard snapshot?.storage == .saved, let planID,
             let used = pendingUsed.take(onPlan: planID, period: snapshot?.period, at: Date(), calendar: .leash)
         else { return }
         await setUsedSoFar(used, planID: planID)
@@ -563,6 +588,9 @@ final class FilterControl {
         }
         guard snapshot.planID == planID, let period = snapshot.period else {
             return say("used so far wasn't set: this Mac isn't on that plan's network")
+        }
+        guard snapshot.storage == .saved else {
+            return say("used so far wasn't set: Leash couldn't verify the usage count")
         }
         let correction = UsageCorrection.reaching(used, period: period, todayTotal: snapshot.todayTotal.total)
         await update { configuration in
@@ -608,15 +636,6 @@ final class FilterControl {
         await apply(next) { saved = true }
         await refresh()
         return saved
-    }
-
-    /// False for the plan's last network.
-    func removeNetwork(_ network: NetworkID, from planID: UUID) async -> Bool {
-        var next = configuration
-        guard next.removeNetwork(network, from: planID) else { return false }
-        await apply(next)
-        await refresh()
-        return true
     }
 
     func removePlan(_ planID: UUID) async {
