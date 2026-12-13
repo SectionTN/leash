@@ -52,16 +52,22 @@ public struct AppLine: Equatable, Sendable, Identifiable {
     }
 
     /// Why the app is stopped, when a blocked app tried, or that an Always Allowed app still works. Nil on a quiet day.
-    public func status(over: Bool, wording: Wording) -> String? {
-        let tried = triedAt.map { " · tried at \(wording.time($0))" } ?? ""
+    public func status(over: Bool, wording: Wording, compact: Bool = false) -> String? {
+        let time = triedAt.map(wording.time)
+        let tried = time.map { " · tried at \($0)" } ?? ""
         switch cut {
-        case .unknown: return "Blocked: new app" + tried
-        case .appLimit: return "Stopped: used its " + (limit.map { wording.bytes($0) + " " } ?? "limit ") + "today"
-        case .allowance: return "Stopped: today's data is used up" + tried
+        case .unknown:
+            if compact { return time.map { "Blocked at \($0)" } ?? "New app blocked" }
+            return "Blocked: new app" + tried
+        case .appLimit:
+            if compact { return "App limit reached" }
+            return "Stopped: used its " + (limit.map { wording.bytes($0) + " " } ?? "limit ") + "today"
+        case .allowance:
+            return compact ? "No data left today" : "Stopped: today's data is used up" + tried
         case .blocked, nil: break
         }
-        if rule?.state == .blocked { return triedAt.map { "Tried at \(wording.time($0))" } }
-        if over, rule?.state == .essential { return "Always allowed · still working" }
+        if rule?.state == .blocked { return time.map { "Tried at \($0)" } }
+        if over, rule?.state == .essential { return compact ? "Still working" : "Always allowed · still working" }
         return nil
     }
 }

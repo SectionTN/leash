@@ -142,6 +142,25 @@ struct WordingTests {
         #expect(quietTool.note(over: false, wording: w) == nil)
     }
 
+    @Test func compactStatusesDistinguishTheAppLimitFromThePlanLimit() {
+        var line = AppLine(
+            app: sample.xcode, today: 200 * .megabyte, rule: AppRule(state: .allowed),
+            limit: 200 * .megabyte, cut: .appLimit, triedAt: sample.at("14:31"))
+        #expect(line.status(over: false, wording: w, compact: true) == "App limit reached")
+        #expect(line.status(over: false, wording: w) == "Stopped: used its 200 MB today")
+        line.cut = .allowance
+        #expect(line.status(over: true, wording: w, compact: true) == "No data left today")
+        line.cut = .unknown
+        line.rule = nil
+        #expect(line.status(over: false, wording: w, compact: true) == "Blocked at 14:31")
+        line.triedAt = nil
+        #expect(line.status(over: false, wording: w, compact: true) == "New app blocked")
+        line.cut = nil
+        line.rule = AppRule(state: .essential)
+        #expect(line.status(over: true, wording: w, compact: true) == "Still working")
+        #expect(line.status(over: false, wording: w, compact: true) == nil)
+    }
+
     @Test func stateButtonsNameTheirAppAndState() {
         let xcode = AppLine(
             app: sample.xcode, today: 0, rule: AppRule(state: .allowed), limit: nil, cut: nil, triedAt: nil)

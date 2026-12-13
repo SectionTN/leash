@@ -57,7 +57,7 @@
         ]
         /// Apps that tried to connect, and how many minutes before launch.
         private static let attempts: [(app: AppKey, minutesAgo: Double)] = [(podcasts, 5), (xcode, 16), (tv, 34)]
-        private static let countedBeforeToday = 17 * Bytes.gigabyte
+        private static let homeDays = 5
 
         /// A 30 GB plan 17 days in, so today's allowance is 1 GB, and a second plan the Mac isn't on.
         static var configuration: FilterConfiguration {
@@ -67,10 +67,11 @@
                 CalendarDay(calendar.date(byAdding: .day, value: -daysAgo, to: started) ?? started, calendar: calendar)
             }
             let hotspot = Plan(
-                id: hotspotID, name: "iPhone hotspot", size: 30 * .gigabyte, periodDays: 30, startDay: day(17),
+                id: hotspotID, name: "iPhone hotspot", size: 30 * .gigabyte, periodDays: 30,
+                startDay: day(dayUnits.count),
                 networks: [network])
             let home = Plan(
-                id: homeID, name: "Home router", size: 100 * .gigabyte, periodDays: 30, startDay: day(5),
+                id: homeID, name: "Home router", size: 100 * .gigabyte, periodDays: 30, startDay: day(homeDays),
                 networks: [homeNetwork])
             var rules: [AppKey: AppRule] = [
                 safari: AppRule(state: .allowed), xcode: AppRule(state: .allowed, dailyLimit: 200 * .megabyte),
@@ -91,7 +92,7 @@
                 countLocalTraffic: false)
         }
 
-        /// Sevenths of a gigabyte per day, 17 GB over the first 17 days.
+        /// Units of 1/70 GB, 17 GB over the first 17 days.
         private static let dayUnits: [Bytes] = [56, 84, 42, 98, 63, 70, 77, 49, 91, 70, 63, 84, 56, 77, 70, 63, 77]
         /// The hours of a sample day that carry its bytes, with their eighteenths.
         private static let hourShares: [(hour: Int, share: Bytes)] = [
@@ -100,10 +101,43 @@
         private static let tools = [
             "curl", "git", "brew", "python3", "ruby", "ssh", "npm", "swift", "pod", "gradle", "adb", "ffmpeg",
         ]
-        /// Each app's share of a range, in 176ths, with twelve small tools after the named apps.
+        /// Relative weights for earlier days, including twelve small tools.
         private static let appShares: [(app: AppKey, share: Bytes)] =
             [(safari, 79), (xcode, 31), (mail, 16), (music, 14), (node, 9), (dns, 5), (.other, 4)]
             + tools.map { (AppKey.named($0), 1) }
+
+        /// Round the boundaries so the parts always add up to the original byte count.
+        private static func portions(of bytes: Bytes, weights: [Bytes]) -> [Bytes] {
+            let total = weights.reduce(0, +)
+            var weight: Bytes = 0
+            var previous: Bytes = 0
+            return weights.map {
+                weight += $0
+                let end = bytes * weight / total
+                defer { previous = end }
+                return end - previous
+            }
+        }
+
+        private static func traffic(_ bytes: Bytes) -> UsageTotals {
+            let sent = bytes / 10
+            return UsageTotals(bytesIn: bytes - sent, bytesOut: sent)
+        }
+
+        private static let todayApps = megabytes.map {
+            AppUsage(app: $0.app, totals: traffic($0.used * .megabyte))
+        }
+
+        /// Editing the billing dates changes which days count, never the traffic on those days.
+        private static func pastDays(for id: UUID, before today: Date, calendar: Calendar) -> [(Date, Bytes)] {
+            guard id == hotspotID || id == homeID else { return [] }
+            let count = id == hotspotID ? dayUnits.count : homeDays
+            let scale: Bytes = id == hotspotID ? 1 : 3
+            return (0..<count).compactMap { index in
+                guard let date = calendar.date(byAdding: .day, value: index - count, to: today) else { return nil }
+                return (calendar.startOfDay(for: date), dayUnits[index] * scale * .gigabyte / 70)
+            }
+        }
 
         /// What the extension's store would hold for a sample plan: every past day of the plan, and today so far.
         static func history(_ request: HistoryRequest, configuration: FilterConfiguration, at now: Date) -> UsageHistory
@@ -115,27 +149,44 @@
             }
             let calendar = Calendar.leash
             let today = calendar.startOfDay(for: now)
-            let scale: Bytes = plan.id == hotspotID ? 1 : 3
             var hours: [HourUsage] = []
-            var day = plan.startDay.start(in: calendar)
-            for index in 0..<400 where day < today {
-                let bytes = dayUnits[index % dayUnits.count] * scale * .gigabyte / 70
-                for (hour, share) in hourShares {
-                    guard let start = calendar.date(byAdding: .hour, value: hour, to: day) else { continue }
-                    hours.append(HourUsage(start: start, totals: UsageTotals(bytesIn: bytes * share / 18, bytesOut: 0)))
+            var firstHour: Date?
+            var ledger = UsageLedger()
+            let weights = appShares.map(\.share)
+
+            func record(_ start: Date, apps: @autoclosure () -> [AppUsage]) {
+                if firstHour == nil { firstHour = start }
+                guard start >= request.from, start < request.to else { return }
+                var totals = UsageTotals.zero
+                for entry in apps() where entry.totals.total > 0 {
+                    let usage = entry.totals
+                    ledger.record(
+                        app: entry.app, planID: plan.id, bytesIn: usage.bytesIn, bytesOut: usage.bytesOut,
+                        at: start, calendar: calendar)
+                    totals.bytesIn += usage.bytesIn
+                    totals.bytesOut += usage.bytesOut
                 }
-                day = calendar.date(byAdding: .day, value: 1, to: day) ?? today
+                hours.append(HourUsage(start: start, totals: totals))
+            }
+
+            func pastApps(_ bytes: Bytes) -> [AppUsage] {
+                zip(appShares, portions(of: bytes, weights: weights)).map { entry, amount in
+                    AppUsage(app: entry.app, totals: traffic(amount))
+                }
+            }
+
+            for (day, bytes) in pastDays(for: plan.id, before: today, calendar: calendar) {
+                let amounts = portions(of: bytes, weights: hourShares.map(\.share))
+                for (slot, amount) in zip(hourShares, amounts) {
+                    guard let start = calendar.date(byAdding: .hour, value: slot.hour, to: day) else { continue }
+                    record(start, apps: pastApps(amount))
+                }
             }
             if plan.id == hotspotID, let hour = calendar.dateInterval(of: .hour, for: now)?.start {
-                let total = megabytes.reduce(0) { $0 + $1.used } * .megabyte
-                hours.append(HourUsage(start: hour, totals: UsageTotals(bytesIn: total, bytesOut: 0)))
+                record(hour, apps: todayApps)
             }
-            let shown = hours.filter { $0.start >= request.from && $0.start < request.to }
-            let total = shown.reduce(Bytes(0)) { $0 + $1.totals.total }
-            let apps = appShares.map {
-                AppUsage(app: $0.app, totals: UsageTotals(bytesIn: total * $0.share / 176, bytesOut: 0))
-            }
-            return UsageHistory(hours: shown, apps: apps.filter { $0.totals.total > 0 }, firstHour: hours.first?.start)
+            let apps = ledger.ranking(planID: plan.id, from: request.from, to: request.to)
+            return UsageHistory(hours: hours, apps: apps, firstHour: firstHour)
         }
 
         /// What the extension would report for this configuration, worked out with the rules it uses.
@@ -148,22 +199,23 @@
             let calendar = Calendar.leash
             let today = CalendarDay(now, calendar: calendar)
             let rules = configuration.rules[plan.id] ?? [:]
-            let megabytes = plan.id == hotspotID ? Self.megabytes : []
+            let entries = plan.id == hotspotID ? todayApps : []
             let attempts = plan.id == hotspotID ? Self.attempts : []
-            let countedBeforeToday: Bytes = plan.id == hotspotID ? Self.countedBeforeToday : 0
-            let usage = Dictionary(
-                uniqueKeysWithValues: megabytes.map {
-                    ($0.app, UsageTotals(bytesIn: $0.used * .megabyte, bytesOut: 0))
-                })
+            let start = plan.period(containing: now, calendar: calendar).start
+            let past = pastDays(for: plan.id, before: today.start(in: calendar), calendar: calendar)
+            let countedBeforeToday = past.reduce(Bytes(0)) { sum, entry in
+                entry.0 >= start ? sum + entry.1 : sum
+            }
+            let usage = Dictionary(uniqueKeysWithValues: entries.map { ($0.app, $0.totals) })
             let planDay = PlanDay(plan: plan, day: today, countedBeforeToday: countedBeforeToday, todayPerApp: usage)
             let limit = planDay.todayLimit(topUps: configuration.topUps, calendar: calendar)
-            let total = megabytes.reduce(0) { $0 + $1.used } * .megabyte
+            let total = planDay.today.total
             let extra = appTopUps(configuration.topUps, planID: plan.id, day: today)
 
             func drop(_ app: AppKey) -> DropReason? {
                 let rule = effectiveRule(for: app, in: rules)
                 let context = UsageContext(
-                    todayBytes: total, todayLimit: limit, appTodayBytes: usage[app]?.total ?? 0,
+                    todayBytes: total.total, todayLimit: limit, appTodayBytes: usage[app]?.total ?? 0,
                     appLimit: rule?.dailyLimit.map { $0.saturatingAdd(extra[app] ?? 0) })
                 guard
                     case .drop(let reason) = decide(
@@ -175,10 +227,10 @@
                 return reason
             }
 
-            let apps = megabytes.map { entry -> AppSnapshot in
+            let apps = entries.map { entry -> AppSnapshot in
                 let reason = drop(entry.app)
                 return AppSnapshot(
-                    app: entry.app, today: usage[entry.app] ?? .zero, rule: effectiveRule(for: entry.app, in: rules),
+                    app: entry.app, today: entry.totals, rule: effectiveRule(for: entry.app, in: rules),
                     cut: reason == .appLimit || reason == .allowance ? reason : nil)
             }
             let tried = attempts.filter { drop($0.app) != nil }.map {
@@ -186,7 +238,7 @@
             }
             return FilterSnapshot(
                 configured: true, network: network, planID: plan.id, counting: .packets,
-                todayTotal: UsageTotals(bytesIn: total, bytesOut: 0), todayLimit: limit, apps: apps,
+                todayTotal: total, todayLimit: limit, apps: apps,
                 blockedAttempts: Dictionary(uniqueKeysWithValues: tried),
                 period: planDay.periodSnapshot(calendar: calendar), isExpensive: true, historyStatus: historyStatus)
         }
