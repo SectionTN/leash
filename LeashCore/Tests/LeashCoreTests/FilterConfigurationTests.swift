@@ -68,6 +68,22 @@ struct FilterConfigurationTests {
         #expect(decoded == snapshot)
     }
 
+    @Test func missingOrDamagedWriteStatusDoesNotClaimAllUsageWasSaved() throws {
+        var full = snapshot
+        full.historyStatus = HistoryStatus()
+        full.historyStatus?.unsavedPlans = [UUID()]
+        let encoded = try JSONEncoder.leash.encode(full)
+        #expect(try JSONDecoder.leash.decode(FilterSnapshot.self, from: encoded) == full)
+        var fields = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        for value in [nil, ["invalid"]] as [Any?] {
+            fields["historyStatus"] = value
+            let decoded = try JSONDecoder.leash.decode(
+                FilterSnapshot.self, from: JSONSerialization.data(withJSONObject: fields))
+            #expect(decoded.historyStatus == nil)
+            #expect(decoded.answersHistory)
+        }
+    }
+
     @Test func snapshotTellsAnUnconfiguredExtension() throws {
         var unconfigured = snapshot
         unconfigured.configured = false

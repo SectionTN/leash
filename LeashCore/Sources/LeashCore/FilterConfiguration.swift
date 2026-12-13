@@ -121,6 +121,8 @@ public struct FilterSnapshot: Codable, Equatable, Sendable {
     /// macOS marks the current path as expensive, as it does for a hotspot.
     public var isExpensive: Bool
     public var storage: StorageHealth
+    /// Nil when the extension can't say which saved counts are current.
+    public var historyStatus: HistoryStatus?
     /// Which calls and choices the extension knows. A snapshot without it comes from the first release.
     public var serviceVersion: Int
 
@@ -134,7 +136,7 @@ public struct FilterSnapshot: Codable, Equatable, Sendable {
         configured: Bool, network: NetworkID?, planID: UUID?, counting: CountingSource, todayTotal: UsageTotals,
         todayLimit: Bytes?, apps: [AppSnapshot], blockedAttempts: [AppKey: Date], period: PeriodSnapshot? = nil,
         checkingNetwork: Bool = false, isExpensive: Bool = false, storage: StorageHealth = .saved,
-        serviceVersion: Int = currentServiceVersion
+        historyStatus: HistoryStatus? = nil, serviceVersion: Int = currentServiceVersion
     ) {
         self.configured = configured
         self.network = network
@@ -148,6 +150,7 @@ public struct FilterSnapshot: Codable, Equatable, Sendable {
         self.checkingNetwork = checkingNetwork
         self.isExpensive = isExpensive
         self.storage = storage
+        self.historyStatus = historyStatus
         self.serviceVersion = serviceVersion
     }
 
@@ -167,6 +170,7 @@ public struct FilterSnapshot: Codable, Equatable, Sendable {
             checkingNetwork: try container.decodeIfPresent(Bool.self, forKey: .checkingNetwork) ?? false,
             isExpensive: try container.decodeIfPresent(Bool.self, forKey: .isExpensive) ?? false,
             storage: try container.decodeIfPresent(StorageHealth.self, forKey: .storage) ?? .saved,
+            historyStatus: try? container.decodeIfPresent(HistoryStatus.self, forKey: .historyStatus),
             serviceVersion: (try? container.decodeIfPresent(Int.self, forKey: .serviceVersion)) ?? 1)
     }
 

@@ -37,6 +37,106 @@ struct UsageArchiveTests {
         #expect(try planDay(restarted, at: "2026-12-02 10:30").today.total.total == 7 * .megabyte)
     }
 
+    @Test func savedHistoryIsReadyOnlyForPlansWhoseWritesHaveFinished() throws {
+        let archive = UsageArchive(url: url)
+        let second = UUID()
+        archive.record([:], planID: second, at: day("2026-12-01 09:00", cal), calendar: cal)
+        #expect(archive.historyStatus.unsavedPlans.isEmpty)
+        record(archive, 10, at: "2026-12-01 10:00")
+        #expect(archive.withStore { _ in archive.historyStatus.unsavedPlans } == [plan.id])
+        archive.record(
+            [safari: UsageTotals(bytesIn: 20, bytesOut: 0)], planID: second,
+            at: day("2026-12-02 09:00", cal), calendar: cal)
+        #expect(archive.historyStatus.unsavedPlans == [plan.id, second])
+        archive.prune(before: day("2026-12-02 00:00", cal))
+        #expect(archive.historyStatus.unsavedPlans == [second])
+        archive.flush()
+        #expect(archive.historyStatus.unsavedPlans.isEmpty)
+    }
+
+    @Test func aCorrectionForAFutureStartMatchesTheLiveCountOnRejoining() throws {
+        let archive = UsageArchive(url: url)
+        record(archive, 700 * .megabyte, at: "2026-11-30 10:00")
+        record(archive, 600 * .megabyte, at: "2026-12-01 09:00")
+        let now = day("2026-12-01 14:36", cal)
+        let edited = plan.edited(
+            name: plan.name, size: plan.size, periodDays: 30, startDay: calendarDay("2026-12-02"),
+            on: now, calendar: cal)
+        var snapshot = SampleDay().snapshot
+        snapshot.historyStatus = archive.historyStatus
+        #expect(PeriodSource(plan: edited, snapshot: snapshot, now: now, calendar: cal) == .saving)
+        archive.flush()
+        snapshot.historyStatus = archive.historyStatus
+        guard case .history(let query) = PeriodSource(plan: edited, snapshot: snapshot, now: now, calendar: cal) else {
+            Issue.record("The saved hours should be available")
+            return
+        }
+        let reader = UsageReader(url: url)
+        let reading = query.read(try reader.history(query.request))
+        #expect(reading.used(for: edited) == 600 * .megabyte)
+        let revised = try #require(
+            reading.correcting(edited, to: .gigabyte, snapshot: snapshot, now: now, calendar: cal))
+        let live = try UsageArchive(url: url).planDay(for: revised, at: now, calendar: cal)
+        #expect(live.usedBeforeToday(calendar: cal) + live.today.total.total == .gigabyte)
+        let request = HistoryPosition().request(plan: revised, now: now, calendar: cal)
+        let history = PlanHistory(
+            plan: revised, period: revised.period(containing: now, calendar: cal),
+            history: try reader.history(request), snapshot: nil, now: now, calendar: cal)
+        #expect(history.used == .gigabyte)
+        #expect(history.days.last?.bytes == 600 * .megabyte)
+    }
+
+    @Test func aCorrectionOnALongDaySurvivesAStoreRestart() throws {
+        let archive = UsageArchive(url: url)
+        let now = day("2026-10-25 23:45", cal)
+        let edited = plan.edited(
+            name: plan.name, size: plan.size, periodDays: 30, startDay: calendarDay("2026-10-10"),
+            on: now, calendar: cal)
+        record(archive, 3 * .gigabyte, at: "2026-10-24 23:00")
+        record(archive, 600 * .megabyte, at: "2026-10-25 23:00")
+        archive.flush()
+        var snapshot = SampleDay().snapshot
+        snapshot.historyStatus = archive.historyStatus
+        let reply = try JSONDecoder.leash.decode(FilterSnapshot.self, from: JSONEncoder.leash.encode(snapshot))
+        guard case .history(let query) = PeriodSource(plan: edited, snapshot: reply, now: now, calendar: cal) else {
+            Issue.record("The saved hours should be available")
+            return
+        }
+        let reading = query.read(try UsageReader(url: url).history(query.request))
+        #expect(reading.used(for: edited) == 3_600 * .megabyte)
+        let revised = try #require(
+            reading.correcting(edited, to: 2 * .gigabyte, snapshot: reply, now: now, calendar: cal))
+        let restarted = UsageArchive(url: url)
+        snapshot.historyStatus = restarted.historyStatus
+        #expect(reading.correcting(edited, to: 0, snapshot: snapshot, now: now, calendar: cal) == nil)
+        let tomorrow = try restarted.planDay(for: revised, at: day("2026-10-26 00:05", cal), calendar: cal)
+        #expect(tomorrow.usedBeforeToday(calendar: cal) == 2 * .gigabyte)
+        #expect(tomorrow.today.total == .zero)
+    }
+
+    @Test func aBriefConnectionBetweenPollsInvalidatesOnlyThatPlansReading() throws {
+        let archive = UsageArchive(url: url)
+        let now = day("2026-12-01 14:36", cal)
+        var snapshot = SampleDay().snapshot
+        func source() -> PeriodSource {
+            snapshot.historyStatus = archive.historyStatus
+            return PeriodSource(plan: plan, snapshot: snapshot, now: now, calendar: cal)
+        }
+        let first = source()
+        guard case .history(let query) = first else {
+            Issue.record("The saved hours should be available")
+            return
+        }
+        let reading = query.read(try UsageReader(url: url).history(query.request))
+        archive.record([safari: UsageTotals(bytesIn: 20, bytesOut: 0)], planID: UUID(), at: now, calendar: cal)
+        archive.flush()
+        #expect(source() == first)
+        record(archive, 600 * .megabyte, at: "2026-12-01 14:36")
+        archive.flush()
+        #expect(source() != first)
+        #expect(reading.correcting(plan, to: .gigabyte, snapshot: snapshot, now: now, calendar: cal) == nil)
+    }
+
     @Test func unsavedBytesCountBeforeTheFlush() throws {
         let archive = UsageArchive(url: url)
         record(archive, 100 * .megabyte, at: "2026-12-01 10:00")
@@ -86,10 +186,12 @@ struct UsageArchiveTests {
         record(archive, 100 * .megabyte, at: "2026-12-01 10:00")
         archive.flush()
         #expect(archive.health == .failing)
+        #expect(archive.historyStatus.unsavedPlans == [plan.id])
         #expect(try planDay(archive, at: "2026-12-01 10:01").today.total.total == 100 * .megabyte)
         try archive.withStore { try $0?.execute("PRAGMA query_only = 0") }
         archive.flush()
         #expect(archive.health == .saved)
+        #expect(archive.historyStatus.unsavedPlans.isEmpty)
         #expect(try planDay(archive, at: "2026-12-01 10:01").today.total.total == 100 * .megabyte)
     }
 

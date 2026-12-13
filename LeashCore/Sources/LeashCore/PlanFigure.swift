@@ -22,8 +22,14 @@ extension PlanDigest {
     /// "17.6 GB of 30 GB" over "12.4 GB left · started 14 Nov". Nil without the period figures.
     public func periodFigure(_ wording: Wording) -> PlanFigure? {
         guard let period, let periodUsed else { return nil }
+        return .period(periodUsed, plan: plan, start: period.start, wording: wording)
+    }
+}
+
+extension PlanFigure {
+    static func period(_ periodUsed: Bytes, plan: Plan, start: CalendarDay, wording: Wording) -> PlanFigure {
         let left = max(0, plan.size.saturatingAdd(-periodUsed))
-        let started = wording.day(period.start)
+        let started = wording.day(start)
         let voice = wording.forVoiceOver
         return PlanFigure(
             value: wording.used(periodUsed, of: plan.size),

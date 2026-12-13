@@ -12,6 +12,8 @@ public struct PlanDraft: Equatable, Sendable {
     public var startDate = Date()
     /// Empty leaves Leash's count as it is.
     public var usedText = ""
+    /// The billing period shown when the user last changed Already used.
+    public var usagePeriod: PlanPeriod?
     /// Figures are read and written the way this locale writes numbers.
     public let locale: Locale
 
@@ -36,7 +38,18 @@ public struct PlanDraft: Equatable, Sendable {
     /// Nil for an empty field, and for text that isn't a figure from 0 to the largest size.
     public var usedGB: Double? { gigabytes(usedText) }
 
-    /// Already used counts only while it is on, so text left in it after the Mac left the network neither blocks nor saves.
+    /// Preview the billing period while typing. Save still requires valid fields.
+    public func revising(_ plan: Plan, now: Date, calendar: Calendar) -> Plan {
+        plan.edited(
+            name: trimmedName, size: size, periodDays: periodDays ?? plan.periodDays, startDay: startDay,
+            on: now, calendar: calendar)
+    }
+
+    public func usageMatches(_ plan: Plan, at now: Date, calendar: Calendar) -> Bool {
+        used() == nil || usagePeriod == plan.period(containing: now, calendar: calendar)
+    }
+
+    /// Callers can omit Already used when the field is unavailable.
     public func isValid(usedEnabled: Bool = true) -> Bool {
         let usedIsEmpty = usedText.trimmingCharacters(in: .whitespaces).isEmpty
         return !trimmedName.isEmpty && sizeGB != nil && periodDays != nil

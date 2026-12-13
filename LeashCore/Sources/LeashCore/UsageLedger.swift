@@ -36,6 +36,8 @@ public struct UsageLedger: Equatable, Codable, Sendable {
 
     public init() {}
 
+    var planIDs: Set<UUID> { Set(buckets.keys.map(\.planID)) }
+
     public mutating func record(
         app: AppKey, planID: UUID, bytesIn: Bytes, bytesOut: Bytes, at date: Date, calendar: Calendar
     ) {

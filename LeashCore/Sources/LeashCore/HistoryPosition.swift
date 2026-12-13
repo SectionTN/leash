@@ -19,6 +19,9 @@ public struct HistoryPosition: Equatable, Sendable {
             return HistoryRequest(planID: plan.id, from: day.start, to: day.end)
         }
         let range = period(plan: plan, now: now, calendar: calendar)
+        if range.start > now, let today = calendar.dateInterval(of: .day, for: now) {
+            return HistoryRequest(planID: plan.id, from: today.start, to: today.end)
+        }
         return HistoryRequest(planID: plan.id, from: range.start, to: range.end)
     }
 

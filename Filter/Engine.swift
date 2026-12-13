@@ -200,6 +200,7 @@ final class Engine: @unchecked Sendable {
                 period: active?.periodSnapshot(calendar: calendar),
                 checkingNetwork: network.interfaceIndex != nil && network.network == nil,
                 isExpensive: network.isExpensive, storage: failing ? .failing : .saved,
+                historyStatus: archive.historyStatus,
                 serviceVersion: FilterSnapshot.currentServiceVersion)
         }
     }

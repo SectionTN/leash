@@ -35,6 +35,8 @@ private struct PlanEditor: View {
     /// The plan as the sheet opened, so its rows stay while a removal elsewhere closes the sheet.
     @State private var opened: Plan?
     @State private var confirmingRemoval = false
+    @State private var saving = false
+    @State private var saveFailed = false
 
     init(control: FilterControl, planID: UUID, close: @escaping () -> Void) {
         self.control = control
@@ -47,9 +49,6 @@ private struct PlanEditor: View {
 
     private var plan: Plan? { control.configuration.plans.first { $0.id == planID } ?? opened }
 
-    /// Leash has a count to correct only for the plan the Mac is on, while Leash responds.
-    private var canSetUsed: Bool { control.currentPlanID == planID }
-
     private var rows: [PlanNetworkRow] {
         guard let plan else { return [] }
         let current = control.reachable == true ? control.snapshot?.network : nil
@@ -57,18 +56,53 @@ private struct PlanEditor: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        if let plan {
+            let edited = draft.revising(plan, now: control.now, calendar: .leash)
+            PeriodReader(control: control, plan: edited) { reading in
+                editor(plan: plan, edited: edited, reading: reading)
+            }
+        }
+    }
+
+    private func usage(for plan: Plan, reading: PeriodReading) -> Bytes? {
+        guard reading.source == .live else { return reading.saved?.used(for: plan) }
+        guard let digest = control.lastDigest, let period = digest.period,
+            plan.period(containing: control.now, calendar: .leash).matches(period, calendar: .leash)
+        else { return nil }
+        return digest.periodUsed
+    }
+
+    private func editor(plan: Plan, edited: Plan, reading: PeriodReading) -> some View {
+        let used = usage(for: edited, reading: reading)
+        let current = draft.usageMatches(edited, at: control.now, calendar: .leash)
+        let canSave = draft.isValid() && current && (draft.used() == nil || reading.canCorrect)
+        return VStack(alignment: .leading, spacing: 0) {
             Text("Edit Data Plan")
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
                 .padding([.horizontal, .top], 20)
             Form {
                 PlanForm(
-                    draft: $draft, usedEnabled: canSetUsed,
-                    usedPrompt: canSetUsed ? control.lastDigest?.periodUsed.map { PlanDraft.usedHint($0) } : nil,
-                    usedNote: canSetUsed
-                        ? "Leash's own count. Change it to match your carrier's number if they ever differ."
-                        : "Join this data plan's network to change it.")
+                    draft: $draft, usedEnabled: reading.canCorrect || !draft.usedText.isEmpty,
+                    usedPrompt: used.map { PlanDraft.usedHint($0) },
+                    usedNote: current
+                        ? reading.note ?? "Change this figure to match your carrier's number if it differs."
+                        : "The billing period changed. Enter the new total or clear Already used."
+                )
+                .onChange(of: draft.usedText) { _, _ in
+                    draft.usagePeriod = edited.period(containing: control.now, calendar: .leash)
+                }
+                if reading.state == .failed {
+                    Button("Try Again") { reading.retry() }
+                }
+                if !reading.canCorrect && !draft.usedText.isEmpty {
+                    Text("Clear Already used to save your other changes without updating usage.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                if saveFailed {
+                    Text("Leash couldn't save this data plan. Check the usage figure and try again.")
+                        .font(.callout).foregroundStyle(.red)
+                }
                 Section("Networks in this data plan") {
                     ForEach(rows) { row in
                         LabeledContent {
@@ -86,16 +120,18 @@ private struct PlanEditor: View {
             .scrollDisabled(true)
             .fixedSize(horizontal: false, vertical: true)
         }
+        .disabled(saving)
         .frame(width: 440)
         .toolbar {
             ToolbarItem(placement: .destructiveAction) {
                 Button("Remove Data Plan…", role: .destructive) { confirmingRemoval = true }
+                    .disabled(saving)
             }
             ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel") { close() }
+                Button("Cancel") { close() }.disabled(saving)
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save") { save() }.disabled(!draft.isValid(usedEnabled: canSetUsed))
+                Button("Save") { save(plan, source: reading.source) }.disabled(!canSave || saving)
             }
         }
         .alert("Remove this data plan?", isPresented: $confirmingRemoval) {
@@ -106,19 +142,15 @@ private struct PlanEditor: View {
         }
     }
 
-    /// The sheet closes at once, since the edit is saved before Leash is told.
-    private func save() {
-        guard let periodDays = draft.periodDays, draft.isValid(usedEnabled: canSetUsed) else { return }
-        let (control, planID, removed) = (control, planID, removed)
-        let (name, size, startDay) = (draft.trimmedName, draft.size, draft.startDay)
-        let used = draft.used(usedEnabled: canSetUsed)
+    private func save(_ plan: Plan, source: PeriodSource) {
+        guard !saving else { return }
+        saving = true
+        saveFailed = false
         Task {
-            // The new figure goes in first, while this Mac is still on one of the plan's networks.
-            await control.editPlan(
-                planID, name: name, size: size, periodDays: periodDays, startDay: startDay, usedSoFar: used)
-            for network in removed { _ = await control.removeNetwork(network, from: planID) }
+            let success = await control.editPlan(plan, draft: draft, removing: removed, source: source, saved: close)
+            saveFailed = !success
+            saving = false
         }
-        close()
     }
 
     private func remove() {

@@ -1,10 +1,12 @@
 import LeashCore
 import SwiftUI
 
-/// A plan's three figures: today, this period and the renewal. Off the plan's network only the renewal is known.
+/// Today's usage comes from the connected network. Other plans show their saved period.
 struct NumbersStrip: View {
     /// Today on this plan, nil when the Mac isn't on it.
     let digest: PlanDigest?
+    let plan: Plan
+    let reading: PeriodReading
     let renewal: PlanFigure
     /// Stands where today's figures would be, when their absence needs a word.
     let note: String?
@@ -18,19 +20,28 @@ struct NumbersStrip: View {
                 if let digest {
                     let stopped = digest.isOver && !digest.countOnly
                     block("Today", digest.todayFigure(wording), tint: stopped ? .red : .accentColor)
-                    if let period = digest.periodFigure(wording) {
-                        block("This period", period, tint: .accentColor)
-                    } else {
-                        Color.clear.gridCellUnsizedAxes(.vertical)
-                    }
                 } else {
                     Text(note ?? "")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .gridCellColumns(2)
                         .gridCellAnchor(.leading)
+                }
+                if let period = digest?.periodFigure(wording) ?? reading.saved?.figure(for: plan, wording: wording) {
+                    block("This period", period, tint: .accentColor)
+                } else if let message = reading.note, reading.source != .offline {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("This period").font(.subheadline.weight(.semibold))
+                        Text(message).font(.callout).fixedSize(horizontal: false, vertical: true)
+                        if reading.state == .failed {
+                            Button("Try Again") { reading.retry() }.buttonStyle(.link)
+                        }
+                    }
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    Color.clear.gridCellUnsizedAxes(.vertical)
                 }
                 block("Renews", renewal, tint: .accentColor)
             }

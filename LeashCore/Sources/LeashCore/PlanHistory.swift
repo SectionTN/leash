@@ -90,7 +90,7 @@ public struct PlanHistory: Equatable, Sendable {
     public let isCurrent: Bool
     /// An earlier period exists and something was saved before this one.
     public let canGoBack: Bool
-    /// Nothing ever saved for the plan, and nothing today.
+    /// No saved hours, live usage or carrier figure to show.
     public let isEmpty: Bool
     public let ranking: [RankLine]
     /// The plan's correction when the total includes it.
@@ -111,7 +111,10 @@ public struct PlanHistory: Equatable, Sendable {
         let live = isCurrent && snapshot?.planID == plan.id ? snapshot : nil
 
         var perDay: [CalendarDay: Bytes] = [:]
-        for hour in history.hours where hour.start >= period.start && hour.start < period.end {
+        // The live count includes today even when the plan starts later.
+        let firstShown = isCurrent && today.isBefore(firstDay) ? today : firstDay
+        let from = firstShown.start(in: calendar)
+        for hour in history.hours where hour.start >= from && hour.start < period.end {
             let day = CalendarDay(hour.start, calendar: calendar)
             perDay[day] = (perDay[day] ?? 0).saturatingAdd(max(0, hour.totals.total))
         }
@@ -119,7 +122,7 @@ public struct PlanHistory: Equatable, Sendable {
         let shownThrough = isCurrent && today.isBefore(lastDay) ? today : lastDay
         var days: [DayUsage] = []
         for offset in 0..<plan.periodDays {
-            let day = firstDay.adding(offset)
+            let day = firstShown.adding(offset)
             if shownThrough.isBefore(day) { break }
             days.append(DayUsage(day: day, bytes: perDay[day] ?? 0, isToday: isCurrent && day == today))
         }
@@ -132,8 +135,7 @@ public struct PlanHistory: Equatable, Sendable {
                 adjusted = max(0, current.usedBeforeToday)
             } else {
                 counted = days.lazy.filter { !$0.isToday }.reduce(Bytes(0)) { $0.saturatingAdd($1.bytes) }
-                let change = plan.correction.flatMap { $0.periodStart == firstDay ? $0.bytes : nil } ?? 0
-                adjusted = max(0, counted.saturatingAdd(change))
+                adjusted = plan.usedBeforeToday(counted: counted, start: firstDay)
             }
             correction = adjusted == counted ? nil : adjusted - counted
             used = adjusted.saturatingAdd(perDay[today] ?? 0)
@@ -152,7 +154,7 @@ public struct PlanHistory: Equatable, Sendable {
         canGoBack =
             plan.period(before: period, calendar: calendar) != nil
             && history.firstHour.map { $0 < period.start } == true
-        isEmpty = history.firstHour == nil && days.allSatisfy { $0.bytes == 0 }
+        isEmpty = history.firstHour == nil && used == 0 && days.allSatisfy { $0.bytes == 0 }
         ranking = RankLine.ranking(history.apps.map { ($0.app, $0.totals.total) })
         daysLeft = plan.daysLeft(on: now, calendar: calendar)
         showsYear = !isCurrent && (firstDay.year != today.year || lastDay.year != today.year)

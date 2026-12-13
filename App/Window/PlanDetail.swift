@@ -22,10 +22,14 @@ struct PlanDetail: View {
             snapshot: control.reachable == true ? control.snapshot : nil, now: control.now, calendar: .leash)
         let digest = isCurrent ? control.lastDigest : nil
         VStack(alignment: .leading, spacing: 0) {
-            NumbersStrip(digest: digest, renewal: wording.renewalFigure(plan, on: control.now), note: note)
-                .padding(.horizontal, 18)
-                .padding(.top, 12)
-                .padding(.bottom, 14)
+            PeriodReader(control: control, plan: plan) { reading in
+                NumbersStrip(
+                    digest: digest, plan: plan, reading: reading,
+                    renewal: wording.renewalFigure(plan, on: control.now), note: note)
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 12)
+            .padding(.bottom, 14)
             Picker("Show", selection: $filter) {
                 ForEach(AppFilter.allCases, id: \.self) { Text(apps.title(of: $0)).tag($0) }
             }

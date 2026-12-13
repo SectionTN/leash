@@ -65,6 +65,12 @@ public struct Plan: Codable, Hashable, Sendable, Identifiable {
         return max(1, fixed.dateComponents([.day], from: today, to: end).day ?? 1)
     }
 
+    /// A carrier correction can reduce earlier days to zero, but can never subtract today's traffic.
+    func usedBeforeToday(counted: Bytes, start: CalendarDay) -> Bytes {
+        guard let correction, correction.periodStart == start else { return max(0, counted) }
+        return max(0, counted.saturatingAdd(correction.bytes))
+    }
+
     /// What is left in the period, split evenly over the days left.
     public func dailyAllowance(usedBeforeToday: Bytes, on date: Date, calendar: Calendar) -> Bytes {
         // Both sides are clamped first, so corrupt values can't overflow the subtraction.
@@ -102,8 +108,14 @@ public struct UsageCorrection: Codable, Hashable, Sendable {
 
     /// The correction that makes the period's total, today included, equal `used`.
     public static func reaching(_ used: Bytes, period: PeriodSnapshot, todayTotal: Bytes) -> UsageCorrection {
-        let counted = max(0, period.countedBeforeToday).saturatingAdd(max(0, todayTotal))
-        return UsageCorrection(periodStart: period.start, bytes: used.saturatingAdd(-counted))
+        reaching(used, start: period.start, countedBeforeToday: period.countedBeforeToday, todayTotal: todayTotal)
+    }
+
+    static func reaching(_ used: Bytes, start: CalendarDay, countedBeforeToday: Bytes, todayTotal: Bytes)
+        -> UsageCorrection
+    {
+        let counted = max(0, countedBeforeToday).saturatingAdd(max(0, todayTotal))
+        return UsageCorrection(periodStart: start, bytes: used.saturatingAdd(-counted))
     }
 }
 
@@ -111,4 +123,8 @@ public struct UsageCorrection: Codable, Hashable, Sendable {
 public struct PlanPeriod: Equatable, Sendable {
     public let start: Date
     public let end: Date
+
+    public func matches(_ snapshot: PeriodSnapshot, calendar: Calendar) -> Bool {
+        snapshot.start == CalendarDay(start, calendar: calendar) && snapshot.end == CalendarDay(end, calendar: calendar)
+    }
 }

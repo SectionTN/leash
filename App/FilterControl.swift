@@ -369,6 +369,17 @@ final class FilterControl {
 
     // MARK: History
 
+    func periodSource(for plan: Plan, at date: Date) -> PeriodSource {
+        PeriodSource(plan: plan, snapshot: reachable == true ? snapshot : nil, now: date, calendar: .leash)
+    }
+
+    private func historySnapshot() async -> FilterSnapshot? {
+        #if DEBUG
+            if Demo.isOn { return snapshot }
+        #endif
+        return try? await queries.snapshot()
+    }
+
     /// A plan's saved usage. A failure here never changes `reachable`: only the status poll decides that.
     func history(_ request: HistoryRequest, from source: FilterSnapshot? = nil) async -> Result<
         UsageHistory, HistoryFailure
@@ -416,35 +427,88 @@ final class FilterControl {
         next.plans.append(plan)
         next.rules[plan.id] = rules
         await apply(next) {
-            if let usedSoFar { pendingUsed.hold(usedSoFar, for: plan.id, at: Date()) }
+            if let usedSoFar { pendingUsed.hold(usedSoFar, for: plan, at: Date(), calendar: .leash) }
             marked?(plan.id)
         }
         await refresh()
         return configuration.plans.contains { $0.id == plan.id } ? plan.id : nil
     }
 
-    /// Keeps the plan's id and networks, and moves this period's correction with a date change.
+    /// Recheck a carrier figure against the draft dates before saving any part of the edit.
     func editPlan(
-        _ planID: UUID, name: String, size: Bytes, periodDays: Int, startDay: CalendarDay, usedSoFar: Bytes? = nil
-    ) async {
-        let now = Date()
-        if let usedSoFar { pendingUsed.hold(usedSoFar, for: planID, at: now) }
-        await update { configuration in
-            guard let index = configuration.plans.firstIndex(where: { $0.id == planID }) else { return }
-            configuration.plans[index] = configuration.plans[index].edited(
-                name: name, size: size, periodDays: periodDays, startDay: startDay, on: now, calendar: .leash)
+        _ original: Plan, draft: PlanDraft, removing networks: Set<NetworkID>, source: PeriodSource,
+        saved: () -> Void
+    ) async -> Bool {
+        guard draft.isValid(), configuration.plans.contains(original) else { return false }
+        let requested = Date()
+        var edited = draft.revising(original, now: requested, calendar: .leash)
+        var liveCorrection: Bytes?
+        if let used = draft.used() {
+            guard draft.usageMatches(edited, at: requested, calendar: .leash),
+                source == periodSource(for: edited, at: requested)
+            else { return false }
+            switch source {
+            case .live:
+                guard let latest = await historySnapshot(), latest.configured, latest.planID == edited.id,
+                    let period = latest.period
+                else { return false }
+                if draft.usagePeriod?.matches(period, calendar: .leash) == true {
+                    let correction = UsageCorrection.reaching(used, period: period, todayTotal: latest.todayTotal.total)
+                    edited = edited.with(correction: correction)
+                } else {
+                    liveCorrection = used
+                }
+            case .history(let query):
+                guard case .success(let history) = await history(query.request),
+                    let latest = await historySnapshot(),
+                    let corrected = query.read(history).correcting(
+                        edited, to: used, snapshot: latest, now: Date(), calendar: .leash)
+                else { return false }
+                edited = corrected
+            case .offline, .unsupported, .saving, .storageFailed:
+                return false
+            }
+            guard draft.usageMatches(edited, at: Date(), calendar: .leash),
+                source == periodSource(for: edited, at: Date())
+            else { return false }
         }
+        var next = configuration
+        guard let index = next.plans.firstIndex(of: original) else { return false }
+        next.plans[index] = edited
+        // A schedule change needs the new period's count before the current network can be removed.
+        if liveCorrection == nil {
+            for network in networks {
+                guard next.removeNetwork(network, from: original.id) else { return false }
+            }
+        }
+        var didSave = false
+        await apply(next) {
+            if let liveCorrection {
+                pendingUsed.hold(liveCorrection, for: edited, at: requested, calendar: .leash)
+            } else if draft.used() != nil {
+                pendingUsed.discard(for: original.id)
+            }
+            didSave = true
+            saved()
+        }
+        guard didSave else { return false }
+        await refresh()
+        if liveCorrection != nil {
+            for network in networks { _ = await removeNetwork(network, from: original.id) }
+        }
+        return true
     }
 
     /// The extension names a new plan a moment after it is added, and only then has a period to correct.
     private func applyPendingUsed() async {
         let planID = snapshot?.planID
-        guard let planID, let used = pendingUsed.take(onPlan: planID, hasPeriod: snapshot?.period != nil, at: Date())
+        guard let planID,
+            let used = pendingUsed.take(onPlan: planID, period: snapshot?.period, at: Date(), calendar: .leash)
         else { return }
         await setUsedSoFar(used, planID: planID)
     }
 
-    /// Makes the period's total, today included, read `used`. Only the plan this Mac is on has a count to correct.
+    /// Match the active plan to a carrier total using the extension's live count.
     func setUsedSoFar(_ used: Bytes, planID: UUID) async {
         guard let snapshot, reachable == true else {
             return say("used so far wasn't set: Leash can't reach its extension")
@@ -455,10 +519,7 @@ final class FilterControl {
         let correction = UsageCorrection.reaching(used, period: period, todayTotal: snapshot.todayTotal.total)
         await update { configuration in
             guard let index = configuration.plans.firstIndex(where: { $0.id == planID }) else { return }
-            let plan = configuration.plans[index]
-            configuration.plans[index] = Plan(
-                id: plan.id, name: plan.name, size: plan.size, periodDays: plan.periodDays, startDay: plan.startDay,
-                networks: plan.networks, correction: correction)
+            configuration.plans[index] = configuration.plans[index].with(correction: correction)
         }
     }
 
@@ -618,7 +679,7 @@ final class FilterControl {
 
     /// The last `days` days on the plan the Mac is on, as JSON, or why there is none.
     func printHistory(days: Int) async {
-        guard let remote = try? await queries.snapshot() else {
+        guard let remote = await historySnapshot() else {
             return say("history failed: \(HistoryFailure.unreachable)")
         }
         guard let planID = remote.planID else { return say("history wasn't read: no plan on this network") }

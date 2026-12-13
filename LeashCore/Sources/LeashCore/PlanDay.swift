@@ -56,8 +56,7 @@ public struct PlanDay: Equatable, Sendable {
     /// Used before today, with the plan's correction when it belongs to this period. Never below zero.
     public func usedBeforeToday(calendar: Calendar) -> Bytes {
         let start = plan.periodStartDay(containing: today.day.start(in: calendar), calendar: calendar)
-        let correction = plan.correction.flatMap { $0.periodStart == start ? $0.bytes : nil } ?? 0
-        return max(0, countedBeforeToday.saturatingAdd(correction))
+        return plan.usedBeforeToday(counted: countedBeforeToday, start: start)
     }
 
     public func periodSnapshot(calendar: Calendar) -> PeriodSnapshot {
