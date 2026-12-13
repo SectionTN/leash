@@ -38,6 +38,13 @@ public struct Wording: Sendable {
             Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: timeZone))
     }
 
+    /// The two local hours when the clock goes back need different labels.
+    public func timeWithOffset(_ date: Date) -> String {
+        let minutes = timeZone.secondsFromGMT(for: date) / 60
+        let offset = String(format: "%02d:%02d", abs(minutes) / 60, abs(minutes) % 60)
+        return "\(time(date)) UTC\(minutes < 0 ? "-" : "+")\(offset)"
+    }
+
     /// A day and short month, such as 14 Dec, in the calendar the user reads.
     public func day(_ day: CalendarDay) -> String {
         var shown = locale.calendar

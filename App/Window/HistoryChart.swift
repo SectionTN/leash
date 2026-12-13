@@ -34,7 +34,9 @@ struct HistoryChart: View {
                         .accessibilityHidden(true)
                 }
             }
-            .chartXScale(domain: history.period.start...history.period.end)
+            .chartXScale(
+                domain: (history.days.first?.day.start(in: .leash) ?? history.period.start)...history.period.end
+            )
             .chartXAxis(.hidden)
             .chartYAxis { HistoryChart.dataAxis }
             .chartOverlay { proxy in
@@ -69,7 +71,7 @@ struct HistoryChart: View {
             .accessibilityAction(named: "Show This Day's Apps") { openSelection() }
 
             HStack(alignment: .firstTextBaseline) {
-                Text(wording.day(history.firstDay)).fixedSize()
+                Text(wording.day(history.days.first?.day ?? history.firstDay)).fixedSize()
                 Spacer(minLength: 10)
                 Text(history.paceLine(wording))
                     .multilineTextAlignment(.center)
@@ -108,7 +110,7 @@ struct HistoryChart: View {
                     x: .value("Hour", hour.start, unit: .hour, calendar: .leash),
                     y: .value("Data", Double(hour.totals.total))
                 )
-                .accessibilityLabel(wording.time(hour.start))
+                .accessibilityLabel(wording.timeWithOffset(hour.start))
                 .accessibilityValue(wording.spoken(hour.totals.total))
             }
             .chartXAxis {
@@ -124,7 +126,7 @@ struct HistoryChart: View {
         }
     }
 
-    private static var dataAxis: some AxisContent {
+    static var dataAxis: some AxisContent {
         AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { tick in
             AxisGridLine()
             if let amount = tick.as(Double.self), amount >= 0, amount < Double(Bytes.max) {

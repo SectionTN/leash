@@ -7,6 +7,11 @@ struct HistoryTimeline: View {
     @State private var position = HistoryPosition()
     @State private var loader = HistoryLoader()
     @State private var retry = 0
+    #if DEBUG
+        @State private var hourly = Demo.screen == .hours
+    #else
+        @State private var hourly = false
+    #endif
     @Environment(\.openSettings) private var openSettings
 
     private struct Query: Equatable {
@@ -46,6 +51,9 @@ struct HistoryTimeline: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .toolbar {
+            if case .loaded = state {
+                ToolbarItem { HistoryExport(control: control, request: request) }
+            }
             if position.openDay == nil {
                 ToolbarItem {
                     ControlGroup {
@@ -87,6 +95,7 @@ struct HistoryTimeline: View {
     }
 
     @ViewBuilder private func content(_ data: UsageHistory, period: PlanPeriod) -> some View {
+        let now = control.now
         let snapshot = control.snapshotIsToday ? control.snapshot : nil
         let wording = Wording.current
         if let day = position.openDay {
@@ -110,7 +119,15 @@ struct HistoryTimeline: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        Text(history.title(wording)).font(.title2.bold())
+                        HStack {
+                            Text(history.title(wording)).font(.title2.bold())
+                            Spacer()
+                            Picker("Group usage by", selection: $hourly) {
+                                Text("Days").tag(false)
+                                Text("Hours").tag(true)
+                            }
+                            .labelsHidden().pickerStyle(.segmented).fixedSize()
+                        }
                         VStack(alignment: .leading, spacing: 3) {
                             ViewThatFits(in: .horizontal) {
                                 HStack(alignment: .firstTextBaseline) { total(history) }
@@ -124,7 +141,15 @@ struct HistoryTimeline: View {
                                     .accessibilityLabel(history.correctionLine(wording.forVoiceOver) ?? line)
                             }
                         }
-                        HistoryChart(history: history, position: $position)
+                        if hourly {
+                            let request = position.request(plan: plan, now: now, calendar: .leash)
+                            HourlyChart(
+                                request: request, history: data, now: now, position: $position, days: history.days
+                            )
+                            .id(request)
+                        } else {
+                            HistoryChart(history: history, position: $position)
+                        }
                         HistoryRanking(title: history.rankingTitle, rows: history.ranking)
                     }
                     .padding(20)
