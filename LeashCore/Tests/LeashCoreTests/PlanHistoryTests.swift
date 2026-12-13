@@ -44,7 +44,7 @@ struct PlanHistoryTests {
         #expect(history.days.count == 18)
         #expect(history.days.last == DayUsage(day: calendarDay("2026-12-01"), bytes: 600 * .megabyte, isToday: true))
         #expect(history.evenPace == .gigabyte)
-        #expect(history.paceLine(w) == "Dashed line: an even pace of 1 GB a day · dark bar: today, 600 MB so far")
+        #expect(history.paceLine(w) == "The dashed line marks 1 GB a day · 600 MB today")
         #expect(
             history.accessibilitySummary(w)
                 == "Data used per day, 14 November to 1 December. Between 600 megabytes and 1.4 gigabytes a day.")
@@ -99,7 +99,7 @@ struct PlanHistoryTests {
         #expect(history.totalLine(w) == "18.2 GB of 30 GB used")
         #expect(history.days.count == 30)
         #expect(history.days.allSatisfy { !$0.isToday })
-        #expect(history.paceLine(w) == "Dashed line: an even pace of 1 GB a day")
+        #expect(history.paceLine(w) == "The dashed line marks 1 GB a day")
         #expect(!history.isCurrent)
     }
 

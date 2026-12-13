@@ -184,11 +184,11 @@ public struct PlanHistory: Equatable, Sendable {
 
     public var rankingTitle: String { "Top apps this period" }
 
-    /// What the dashed line and the dark bar mean.
+    /// Explain the target without relying on the chart's colors.
     public func paceLine(_ wording: Wording) -> String {
-        let pace = "Dashed line: an even pace of \(wording.bytes(evenPace)) a day"
+        let pace = "The dashed line marks \(wording.bytes(evenPace)) a day"
         guard let today = days.last, today.isToday else { return pace }
-        return pace + " · dark bar: today, \(wording.bytes(today.bytes)) so far"
+        return pace + " · \(wording.bytes(today.bytes)) today"
     }
 
     /// Why the total and the bars differ. Nil without a correction in this period.
