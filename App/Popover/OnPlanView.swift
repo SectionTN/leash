@@ -9,6 +9,7 @@ struct OnPlanView: View {
     let digest: PlanDigest
     let control: FilterControl
     let actions: PopoverActions
+    @FocusState private var focused: AppKey?
     @State private var listHeight: CGFloat = 0
 
     private var wording: Wording { .current }
@@ -28,8 +29,11 @@ struct OnPlanView: View {
             GaugeView(digest: digest)
             if digest.countOnly { CountOnlyBox(control: control) }
             if digest.isOver, !digest.countOnly { overBox }
-            ScrollView {
-                lists.onGeometryChange(for: CGFloat.self, of: \.size.height) { listHeight = $0 }
+            ScrollViewReader { reader in
+                ScrollView {
+                    lists.onGeometryChange(for: CGFloat.self, of: \.size.height) { listHeight = $0 }
+                }
+                .onKeyPress(phases: [.down, .repeat]) { key in navigate(key, reader: reader) }
             }
             .frame(height: min(listHeight, Self.listMaxHeight))
             .scrollBounceBehavior(.basedOnSize)
@@ -37,6 +41,32 @@ struct OnPlanView: View {
             Divider()
             PopoverFooter(control: control, actions: actions)
         }
+    }
+
+    private func navigate(_ key: KeyPress, reader: ScrollViewProxy) -> KeyPress.Result {
+        guard let focused, key.modifiers.intersection([.command, .control, .option]).isEmpty else {
+            return .ignored
+        }
+        let move: AppNavigation
+        switch key.key {
+        case .upArrow: move = .previous
+        case .downArrow: move = .next
+        default:
+            guard let letter = key.characters.first, letter.isLetter else { return .ignored }
+            move = .letter(letter)
+        }
+        let rows = (digest.apps + digest.blocked).map(\.app)
+        guard let app = move.target(in: rows, after: focused, name: { AppPresentation.of($0).name }) else {
+            return .ignored
+        }
+        self.focused = app
+        reader.scrollTo(app)
+        return .handled
+    }
+
+    private func appRow(_ line: AppLine) -> some View {
+        AppRow(line: line, over: digest.isOver, planName: digest.plan.name, control: control, focus: $focused)
+            .id(line.app)
     }
 
     private var lists: some View {
@@ -53,17 +83,16 @@ struct OnPlanView: View {
                     Spacer()
                     Text(wording.bytes(digest.used)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
                 }
-                ForEach(digest.apps) { line in
-                    AppRow(line: line, over: digest.isOver, planName: digest.plan.name, control: control)
+                if let note = digest.newAppsLine {
+                    Text(note).font(.callout).foregroundStyle(.secondary)
                 }
+                ForEach(digest.apps) { appRow($0) }
                 systemRow
             }
             if !digest.blocked.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     heading("Blocked today")
-                    ForEach(digest.blocked) { line in
-                        AppRow(line: line, over: digest.isOver, planName: digest.plan.name, control: control)
-                    }
+                    ForEach(digest.blocked) { appRow($0) }
                 }
             }
             // The count names blocked apps the list leaves out, so the window opens on them.

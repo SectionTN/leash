@@ -10,6 +10,7 @@ struct MarkPlanView: View {
     let cancel: () -> Void
     @State private var draft = PlanDraft()
     @State private var marking = false
+    @State private var failed = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -19,13 +20,21 @@ struct MarkPlanView: View {
             } else {
                 Text("You're on **\(network.interfaceType.displayName)**.")
             }
-            Form { PlanForm(draft: $draft) }
+            Form {
+                PlanForm(
+                    draft: $draft,
+                    defaultPolicy: control.snapshot?.followsPlanPolicy == true ? control.newAppPolicy : nil)
+            }
             if let line = draft.sumLine(now: Date(), wording: .current) {
                 Text(line).bold().monospacedDigit()
             }
-            Text(control.newAppPolicy.planNote)
+            Text((draft.newApps ?? control.newAppPolicy).planNote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            if failed {
+                Text("Leash couldn't save this plan. Check the network and try again.")
+                    .foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            }
             HStack {
                 Button(cancelTitle, action: cancel).keyboardShortcut(.cancelAction).disabled(marking)
                 Spacer()
@@ -40,10 +49,12 @@ struct MarkPlanView: View {
     private func mark() {
         guard !marking, let periodDays = draft.periodDays, draft.isValid() else { return }
         marking = true
+        failed = false
         Task {
-            await control.markPlan(
+            let id = await control.markPlan(
                 network, name: draft.trimmedName, size: draft.size, periodDays: periodDays, startDay: draft.startDay,
-                usedSoFar: draft.used(), marked: marked)
+                usedSoFar: draft.used(), newApps: draft.newApps, marked: marked)
+            failed = id == nil
             marking = false
         }
     }

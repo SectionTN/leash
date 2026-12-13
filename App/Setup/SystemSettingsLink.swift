@@ -8,6 +8,9 @@ enum SystemSettingsLink {
         "x-apple.systempreferences:com.apple.ExtensionsPreferences?extensionPointIdentifier=com.apple.system_extension.network_extension.extension-point"
 
     @MainActor static func openNetworkExtensions() {
+        #if DEBUG
+            if Demo.isOn { return }
+        #endif
         if let url = URL(string: networkExtensions), NSWorkspace.shared.open(url) { return }
         SMAppService.openSystemSettingsLoginItems()
     }

@@ -125,7 +125,8 @@ final class Engine: @unchecked Sendable {
                         appTopUps(configuration.topUps, planID: active.plan.id, day: active.today.day)[app] ?? 0)
                 })
             let verdict = decide(
-                state: rule?.state, onPlan: true, blocking: pauseMode == nil, newApps: configuration.newApps,
+                state: rule?.state, onPlan: true, blocking: pauseMode == nil,
+                newApps: active.plan.newApps ?? configuration.newApps,
                 usage: usage)
             if case .drop = verdict { blocks.noteBlocked(app, on: active.plan.id, at: Date()) }
             return verdict
@@ -232,7 +233,7 @@ final class Engine: @unchecked Sendable {
                     appTopUps: appTopUps(configuration.topUps, planID: day.plan.id, day: day.today.day),
                     todayBytes: day.today.total.total,
                     todayLimit: day.todayLimit(topUps: configuration.topUps, calendar: calendar),
-                    newApps: configuration.newApps)
+                    newApps: day.plan.newApps ?? configuration.newApps)
             flows += cuts.keys.flatMap { registry.takeUncut(for: $0) }
             return (flows, unidentified, self.cut)
         }

@@ -6,6 +6,7 @@ struct PopoverView: View {
     let control: FilterControl
     let close: () -> Void
     let quit: () -> Void
+    @State private var choosingFor: UUID?
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -14,15 +15,24 @@ struct PopoverView: View {
         VStack(alignment: .leading, spacing: 12) {
             if let movedTo = control.setAsideURL { SettingsUnreadableBanner(movedTo: movedTo) }
             if control.saveProblem != nil { SaveFailedBanner() }
-            switch control.status {
-            case .onPlan(let digest): OnPlanView(digest: digest, control: control, actions: actions)
-            case .paused(let pause): PausedView(pause: pause, control: control, actions: actions)
-            case .notPlan(let network): NotPlanView(network: network, control: control, actions: actions)
-            case .loading: CheckingView(checking: false, actions: actions)
-            case .checkingNetwork: CheckingView(checking: true, actions: actions)
-            case .unreachable: UnreachableView(control: control, actions: actions)
-            case .setupNeeded, .filterOff, .notConnected, .unidentified:
-                StatusMessageView(status: control.status, control: control, actions: actions)
+            if let id = choosingFor, control.policy(for: id) == .block,
+                let plan = control.configuration.plans.first(where: { $0.id == id })
+            {
+                ChooseAppsView(control: control, planID: id, planName: plan.name) { choosingFor = nil }
+            } else {
+                switch control.status {
+                case .onPlan(let digest): OnPlanView(digest: digest, control: control, actions: actions)
+                case .paused(let pause): PausedView(pause: pause, control: control, actions: actions)
+                case .notPlan(let network):
+                    NotPlanView(network: network, control: control, actions: actions) { id in
+                        if control.policy(for: id) == .block { choosingFor = id }
+                    }.id(network)
+                case .loading: CheckingView(checking: false, actions: actions)
+                case .checkingNetwork: CheckingView(checking: true, actions: actions)
+                case .unreachable: UnreachableView(control: control, actions: actions)
+                case .setupNeeded, .filterOff, .notConnected, .unidentified:
+                    StatusMessageView(status: control.status, control: control, actions: actions)
+                }
             }
         }
         .padding()

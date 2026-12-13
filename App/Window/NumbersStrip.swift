@@ -57,7 +57,8 @@ struct NumbersStrip: View {
                 .tint(tint)
                 .opacity(figure.fraction == nil ? 0 : 1)
                 .animation(reduceMotion ? nil : .default, value: figure.fraction)
-            Text(figure.caption).font(.callout).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+            Text(figure.caption).font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)

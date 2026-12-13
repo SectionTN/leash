@@ -6,6 +6,7 @@ struct WindowOpener: View {
     let control: FilterControl
     let showPopover: () -> Void
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
     @AppStorage(SetupView.postponedKey) private var postponed = false
     @State private var offeredSetup = false
 
@@ -21,6 +22,9 @@ struct WindowOpener: View {
                     switch request {
                     case .main(let route): WindowPresenter.show(.main, route: route, using: openWindow)
                     case .popover: showPopover()
+                    case .notificationSettings:
+                        WindowRequests.shared.settingsTab = .notifications
+                        WindowPresenter.showSettings(using: openSettings)
                     }
                 }
             }
@@ -30,6 +34,22 @@ struct WindowOpener: View {
     private func offerSetup(_ status: LeashStatus) {
         guard !offeredSetup, status != .loading else { return }
         offeredSetup = true
+        #if DEBUG
+            if let screen = Demo.screen {
+                switch screen {
+                case .setup: WindowPresenter.show(.setup, using: openWindow)
+                case .notifications: WindowRequests.shared.pending.append(.notificationSettings)
+                case .settings: WindowPresenter.showSettings(using: openSettings)
+                case .plans, .history, .hours: WindowPresenter.show(.main, using: openWindow)
+                case .edit, .other, .add:
+                    let plan = screen == .other ? control.configuration.plans.last?.id : control.currentPlanID
+                    let route = MainRoute(
+                        plan: plan, editing: screen == .edit, adding: screen == .add ? control.snapshot?.network : nil)
+                    WindowPresenter.show(.main, route: route, using: openWindow)
+                }
+                return
+            }
+        #endif
         if status == .setupNeeded, !postponed { WindowPresenter.show(.setup, using: openWindow) }
     }
 }

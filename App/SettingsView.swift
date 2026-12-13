@@ -6,10 +6,17 @@ struct SettingsView: View {
     let notifier: Notifier
 
     var body: some View {
-        TabView {
-            Tab("General", systemImage: "gearshape") { GeneralSettingsView(control: control) }
-            Tab("Notifications", systemImage: "bell") { NotificationsSettingsView(notifier: notifier) }
-            Tab("Setup", systemImage: "checklist") { SetupSettingsView(control: control) }
+        @Bindable var requests = WindowRequests.shared
+        TabView(selection: $requests.settingsTab) {
+            Tab("General", systemImage: "gearshape", value: WindowRequests.SettingsTab.general) {
+                GeneralSettingsView(control: control)
+            }
+            Tab("Notifications", systemImage: "bell", value: WindowRequests.SettingsTab.notifications) {
+                NotificationsSettingsView(notifier: notifier)
+            }
+            Tab("Setup", systemImage: "checklist", value: WindowRequests.SettingsTab.setup) {
+                SetupSettingsView(control: control)
+            }
         }
         .frame(width: 460)
         .onAppear { control.surface(.settings, visible: true) }

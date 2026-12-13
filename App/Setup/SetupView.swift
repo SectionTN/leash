@@ -29,7 +29,7 @@ struct SetupView: View {
 
     var body: some View {
         Group {
-            if let choosingFor, control.newAppPolicy == .block,
+            if let choosingFor, control.policy(for: choosingFor) == .block,
                 let plan = control.configuration.plans.first(where: { $0.id == choosingFor }),
                 done.allSatisfy({ $0 })
             {
@@ -82,7 +82,7 @@ struct SetupView: View {
                 PlanStep(
                     control: control,
                     marked: { id in
-                        if control.newAppPolicy == .block { choosingFor = id }
+                        if control.policy(for: id) == .block { choosingFor = id }
                     }
                 ) { skippedPlan = true }
             }

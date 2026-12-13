@@ -54,7 +54,7 @@ struct AppsMenuItems: View {
             Divider()
             item("Daily Limit…", "l", [.option, .command]) { selection?.askLimit() }
             Divider()
-            Button((selection?.control.newAppPolicy ?? .block).resetRuleTitle) { selection?.set(nil) }
+            Button((selection?.control.policy(for: selection?.plan) ?? .block).resetRuleTitle) { selection?.set(nil) }
         }
         .disabled(selection?.apps.isEmpty ?? true)
     }

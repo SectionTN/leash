@@ -28,7 +28,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         guard !control.scripted else { return }
         #if DEBUG
-            if Demo.isOn { return }
+            if Demo.isOn {
+                if CommandLine.arguments.contains("-LeashDemoLight") {
+                    NSApp.appearance = NSAppearance(named: .aqua)
+                }
+                return
+            }
         #endif
         notifier.start()
         control.afterRefresh = { [weak notifier] in notifier?.update() }
@@ -66,7 +71,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private var needsQuitDecision: Bool {
-        !(quitDecided || control.scripted || !control.filterEnabled || QuitChoice.current == .keepFiltering)
+        #if DEBUG
+            if Demo.isOn { return false }
+        #endif
+        return !(quitDecided || control.scripted || !control.filterEnabled || QuitChoice.current == .keepFiltering)
     }
 
     /// A quit that needs a decision is cancelled and decided outside it, since macOS won't activate a quitting app.

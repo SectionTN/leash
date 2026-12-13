@@ -28,7 +28,7 @@ struct AppRowItem: Identifiable {
 
     @MainActor static func macOS(_ system: [AppLine]) -> AppRowItem {
         AppRowItem(
-            id: .macOS, line: nil, name: "macOS", detail: "What your Mac needs to stay online",
+            id: .macOS, line: nil, name: "macOS", detail: "System and other",
             icon: NSImage(named: NSImage.computerName) ?? NSImage(),
             today: system.reduce(0) { $0.saturatingAdd($1.today) }, editable: false)
     }
@@ -63,6 +63,7 @@ struct AppsTable: View {
     @State private var selection: Set<AppRowItem.ID> = []
     @State private var sortOrder = [AppComparator(key: .today, order: .reverse)]
     @State private var held = HeldOrder()
+    @State private var compact = false
     @State private var menuOpen = false
     @State private var pointerInside = false
     @State private var editingLimit: LimitEdit?
@@ -90,6 +91,7 @@ struct AppsTable: View {
                     .padding(.vertical, 8)
             }
         }
+        .onGeometryChange(for: Bool.self, of: { $0.size.width < 650 }) { compact = $0 }
         .sheet(item: $limitRequest) { request in
             LimitEditor(
                 appName: title(of: request.apps), planName: plan.name, limit: sharedLimit(of: request.apps),
@@ -159,7 +161,7 @@ struct AppsTable: View {
     @TableColumnBuilder<AppRowItem, AppComparator>
     private var columns: some TableColumnContent<AppRowItem, AppComparator> {
         TableColumn("App", sortUsing: AppComparator(key: .name)) { item in appCell(item) }
-            .width(min: 140, ideal: 250)
+            .width(min: 140, ideal: compact ? 170 : 225)
         TableColumn("State", sortUsing: AppComparator(key: .state)) { item in stateCell(item) }
             .width(min: 132, ideal: 140, max: 190)
         TableColumn("Daily limit", sortUsing: AppComparator(key: .limit)) { item in limitCell(item) }
@@ -168,8 +170,10 @@ struct AppsTable: View {
         TableColumn("Today", sortUsing: AppComparator(key: .today, order: .reverse)) { item in todayCell(item) }
             .width(min: 60, ideal: 80, max: 120)
             .alignment(.trailing)
-        TableColumn("Status", sortUsing: AppComparator(key: .status, order: .reverse)) { item in statusCell(item) }
-            .width(min: 60, ideal: 230)
+        if !compact {
+            TableColumn("Status", sortUsing: AppComparator(key: .status, order: .reverse)) { item in statusCell(item) }
+                .width(min: 146, ideal: 230)
+        }
     }
 
     /// The first cell speaks for the whole row: the app, today's use, its state and what happened to it.
@@ -178,7 +182,8 @@ struct AppsTable: View {
             Image(nsImage: item.icon).resizable().frame(width: 24, height: 24)
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.name).fontWeight(.medium).lineLimit(1)
-                Text(item.detail).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                let detail = compact ? item.line?.status(over: over, wording: wording) ?? item.detail : item.detail
+                Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(1).help(detail)
             }
         }
         .padding(.vertical, 2)
@@ -191,7 +196,8 @@ struct AppsTable: View {
         if let line = item.line {
             if item.editable {
                 StateMenu(
-                    line: line, newApps: control.newAppPolicy, onChange: { state in setState(state, for: [line.app]) },
+                    line: line, newApps: control.policy(for: plan.id),
+                    onChange: { state in setState(state, for: [line.app]) },
                     onLimit: { askLimit(for: [line.app]) },
                     onTopUp: isCurrent ? { addData(to: line.app) } : nil
                 )
@@ -243,7 +249,8 @@ struct AppsTable: View {
             Text(status)
                 .font(.callout)
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
                 .help(status)
                 .accessibilityLabel(line.status(over: over, wording: wording.forVoiceOver) ?? status)
         }

@@ -20,6 +20,19 @@ struct DiagnosticsTests {
         return try JSONDecoder.leash.decode(FilterSnapshot.self, from: Data(json.utf8))
     }
 
+    @Test func summaryOmitsTheRouterAppsAndLastMessage() {
+        var facts = facts
+        facts.lastMessage = "A private path: /Users/someone/Downloads"
+        facts.phase = .failed("Missing /Users/someone/Downloads")
+        let summary = Diagnostics.summary(facts)
+        #expect(summary.split(separator: "\n").count == 5)
+        #expect(summary.contains("Counting: packets"))
+        #expect(!summary.contains("Router"))
+        #expect(!summary.contains("a4:83"))
+        #expect(!summary.contains("someone"))
+        #expect(!summary.contains("Snapshot"))
+    }
+
     @Test func diagnosticsListTheStatesThenTheSnapshot() throws {
         let text = Diagnostics.text(facts, home: home)
         let header = text.components(separatedBy: "\n").prefix(8)

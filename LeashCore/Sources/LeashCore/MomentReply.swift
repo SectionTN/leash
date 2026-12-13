@@ -5,15 +5,22 @@ public struct MomentTarget: Codable, Hashable, Sendable {
     public var kind: MomentKind
     public var plan: UUID?
     public var app: AppKey?
+    public var apps: [AppKey]?
+    public var network: NetworkID?
     /// The day the figures were for, so an Add button pressed later never adds to the wrong day.
     public var day: CalendarDay?
     /// The limit shown when the app ran out, including any top-ups.
     public var limit: Bytes?
 
-    public init(kind: MomentKind, plan: UUID?, app: AppKey?, day: CalendarDay?, limit: Bytes? = nil) {
+    public init(
+        kind: MomentKind, plan: UUID?, app: AppKey?, day: CalendarDay?, limit: Bytes? = nil, apps: [AppKey]? = nil,
+        network: NetworkID? = nil
+    ) {
         self.kind = kind
         self.plan = plan
         self.app = app
+        self.apps = apps
+        self.network = network
         self.day = day
         self.limit = limit
     }
@@ -28,9 +35,13 @@ extension Moment {
             MomentTarget(kind: kind, plan: plan, app: app, day: nil)
         case .appLimit(let plan, let app, let limit, let day):
             MomentTarget(kind: kind, plan: plan, app: app, day: day, limit: limit)
-        case .newApps(let plan, _, _), .renewed(let plan, _, _, _, _):
+        case .newApps(let plan, _, let apps):
+            MomentTarget(kind: kind, plan: plan, app: nil, day: nil, apps: apps)
+        case .renewed(let plan, _, _, _, _):
             MomentTarget(kind: kind, plan: plan, app: nil, day: nil)
-        case .hotspot, .stopped:
+        case .hotspot(let network):
+            MomentTarget(kind: kind, plan: nil, app: nil, day: nil, network: network)
+        case .stopped:
             MomentTarget(kind: kind, plan: nil, app: nil, day: nil)
         }
     }
@@ -44,7 +55,7 @@ public enum MomentReply: Equatable, Sendable {
     case openPopover
     /// Nil plan opens on the plan the Mac is on.
     case openApps(plan: UUID?, filter: AppFilter)
-    case openAddPlan
+    case openAddPlan(NetworkID)
     case nothing
 
     /// A nil button is a click on the notification itself. A notification can outlive its plan or its day, so both are checked.
@@ -54,7 +65,8 @@ public enum MomentReply: Equatable, Sendable {
         let plan = target.plan.flatMap { id in configuration.plans.contains { $0.id == id } ? id : nil }
         switch button {
         case .allow, .keepBlocked:
-            guard target.kind == .newApps, let plan, let app = target.app, configuration.rules[plan]?[app] == nil
+            guard target.kind == .newApps, let plan, let app = target.app, configuration.rules[plan]?[app] == nil,
+                target.day == nil || target.day == today
             else { return .nothing }
             return .setState(button == .allow ? .allowed : .blocked, app: app, plan: plan)
         case .addData:
@@ -69,7 +81,9 @@ public enum MomentReply: Equatable, Sendable {
             return .addData(plan: plan, app: app)
         case .review: return .openApps(plan: plan, filter: .needsYou)
         case .openLeash: return .openApps(plan: nil, filter: .all)
-        case .addPlan: return .openAddPlan
+        case .addPlan:
+            guard target.kind == .hotspot else { return .nothing }
+            return target.network.map(Self.openAddPlan) ?? .openPopover
         // The tracker never asks about that network again.
         case .noPlan: return .nothing
         case nil:
@@ -77,7 +91,7 @@ public enum MomentReply: Equatable, Sendable {
             case .eightyPercent, .usedUp, .appLimit, .stopped: return .openPopover
             case .newApps: return .openApps(plan: plan, filter: .needsYou)
             case .renewed: return .openApps(plan: plan, filter: .all)
-            case .hotspot: return .openAddPlan
+            case .hotspot: return target.network.map(Self.openAddPlan) ?? .openPopover
             }
         }
     }

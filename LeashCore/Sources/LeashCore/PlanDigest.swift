@@ -32,6 +32,11 @@ public struct PlanDigest: Equatable, Sendable {
     public var allowance: Bytes { limit.saturatingAdd(-topUp) }
     public var leftThisMorning: Bytes? { period.map { max(0, plan.size.saturatingAdd(-$0.usedBeforeToday)) } }
     public var periodUsed: Bytes? { period.map { $0.usedBeforeToday.saturatingAdd(used) } }
+    public var newAppsUsingData: Int
+    public var newAppsLine: String? {
+        guard newAppsUsingData > 0 else { return nil }
+        return newAppsUsingData == 1 ? "1 new app used data today." : "\(newAppsUsingData) new apps used data today."
+    }
     public var newAppCount: Int { notices.count { if case .newApp = $0 { true } else { false } } }
 
     /// Nil unless the snapshot is on a plan this configuration holds. Rules come from the configuration, so an edit shows at once.
@@ -99,6 +104,9 @@ public struct PlanDigest: Equatable, Sendable {
                 line(app.app).limit.map { .limitReached(app.app, limit: $0, triedAt: attempts[app.app]) }
             }
 
+        newAppsUsingData =
+            configuration.effectiveNewApps(for: snapshot) == .allowAndCount
+            ? byUse.count { effectiveRule(for: $0.app, in: rules) == nil } : 0
         self.plan = plan
         self.network = network
         period = snapshot.period

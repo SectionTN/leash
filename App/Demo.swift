@@ -2,13 +2,27 @@
     import Foundation
     import LeashCore
 
-    /// Sample plans and a sample day for debug builds launched with `-LeashDemo YES`. Nothing reaches macOS or the extension.
+    /// Sample data for the isolated preview and Debug launches with `-LeashDemo YES`.
     enum Demo {
-        /// Read from this launch's arguments only, so a saved default never turns it on for later launches.
+        static let isPreview = Bundle.main.bundleIdentifier == "me.sectiontn.leash.preview"
+
+        /// A saved default must never switch a normal launch to the demo.
         static let isOn: Bool = {
+            if isPreview { return true }
             let arguments = ProcessInfo.processInfo.arguments
             guard let flag = arguments.firstIndex(of: "-LeashDemo"), flag + 1 < arguments.count else { return false }
             return ["yes", "true", "1"].contains(arguments[flag + 1].lowercased())
+        }()
+
+        enum Screen: String {
+            case plans, history, hours, other, edit, add, setup, settings, notifications
+        }
+
+        static let screen: Screen? = {
+            let arguments = ProcessInfo.processInfo.arguments
+            guard isOn, let index = arguments.firstIndex(of: "-LeashDemoScreen"), index + 1 < arguments.count
+            else { return isPreview ? .plans : nil }
+            return Screen(rawValue: arguments[index + 1])
         }()
 
         private static let started = Date()
@@ -32,6 +46,10 @@
         private static let apsd = AppKey.signed(team: "apple", identifier: "com.apple.apsd")
         private static let timed = AppKey.signed(team: "apple", identifier: "com.apple.timed")
 
+        static var openApps: [OpenApp] {
+            [OpenApp(key: mail, name: "Mail"), OpenApp(key: safari, name: "Safari")]
+        }
+
         /// Megabytes used today, 600 in all.
         private static let megabytes: [(app: AppKey, used: Bytes)] = [
             (safari, 254), (xcode, 200), (mail, 74), (node, 22), (music, 20), (.other, 12), (dns, 9), (trustd, 5),
@@ -43,6 +61,7 @@
 
         /// A 30 GB plan 17 days in, so today's allowance is 1 GB, and a second plan the Mac isn't on.
         static var configuration: FilterConfiguration {
+            if screen == .setup { return .empty }
             let calendar = Calendar.leash
             let day = { (daysAgo: Int) in
                 CalendarDay(calendar.date(byAdding: .day, value: -daysAgo, to: started) ?? started, calendar: calendar)
@@ -67,7 +86,8 @@
                 homeRules[app] = AppRule(state: .essential)
             }
             return FilterConfiguration(
-                plans: [hotspot, home], rules: [hotspotID: rules, homeID: homeRules], topUps: [],
+                plans: screen == .add ? [home] : [hotspot, home],
+                rules: screen == .add ? [homeID: homeRules] : [hotspotID: rules, homeID: homeRules], topUps: [],
                 countLocalTraffic: false)
         }
 
@@ -86,8 +106,11 @@
             + tools.map { (AppKey.named($0), 1) }
 
         /// What the extension's store would hold for a sample plan: every past day of the plan, and today so far.
-        static func history(_ request: HistoryRequest, at now: Date) -> UsageHistory {
-            guard let plan = configuration.plans.first(where: { $0.id == request.planID }) else {
+        static func history(_ request: HistoryRequest, configuration: FilterConfiguration, at now: Date) -> UsageHistory
+        {
+            guard let plan = configuration.plans.first(where: { $0.id == request.planID }),
+                plan.id == hotspotID || plan.id == homeID
+            else {
                 return UsageHistory(hours: [], apps: [], firstHour: nil)
             }
             let calendar = Calendar.leash
@@ -125,6 +148,9 @@
             let calendar = Calendar.leash
             let today = CalendarDay(now, calendar: calendar)
             let rules = configuration.rules[plan.id] ?? [:]
+            let megabytes = plan.id == hotspotID ? Self.megabytes : []
+            let attempts = plan.id == hotspotID ? Self.attempts : []
+            let countedBeforeToday: Bytes = plan.id == hotspotID ? Self.countedBeforeToday : 0
             let usage = Dictionary(
                 uniqueKeysWithValues: megabytes.map {
                     ($0.app, UsageTotals(bytesIn: $0.used * .megabyte, bytesOut: 0))
@@ -141,7 +167,8 @@
                     appLimit: rule?.dailyLimit.map { $0.saturatingAdd(extra[app] ?? 0) })
                 guard
                     case .drop(let reason) = decide(
-                        state: rule?.state, onPlan: true, newApps: configuration.newApps, usage: context)
+                        state: rule?.state, onPlan: true, newApps: plan.newApps ?? configuration.newApps, usage: context
+                    )
                 else {
                     return nil
                 }

@@ -145,6 +145,8 @@ struct MomentTextTests {
         #expect(
             Moment.newApp(plan: sample.planID, planName: "iPhone hotspot", app: sample.dropbox).target
                 == MomentTarget(kind: .newApps, plan: sample.planID, app: sample.dropbox, day: nil))
-        #expect(Moment.hotspot(sample.network).target == MomentTarget(kind: .hotspot, plan: nil, app: nil, day: nil))
+        #expect(
+            Moment.hotspot(sample.network).target
+                == MomentTarget(kind: .hotspot, plan: nil, app: nil, day: nil, network: sample.network))
     }
 }

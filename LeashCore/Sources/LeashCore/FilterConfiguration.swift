@@ -58,7 +58,7 @@ public struct FilterConfiguration: Codable, Equatable, Sendable {
     }
 
     public func effectiveNewApps(for snapshot: FilterSnapshot?) -> NewAppPolicy {
-        snapshot?.followsNewAppPolicy == false ? .block : newApps
+        policy(for: snapshot?.planID, snapshot: snapshot)
     }
 }
 
@@ -126,8 +126,9 @@ public struct FilterSnapshot: Codable, Equatable, Sendable {
     /// Which calls and choices the extension knows. A snapshot without it comes from the first release.
     public var serviceVersion: Int
 
-    /// Adds the history call and follows the new-app choice.
-    public static let currentServiceVersion = 2
+    /// The third version understands a separate new-app choice on each plan.
+    public static let currentServiceVersion = 3
+    public var followsPlanPolicy: Bool { serviceVersion >= 3 }
 
     public var answersHistory: Bool { serviceVersion >= 2 }
     public var followsNewAppPolicy: Bool { serviceVersion >= 2 }

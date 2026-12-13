@@ -9,6 +9,7 @@ struct SetupSettingsView: View {
     /// The actions under way, so their rows show progress and a second click starts nothing.
     @State private var running: Set<SetupCheck.Action> = []
     @State private var removing = false
+    @State private var copying = false
     @State private var confirmingRemoval = false
     @State private var removalFailed = false
 
@@ -43,7 +44,17 @@ struct SetupSettingsView: View {
             } footer: {
                 HStack {
                     Button("Run Setup Again…") { runSetupAgain() }
-                    Button("Copy Diagnostics") { copyDiagnostics() }
+                    Button("Copy Diagnostics…") { copying = true }
+                        .alert("Copy diagnostics?", isPresented: $copying) {
+                            Button("Copy Summary") { copyDiagnostics(full: false) }
+                                .keyboardShortcut(.defaultAction)
+                            Button("Copy Full Report") { copyDiagnostics(full: true) }
+                            Button("Cancel", role: .cancel) {}
+                        } message: {
+                            Text(
+                                "The summary lists versions and status. The full report also includes your router address, app identifiers, data use and the last message. Review it before sharing."
+                            )
+                        }
                 }
             }
             Section { removeRow }
@@ -164,9 +175,9 @@ struct SetupSettingsView: View {
         WindowPresenter.show(.setup, using: openWindow)
     }
 
-    private func copyDiagnostics() {
+    private func copyDiagnostics(full: Bool) {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(Diagnostics.text(control: control), forType: .string)
+        NSPasteboard.general.setString(Diagnostics.text(control: control, full: full), forType: .string)
     }
 
     /// Turns the filter off first, so no enabled filter is left waiting on a removed extension.

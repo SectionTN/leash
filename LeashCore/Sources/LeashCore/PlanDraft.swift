@@ -7,6 +7,7 @@ public struct PlanDraft: Equatable, Sendable {
     private static let largestGB = 1_000_000.0
 
     public var name = ""
+    public var newApps: NewAppPolicy?
     public var sizeText = ""
     public var periodText = "30"
     public var startDate = Date()
@@ -25,6 +26,7 @@ public struct PlanDraft: Equatable, Sendable {
     public init(plan: Plan, locale: Locale = .autoupdatingCurrent) {
         self.init(locale: locale)
         name = plan.name
+        newApps = plan.newApps
         sizeText = Self.fieldText(plan.size, locale: locale)
         periodText = plan.periodDays.formatted(.number.grouping(.never).locale(locale))
         startDate = plan.startDay.start(in: .leash)
@@ -40,9 +42,11 @@ public struct PlanDraft: Equatable, Sendable {
 
     /// Preview the billing period while typing. Save still requires valid fields.
     public func revising(_ plan: Plan, now: Date, calendar: Calendar) -> Plan {
-        plan.edited(
+        var revised = plan.edited(
             name: trimmedName, size: size, periodDays: periodDays ?? plan.periodDays, startDay: startDay,
             on: now, calendar: calendar)
+        revised.newApps = newApps
+        return revised
     }
 
     public func usageMatches(_ plan: Plan, at now: Date, calendar: Calendar) -> Bool {

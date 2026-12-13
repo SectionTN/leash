@@ -8,6 +8,7 @@ struct AppRow: View {
     let over: Bool
     let planName: String
     let control: FilterControl
+    let focus: FocusState<AppKey?>.Binding
     @State private var editingLimit = false
 
     private var wording: Wording { .current }
@@ -22,10 +23,12 @@ struct AppRow: View {
                 Spacer(minLength: 8)
                 Text(wording.bytes(line.today)).monospacedDigit().foregroundStyle(.secondary)
                 StateMenu(
-                    line: line, newApps: control.newAppPolicy,
+                    line: line, newApps: control.policy(for: control.currentPlanID),
                     onChange: { state in Task { await control.setState(state, for: line.app) } },
                     onLimit: { editingLimit = true },
-                    onTopUp: { Task { await control.addTopUp(for: line.app) } })
+                    onTopUp: { Task { await control.addTopUp(for: line.app) } }
+                )
+                .focused(focus, equals: line.app)
             }
             // The note runs under the figure and the menu too, so a reason is read whole.
             if let note = line.note(over: over, wording: wording) {

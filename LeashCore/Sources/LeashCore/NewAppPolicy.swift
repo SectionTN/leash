@@ -1,4 +1,4 @@
-/// What happens to an app with no rule on a data plan, on every plan at once.
+/// What happens to an app with no rule on a data plan.
 public enum NewAppPolicy: String, CaseIterable, Codable, Sendable {
     /// Dropped until the user allows it.
     case block
@@ -26,7 +26,7 @@ public enum NewAppPolicy: String, CaseIterable, Codable, Sendable {
         case .block: "A new app can't use data until you allow it."
         case .allowAndCount:
             "A new app can use data and shows in the list with what it used, until today's data runs out. "
-                + "Switching back stops every app without a choice at once."
+                + "When you switch back, you can keep apps that used data today."
         }
     }
 

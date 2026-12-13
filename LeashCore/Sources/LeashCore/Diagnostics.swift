@@ -27,18 +27,31 @@ public enum Diagnostics {
         }
     }
 
-    /// One line per state, then the last snapshot as JSON.
-    public static func text(_ facts: Facts, home: String) -> String {
-        let lines = [
+    /// The short report has no free-form errors, network identifiers or usage.
+    public static func summary(_ facts: Facts) -> String {
+        var safe = facts
+        if case .failed = safe.phase { safe.phase = .failed("unavailable") }
+        return header(safe).joined(separator: "\n")
+    }
+
+    private static func header(_ facts: Facts) -> [String] {
+        [
             "Leash \(facts.app?.description ?? "unknown version")",
             "Extension: \(describe(facts.phase))" + (facts.extensionVersion.map { ", version \($0)" } ?? ""),
             "Filter: \(facts.filterEnabled ? "on" : facts.filterConfigured.map { $0 ? "off" : "not set up" } ?? "unknown")",
             "Connection: \(facts.reachable.map { $0 ? "responding" : "not responding" } ?? "unknown")",
             "Counting: \(facts.snapshot?.counting.rawValue ?? "unknown")",
-            "Router: \(facts.snapshot?.network?.gatewayMAC ?? "none")",
-            "Last message: \(facts.lastMessage)",
-            "Snapshot:" + (facts.snapshot.flatMap(json).map { "\n" + $0 } ?? " none"),
         ]
+    }
+
+    /// One line per state, then the last snapshot as JSON.
+    public static func text(_ facts: Facts, home: String) -> String {
+        let lines =
+            header(facts) + [
+                "Router: \(facts.snapshot?.network?.gatewayMAC ?? "none")",
+                "Last message: \(facts.lastMessage)",
+                "Snapshot:" + (facts.snapshot.flatMap(json).map { "\n" + $0 } ?? " none"),
+            ]
         let text = lines.joined(separator: "\n")
         // A bare "/" would turn every path into ~.
         return home.count > 1 ? text.replacingOccurrences(of: home, with: "~") : text

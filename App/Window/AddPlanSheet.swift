@@ -4,17 +4,24 @@ import SwiftUI
 /// Adds a data plan for the network the Mac is on, or adds that network to a data plan Leash has.
 struct AddPlanSheet: View {
     let control: FilterControl
+    let expected: NetworkID
     @Environment(\.dismiss) private var dismiss
     @State private var kind = Kind.new
     @State private var draft = PlanDraft()
     @State private var chosen: UUID?
+
+    @State private var choosingFor: UUID?
+    @State private var saving = false
+    @State private var failed = false
 
     private enum Kind {
         case new, join
     }
 
     /// Only while Leash responds, since an older answer may name a network the Mac has left.
-    private var network: NetworkID? { control.reachable == true ? control.snapshot?.network : nil }
+    private var network: NetworkID? {
+        control.reachable == true && control.snapshot?.network == expected ? expected : nil
+    }
 
     private var owner: Plan? {
         network.flatMap { network in control.configuration.plans.first { $0.covers(network) } }
@@ -33,6 +40,19 @@ struct AddPlanSheet: View {
     }
 
     var body: some View {
+        if let id = choosingFor {
+            if let plan = control.configuration.plans.first(where: { $0.id == id }), control.policy(for: id) == .block {
+                ChooseAppsView(control: control, planID: id, planName: plan.name) { dismiss() }
+                    .padding(20).frame(width: 440)
+            } else {
+                Color.clear.frame(width: 440, height: 1).onAppear { dismiss() }
+            }
+        } else {
+            form
+        }
+    }
+
+    private var form: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Add Data Plan")
                 .font(.headline)
@@ -50,6 +70,9 @@ struct AddPlanSheet: View {
                         .labelsHidden()
                     }
                 }
+                if failed {
+                    Text("Leash couldn't save this change. Check the network and try again.").foregroundStyle(.red)
+                }
                 if canAddHere {
                     if joining { joinSection } else { newSections }
                 }
@@ -59,16 +82,17 @@ struct AddPlanSheet: View {
             .fixedSize(horizontal: false, vertical: true)
         }
         .frame(width: 440)
+        .disabled(saving)
         // With nothing left to add to, the choice goes back to a new plan so it can't come back on its own.
         .onChange(of: targets.isEmpty) { _, empty in
             if empty { kind = .new }
         }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel") { dismiss() }
+                Button("Cancel") { dismiss() }.disabled(saving)
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button(joining ? "Add to Data Plan" : "Add Data Plan") { add() }.disabled(!canAdd)
+                Button(joining ? "Add to Data Plan" : "Add Data Plan") { add() }.disabled(!canAdd || saving)
             }
         }
     }
@@ -76,7 +100,9 @@ struct AddPlanSheet: View {
     private var canAddHere: Bool { network != nil && owner == nil }
 
     @ViewBuilder private var networkLine: some View {
-        if control.reachable != true {
+        if control.reachable == nil {
+            ProgressView("Checking the network…")
+        } else if control.reachable == false {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Leash stopped responding").bold()
                 Text("Once it responds again, it can tell which network this is.").foregroundStyle(.secondary)
@@ -92,6 +118,9 @@ struct AddPlanSheet: View {
             } else {
                 Text("You're on **\(network.interfaceType.displayName)**.")
             }
+        } else if control.snapshot?.network != nil {
+            Text("The network changed. Reconnect to the original network to add this plan.")
+                .fixedSize(horizontal: false, vertical: true)
         } else {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Leash can't identify this network").bold()
@@ -102,13 +131,13 @@ struct AddPlanSheet: View {
     }
 
     @ViewBuilder private var newSections: some View {
-        PlanForm(draft: $draft)
+        PlanForm(draft: $draft, defaultPolicy: control.snapshot?.followsPlanPolicy == true ? control.newAppPolicy : nil)
         Section {
             if let line = draft.sumLine(now: Date(), wording: .current) {
                 Text(line).bold().monospacedDigit()
             }
         } footer: {
-            Text(control.newAppPolicy.planNote)
+            Text((draft.newApps ?? control.newAppPolicy).planNote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -130,19 +159,24 @@ struct AddPlanSheet: View {
         }
     }
 
-    /// The sheet closes at once, since the change is saved before Leash is told.
     private func add() {
-        guard let network, canAdd else { return }
-        let control = control
-        if joining, let planID = target?.id {
-            Task { _ = await control.addNetwork(network, to: planID) }
-        } else if let periodDays = draft.periodDays {
-            let (name, size, startDay, used) = (draft.trimmedName, draft.size, draft.startDay, draft.used())
-            Task {
-                await control.markPlan(
-                    network, name: name, size: size, periodDays: periodDays, startDay: startDay, usedSoFar: used)
+        guard let network, canAdd, !saving else { return }
+        saving = true
+        failed = false
+        let joiningPlan = joining ? target?.id : nil
+        Task {
+            defer { saving = false }
+            if let joiningPlan {
+                if await control.addNetwork(network, to: joiningPlan) { dismiss() } else { failed = true }
+            } else if let period = draft.periodDays {
+                let id = await control.markPlan(
+                    network, name: draft.trimmedName, size: draft.size, periodDays: period,
+                    startDay: draft.startDay, usedSoFar: draft.used(), newApps: draft.newApps
+                ) { saved in
+                    if control.policy(for: saved) == .block { choosingFor = saved } else { dismiss() }
+                }
+                if id == nil { failed = true }
             }
         }
-        dismiss()
     }
 }

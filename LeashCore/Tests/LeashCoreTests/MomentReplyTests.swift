@@ -70,7 +70,8 @@ struct MomentReplyTests {
         }
         #expect(reply(nil, target(.newApps, app: sample.dropbox)) == .openApps(plan: sample.planID, filter: .needsYou))
         #expect(reply(nil, target(.renewed)) == .openApps(plan: sample.planID, filter: .all))
-        #expect(reply(nil, target(.hotspot)) == .openAddPlan)
+        #expect(reply(nil, Moment.hotspot(sample.network).target) == .openAddPlan(sample.network))
+        #expect(reply(nil, target(.hotspot)) == .openPopover)
     }
 
     @Test func reviewFollowsTheMacWhenThePlanIsGone() {
@@ -82,7 +83,9 @@ struct MomentReplyTests {
     @Test func theOtherButtonsOpenLeashOrLeaveItAlone() {
         #expect(reply(.openLeash, target(.usedUp)) == .openApps(plan: nil, filter: .all))
         #expect(reply(.openLeash, target(.stopped)) == .openApps(plan: nil, filter: .all))
-        #expect(reply(.addPlan, target(.hotspot)) == .openAddPlan)
+        #expect(reply(.addPlan, Moment.hotspot(sample.network).target) == .openAddPlan(sample.network))
+        #expect(reply(.addPlan, target(.hotspot)) == .openPopover)
+        #expect(reply(.addPlan, target(.appLimit)) == .nothing)
         #expect(reply(.noPlan, target(.hotspot)) == .nothing)
     }
 }

@@ -10,10 +10,12 @@ public struct Plan: Codable, Hashable, Sendable, Identifiable {
     public let networks: Set<NetworkID>
     /// The user's fix to Leash's count, so the period matches the carrier's figure.
     public let correction: UsageCorrection?
+    /// Nil inherits the choice in General.
+    public var newApps: NewAppPolicy?
 
     public init(
         id: UUID = UUID(), name: String, size: Bytes, periodDays: Int, startDay: CalendarDay,
-        networks: Set<NetworkID> = [], correction: UsageCorrection? = nil
+        networks: Set<NetworkID> = [], correction: UsageCorrection? = nil, newApps: NewAppPolicy? = nil
     ) {
         self.id = id
         self.name = name
@@ -22,6 +24,7 @@ public struct Plan: Codable, Hashable, Sendable, Identifiable {
         self.startDay = startDay
         self.networks = networks
         self.correction = correction
+        self.newApps = newApps
     }
 
     /// Goes through the init, so a saved plan without `networks` or with a zero period still decodes to a valid one.
@@ -34,12 +37,14 @@ public struct Plan: Codable, Hashable, Sendable, Identifiable {
             periodDays: try container.decode(Int.self, forKey: .periodDays),
             startDay: try container.decode(CalendarDay.self, forKey: .startDay),
             networks: try container.decodeIfPresent(Set<NetworkID>.self, forKey: .networks) ?? [],
-            correction: try container.decodeIfPresent(UsageCorrection.self, forKey: .correction)
+            correction: try container.decodeIfPresent(UsageCorrection.self, forKey: .correction),
+            newApps: container.contains(.newApps)
+                ? (try? container.decode(NewAppPolicy.self, forKey: .newApps)) ?? .block : nil
         )
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, size, periodDays, startDay, networks, correction
+        case id, name, size, periodDays, startDay, networks, correction, newApps
     }
 
     public func covers(_ network: NetworkID) -> Bool {
