@@ -37,7 +37,7 @@ public func decide(
     guard let state = state ?? (newApps == .allowAndCount ? .allowed : nil) else { return .drop(.unknown) }
     if state == .blocked { return .drop(.blocked) }
     if let limit = usage.appLimit, usage.appTodayBytes >= limit { return .drop(.appLimit) }
-    if state != .essential && usage.todayBytes >= usage.todayLimit { return .drop(.allowance) }
+    if state == .essential && usage.todayBytes >= usage.todayLimit { return .drop(.allowance) }
     return .watch
 }
 
