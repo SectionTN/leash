@@ -11,6 +11,10 @@ import Synchronization
     }
 
     private var connection: NSXPCConnection?
+    private var verified = false
+    private var verification: Task<UInt64, any Error>?
+    private(set) var target: FilterServiceTarget?
+    private var latestWrite: UInt64 = 0
     /// Numbers each connection, so a late handler from an old one never drops a newer one at the same address.
     private(set) var generation: UInt64 = 0
     /// True until the configuration reaches a fresh connection, or after a send the extension may have missed.
@@ -21,8 +25,16 @@ import Synchronization
     }
 
     func setConfiguration(_ configuration: FilterConfiguration) async throws {
+        latestWrite &+= 1
+        let revision = latestWrite
+        let channel = try await verifiedConnection()
+        // A newer edit may have resumed first after both waited for the same ping.
+        guard revision == latestWrite else { return }
         let json = try JSONEncoder.leash.encode(configuration)
-        let refusal: String? = try await call { service, reply in service.setConfiguration(json, reply: reply) }
+        let refusal: String? = try await request(on: channel) { service, reply in
+            service.setConfiguration(json, reply: reply)
+        }
+        guard revision == latestWrite else { return }
         if let refusal { throw ClientError.refused(refusal) }
         needsResync = false
     }
@@ -45,7 +57,54 @@ import Synchronization
     private func call<Value: Sendable>(
         _ body: (LeashFilterService, @escaping @Sendable (Value) -> Void) -> Void
     ) async throws -> Value {
-        let connection = try currentConnection()
+        let channel = try await verifiedConnection()
+        return try await request(on: channel, body)
+    }
+
+    private func verifiedConnection() async throws -> NSXPCConnection {
+        if !verified {
+            if verification == nil {
+                verification = Task { try await verify() }
+            }
+            guard let verification, try await verification.value == generation else { throw ClientError.noService }
+        }
+        guard verified, let connection else { throw ClientError.noService }
+        return connection
+    }
+
+    static func target(for version: BundleVersion?, registeredName: String? = nil) -> FilterServiceTarget? {
+        let path = "Contents/Library/SystemExtensions/\(LeashIDs.filterBundleID).systemextension"
+        let info = Bundle(url: Bundle.main.bundleURL.appendingPathComponent(path))?.infoDictionary
+        guard let bundled = BundleVersion(info: info),
+            let provider = info?["NetworkExtension"] as? [String: Any],
+            let name = provider["NEMachServiceName"] as? String
+        else { return nil }
+        return FilterServiceTarget(name: name, bundled: bundled, active: version, registeredName: registeredName)
+    }
+
+    /// Check the running build on this connection before sharing any settings or usage.
+    private func verify() async throws -> UInt64 {
+        defer { if !Task.isCancelled { verification = nil } }
+        try Task.checkCancellation()
+        guard let target else { throw ClientError.noService }
+        let channel = try connect(to: target.name)
+        let id = generation
+        do {
+            let reply: String = try await request(on: channel) { service, reply in service.ping(reply: reply) }
+            guard target.accepts(reply), !Task.isCancelled else { throw ClientError.noService }
+            verified = true
+            return id
+        } catch {
+            drop(id)
+            throw error
+        }
+    }
+
+    private func request<Value: Sendable>(
+        on connection: NSXPCConnection,
+        _ body: (LeashFilterService, @escaping @Sendable (Value) -> Void) -> Void
+    ) async throws -> Value {
+        guard connection === self.connection else { throw ClientError.noService }
         let id = generation
         let value: Value = try await withCheckedThrowingContinuation { continuation in
             let once = ResumeOnce(continuation)
@@ -74,13 +133,7 @@ import Synchronization
 
     private static let timeout = Duration.seconds(5)
 
-    private func currentConnection() throws -> NSXPCConnection {
-        if let connection { return connection }
-        let path = "Contents/Library/SystemExtensions/\(LeashIDs.filterBundleID).systemextension"
-        let networkExtension =
-            Bundle(url: Bundle.main.bundleURL.appendingPathComponent(path))?
-            .object(forInfoDictionaryKey: "NetworkExtension") as? [String: Any]
-        guard let name = networkExtension?["NEMachServiceName"] as? String else { throw ClientError.noService }
+    private func connect(to name: String) throws -> NSXPCConnection {
         guard let requirement = CodeSigning.requirement(identifier: LeashIDs.filterBundleID) else {
             throw ClientError.unsigned
         }
@@ -101,10 +154,18 @@ import Synchronization
         guard let connection, id == generation else { return }
         connection.invalidate()
         self.connection = nil
+        verified = false
         needsResync = true
     }
 
+    func select(_ target: FilterServiceTarget?) {
+        self.target = target
+        reconnect()
+    }
+
     func reconnect() {
+        verification?.cancel()
+        verification = nil
         drop(generation)
         needsResync = true
     }

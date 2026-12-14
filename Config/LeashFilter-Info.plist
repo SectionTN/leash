@@ -27,7 +27,7 @@
 	<key>NetworkExtension</key>
 	<dict>
 		<key>NEMachServiceName</key>
-		<string>$(TeamIdentifierPrefix)me.sectiontn.leash.filter</string>
+		<string>$(TeamIdentifierPrefix)me.sectiontn.leash.filter.v$(MARKETING_VERSION).b$(CURRENT_PROJECT_VERSION)</string>
 		<key>NEProviderClasses</key>
 		<dict>
 			<key>com.apple.networkextension.filter-data</key>

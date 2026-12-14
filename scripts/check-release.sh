@@ -43,7 +43,10 @@ expect_value "$app" CFBundleIconName AppIcon
 expect_value "$filter" CFBundleIdentifier me.sectiontn.leash.filter
 expect_value "$filter" CFBundlePackageType SYSX
 service=$(value "$filter" NetworkExtension.NEMachServiceName) || fail "Missing the filter's Mach service name."
-[[ $service =~ ^([A-Z0-9]{10}\.)?me\.sectiontn\.leash\.filter$ ]] || fail "Unexpected filter Mach service name."
+suffix=".v$(value "$filter" CFBundleShortVersionString).b$(value "$filter" CFBundleVersion)"
+base=${service%"$suffix"}
+[[ $base != "$service" && $base =~ ^([A-Z0-9]{10}\.)?me\.sectiontn\.leash\.filter$ ]] \
+  || fail "The filter Mach service name must include its version and build."
 for key in CFBundleShortVersionString CFBundleVersion LSMinimumSystemVersion; do
   expected=$(value "$app" "$key")
   [[ -n $expected ]] || fail "Missing $key in the app."

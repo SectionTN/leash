@@ -25,7 +25,9 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
     /// An install or a removal is under way, approval included, whichever window started it.
     private(set) var isChanging = false
     @ObservationIgnored var log: (String) -> Void = { _ in }
-    @ObservationIgnored var didInstall: (String?) -> Void = { _ in }
+    @ObservationIgnored var didInstall: (BundleVersion?, BundleVersion?) -> Void = { _, _ in }
+    @ObservationIgnored private var replacing: BundleVersion?
+    @ObservationIgnored var didFind: (BundleVersion?, String?) -> Void = { _, _ in }
     @ObservationIgnored private var pending: CheckedContinuation<Bool, Never>?
     @ObservationIgnored private var kind = Kind.properties
     /// The request whose answer is awaited, so a late answer to an older one changes nothing.
@@ -47,6 +49,7 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
         isChanging = true
         defer { isChanging = false }
         while pending != nil, kind == .properties { try? await Task.sleep(for: .milliseconds(100)) }
+        replacing = version
         await submit(.activationRequest(forExtensionWithIdentifier: LeashIDs.filterBundleID, queue: .main), .activation)
     }
 
@@ -120,8 +123,9 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
     }
 
     /// A restart, a failure or a wrong folder stays on screen until the extension is really on.
-    private func found(active: BundleVersion?, waiting: Bool) {
+    private func found(active: BundleVersion?, service: String?, waiting: Bool) {
         version = active
+        didFind(active, service)
         if active != nil { return finish(nil, .active) }
         switch phase {
         case .waitingForApproval: finish(nil, nil)
@@ -139,13 +143,22 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
     nonisolated func request(
         _ request: OSSystemExtensionRequest, foundProperties properties: [OSSystemExtensionProperties]
     ) {
-        let active = properties.first { $0.isEnabled && !$0.isUninstalling }
-            .map { BundleVersion(short: $0.bundleShortVersion, build: $0.bundleVersion) }
+        let enabled = properties.filter { $0.isEnabled && !$0.isUninstalling }
+        let installed = enabled.count == 1 ? enabled.first : nil
+        let active = installed.map { BundleVersion(short: $0.bundleShortVersion, build: $0.bundleVersion) }
+        let service: String? = installed.flatMap { item in
+            guard let info = Bundle(url: item.url)?.infoDictionary,
+                info["CFBundleIdentifier"] as? String == LeashIDs.filterBundleID,
+                BundleVersion(info: info) == active,
+                let provider = info["NetworkExtension"] as? [String: Any]
+            else { return nil }
+            return provider["NEMachServiceName"] as? String
+        }
         let waiting = properties.contains { $0.isAwaitingUserApproval }
         let id = ObjectIdentifier(request)
         MainActor.assumeIsolated {
             guard isCurrent(id) else { return }
-            found(active: active, waiting: waiting)
+            found(active: active, service: service, waiting: waiting)
         }
     }
 
@@ -153,8 +166,14 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
         _ request: OSSystemExtensionRequest, actionForReplacingExtension existing: OSSystemExtensionProperties,
         withExtension ext: OSSystemExtensionProperties
     ) -> OSSystemExtensionRequest.ReplacementAction {
-        let (old, new) = (existing.bundleVersion, ext.bundleVersion)
-        MainActor.assumeIsolated { log("replacing build \(old) with \(new)") }
+        let id = ObjectIdentifier(request)
+        let previous = BundleVersion(short: existing.bundleShortVersion, build: existing.bundleVersion)
+        let new = ext.bundleVersion
+        MainActor.assumeIsolated {
+            guard isCurrent(id) else { return }
+            replacing = previous
+            log("replacing build \(previous.build) with \(new)")
+        }
         return .replace
     }
 
@@ -183,7 +202,7 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
                 finish("request completed", .notInstalled)
             default:
                 version = Self.embeddedVersion
-                didInstall(version?.build)
+                didInstall(version, replacing)
                 finish("request completed", .active)
             }
         }

@@ -113,8 +113,17 @@ final class FilterControl {
         }
         self.file = file
         storeProblem = problem
-        setup.didInstall = { [weak self] build in
-            self?.recheckConnection(installedBuild: build)
+        setup.didInstall = { [weak self] version, previous in
+            guard let self, let version else { return }
+            connection.install(version, replacing: previous)
+            selectService(FilterClient.target(for: version))
+        }
+        setup.didFind = { [weak self] version, name in
+            guard let self else { return }
+            let target = FilterClient.target(for: connection.target(for: version), registeredName: name)
+            guard client.target != target else { return }
+            connection.follow(target?.version)
+            selectService(target)
         }
         setup.log = { [weak self] in self?.say($0) }
         if let problem { say(problem) }
@@ -131,6 +140,11 @@ final class FilterControl {
         #endif
         var remaining = arguments.dropFirst().makeIterator()
         commands: while let argument = remaining.next() {
+            if setup.phase == .unknown,
+                ["--ping", "--history", "--snapshot", "--configure-json", "--used-so-far"].contains(argument)
+            {
+                await setup.check()
+            }
             switch argument {
             case "--activate":
                 await setup.install()
@@ -192,7 +206,7 @@ final class FilterControl {
         poller = Task { [weak self] in
             if self?.usingDemo == false {
                 await self?.loadState()
-                self?.checkExtension()
+                await self?.setup.check()
             }
             while !Task.isCancelled {
                 guard let self else { return }
@@ -246,11 +260,18 @@ final class FilterControl {
         #if DEBUG
             if Demo.isOn { demoUnreachable = false }
         #endif
+        if !usingDemo { await setup.check() }
         await refresh()
     }
 
-    private func recheckConnection(installedBuild: String? = nil) {
-        connection.reset(installedBuild: installedBuild)
+    private func selectService(_ target: FilterServiceTarget?) {
+        client.select(target)
+        queries.select(target)
+        sleeper?.cancel()
+    }
+
+    private func recheckConnection() {
+        connection.reset()
         client.reconnect()
         queries.reconnect()
         sleeper?.cancel()
@@ -261,7 +282,7 @@ final class FilterControl {
         guard !removingExtension, !setup.isChanging else { return .requestFailed }
         removingExtension = true
         defer { removingExtension = false }
-        return await setup.uninstall {
+        let failure = await setup.uninstall {
             await loadState()
             guard !filterSettingsUnread else { return false }
             if filterEnabled {
@@ -270,6 +291,11 @@ final class FilterControl {
             }
             return !filterSettingsUnread && !filterEnabled
         }
+        if failure == nil, setup.phase == .notInstalled {
+            connection.removed()
+            selectService(nil)
+        }
+        return failure
     }
 
     /// Keeps the saved provider configuration, so turning the filter on doesn't reset packet filtering.
@@ -442,8 +468,8 @@ final class FilterControl {
             if connection.expectedBuild != nil { client.reconnect() }
             if wasReachable != false {
                 await setup.check()
-            } else if setup.isActive == nil {
-                // A check macOS never answered leaves the state unknown, so it is asked again.
+            } else {
+                // A different version can become active while the app is waiting for a reply.
                 checkExtension()
             }
         }
