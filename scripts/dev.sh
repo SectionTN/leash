@@ -17,12 +17,12 @@ Usage: scripts/dev.sh <command>
 
   build        Build and sign with the certificate both profiles allow (CONFIG=Debug or Release)
   install      Copy the app to /Applications
-  activate     Install or replace the system extension (approve it in System Settings the first time)
+  activate     Install or replace the extension and verify that its build answers
   enable       Turn the filter on
   disable      Turn the filter off
   deactivate   Remove the system extension
   ping         Ask the extension for its version over XPC
-  configure JSON   Send a FilterConfiguration as JSON
+  configure JSON   Send a FilterConfiguration as JSON with the menu bar app closed
   snapshot     Print what the extension counts right now, as JSON
   history [DAYS]  Print the saved usage of the last DAYS days (default 1, today) on the current plan, as JSON
   used-so-far GB  Correct the current plan's period total to GB (the carrier's figure)
@@ -87,47 +87,93 @@ cmd_build() {
   echo "signed $CONFIG build, team $team"
 }
 
-run_app() {
-  local out; out=$(mktemp)
-  if [ "$1" = --history ]; then
-    open -g -W -n --stderr "$out" "$APP" --args "$@" --quit
-  else
-    pkill -x Leash 2>/dev/null || true
-    open -W -n --stderr "$out" "$APP" --args "$@" --quit
+run_app() (
+  local out
+  out=$(mktemp)
+  trap 'rm -f "$out"' EXIT
+  if ! open -g -W -n --stderr "$out" "$APP" --args "$@" --quit; then
+    cat "$out" >&2
+    return 1
   fi
-  cat "$out"; rm -f "$out"
+  cat "$out"
+)
+
+# Launch Services can report success even when Leash reports an error.
+expect_reply() {
+  local reply
+  reply=$(run_app "$1") || return 1
+  printf '%s\n' "$reply"
+  if ! grep -Fxq "leash: $2" <<< "$reply"; then
+    echo "Leash did not confirm $1." >&2
+    return 1
+  fi
 }
 
-# The marker holds the pending job's PID and token, so only the latest arm can fire.
+cmd_activate() {
+  local bundle version delay reply
+  bundle="$APP/Contents/Library/SystemExtensions/$EXT_ID.systemextension"
+  version=$(plutil -extract CFBundleVersion raw -o - "$bundle/Contents/Info.plist")
+  expect_reply --activate "request completed" || return 1
+  # macOS can finish replacing the extension before its service answers.
+  for delay in 0 1 2; do
+    sleep "$delay"
+    if reply=$(run_app --ping) && grep -Fxq "leash: ping: Leash Filter $version" <<< "$reply"; then
+      printf '%s\n' "$reply"
+      return 0
+    fi
+  done
+  printf '%s\n' "$reply" "Activation completed, but Leash Filter build $version did not answer." >&2
+  return 1
+}
+
+# The menu bar app could send its old settings back after a reconnect.
+require_closed() {
+  if pgrep -f '^/Applications/Leash[.]app/Contents/MacOS/Leash( |$)' >/dev/null; then
+    echo "Quit the installed Leash app before changing its saved settings." >&2
+    return 1
+  elif [[ $? != 1 ]]; then
+    echo "Could not check whether Leash is open." >&2
+    return 1
+  fi
+}
+
 cmd_disarm() {
-  [ -f "$MARKER" ] && kill "$(cut -d' ' -f1 "$MARKER")" 2>/dev/null || true
   rm -f "$MARKER"
 }
 
-cmd_arm() {
-  local seconds=${1:?arm needs a number of seconds}
-  local token="$RANDOM$RANDOM"
-  cmd_disarm
-  ( sleep "$seconds"
-    [ "$(cut -d' ' -f2 "$MARKER" 2>/dev/null)" = "$token" ] \
-      && { rm -f "$MARKER"; "$SELF" disable; echo "leash: reverted, filter off" >&2; } ) > build/revert.log 2>&1 &
-  echo "$! $token" > "$MARKER"
+cmd_arm() (
+  local seconds=${1:?arm needs a number of seconds} token
+  if [[ ! $seconds =~ ^[1-9][0-9]*$ ]]; then
+    echo "Use a positive whole number of seconds." >&2
+    return 1
+  fi
+  token=$(mktemp "$MARKER.XXXXXXXX")
+  trap 'rm -f "$token"' EXIT
+  printf '%s\n' "$token" > "$token"
+  exec 3>build/revert.log
+  # Publishing one token replaces every earlier timer without signalling any process.
+  mv -f "$token" "$MARKER"
+  (
+    sleep "$seconds"
+    [[ $(cat "$MARKER" 2>/dev/null) == "$token" ]] || exit 0
+    "$SELF" disable && echo "leash: reverted, filter off"
+  ) >&3 2>&1 &
   echo "filter turns off in $seconds s unless scripts/dev.sh keep runs first"
-}
+)
 
 case "${1:-}" in
   build) cmd_build ;;
   install) rm -rf "$APP"; ditto "build/dd/Build/Products/$CONFIG/Leash.app" "$APP"; echo "installed $APP" ;;
-  activate) run_app --activate ;;
-  enable) run_app --enable ;;
-  disable) run_app --disable ;;
+  activate) cmd_activate ;;
+  enable) expect_reply --enable "filter enabled" ;;
+  disable) expect_reply --disable "filter disabled" ;;
   deactivate) run_app --deactivate ;;
   ping) run_app --ping ;;
-  configure) run_app --configure-json "${2:?configure needs JSON}" ;;
+  configure) require_closed; run_app --configure-json "${2:?configure needs JSON}" ;;
   snapshot) run_app --snapshot ;;
   history) run_app --history "${2:-1}" ;;
-  used-so-far) run_app --used-so-far "${2:?used-so-far needs gigabytes}" ;;
-  packets) run_app --packets "${2:?packets needs on or off}" ;;
+  used-so-far) require_closed; run_app --used-so-far "${2:?used-so-far needs gigabytes}" ;;
+  packets) require_closed; run_app --packets "${2:?packets needs on or off}" ;;
   log) /usr/bin/log stream --predicate "subsystem BEGINSWITH \"$SUBSYSTEM\"" --info ;;
   arm) cmd_arm "${2:-}" ;;
   keep) cmd_disarm; echo "kept" ;;
