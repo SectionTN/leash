@@ -81,7 +81,8 @@ func checkSource() throws -> String {
     }
     let info = try plist(Data(contentsOf: root.appendingPathComponent("Config/LeashFilter-Info.plist")))
     guard let provider = info["NetworkExtension"] as? Plist,
-        provider["NEMachServiceName"] as? String == "$(TeamIdentifierPrefix)\(filterID)"
+        provider["NEMachServiceName"] as? String
+            == "$(TeamIdentifierPrefix)\(filterID).v$(MARKETING_VERSION).b$(CURRENT_PROJECT_VERSION)"
     else { fail("Check the team prefix and Mach service name in LeashFilter-Info.plist.") }
     return team
 }

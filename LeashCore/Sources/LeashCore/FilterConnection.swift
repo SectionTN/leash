@@ -4,6 +4,7 @@ public struct FilterConnection: Sendable {
     public private(set) var expectedBuild: String?
     private var check: UInt64 = 0
     private var verified = false
+    private var replacedVersions: [BundleVersion] = []
 
     public init() {}
 
@@ -11,6 +12,28 @@ public struct FilterConnection: Sendable {
         check &+= 1
         reachable = nil
         if let installedBuild { expectedBuild = installedBuild }
+    }
+
+    public mutating func removed() {
+        reset()
+        expectedBuild = nil
+        replacedVersions = []
+    }
+
+    public mutating func install(_ version: BundleVersion, replacing previous: BundleVersion?) {
+        if let previous, !replacedVersions.contains(previous) { replacedVersions.append(previous) }
+        replacedVersions.removeAll { $0 == version }
+        reset(installedBuild: version.build)
+    }
+
+    /// Ignore the outgoing registration during a replacement but allow a subsequent update to recover it.
+    public func target(for active: BundleVersion?) -> BundleVersion? {
+        guard let active, !replacedVersions.contains(active) else { return nil }
+        return active
+    }
+
+    public mutating func follow(_ active: BundleVersion?) {
+        reset(installedBuild: expectedBuild == nil ? nil : active?.build)
     }
 
     public mutating func beginCheck() -> UInt64 {
@@ -29,7 +52,10 @@ public struct FilterConnection: Sendable {
 
     public mutating func finish(_ request: UInt64, reachable: Bool) -> Bool {
         guard isCurrent(request), !reachable || expectedBuild == nil || verified else { return false }
-        if reachable { expectedBuild = nil }
+        if reachable {
+            expectedBuild = nil
+            replacedVersions = []
+        }
         self.reachable = reachable
         return true
     }
