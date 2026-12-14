@@ -16,6 +16,8 @@ jobs:
         run: swift format lint --strict --recursive LeashCore App Filter Shared
       - name: Test
         run: swift test --package-path LeashCore
+      - name: Test development commands with a fake app
+        run: bash scripts/test-dev.sh
   app:
     runs-on: macos-26
     steps:

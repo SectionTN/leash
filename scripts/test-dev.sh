@@ -1,0 +1,123 @@
+#!/bin/bash
+# Exercise the development commands with a fake app and no access to the installed copy.
+set -euo pipefail
+cd "$(dirname "$0")"
+root=$(mktemp -d)
+trap 'rm -rf "$root"' EXIT
+mkdir -p "$root"/{bin,scripts,build}
+sed "s|^APP=.*|APP=\"\$PWD/Leash.app\"|" dev.sh > "$root/scripts/dev.sh"
+cd "$root"
+cat > bin/open <<'MOCK'
+#!/bin/bash
+set -eu
+while [[ $1 != --stderr ]]; do shift; done
+out=$2
+[[ $3 == "$PWD/Leash.app" && $4 == --args ]] || exit 2
+echo "$5" >> calls
+case "$5" in
+  --activate) echo "leash: $ACTIVATION" > "$out" ;;
+  --ping)
+    case $PING in
+      missing) echo "leash: ping failed: 4099" > "$out" ;;
+      stale) echo 'leash: ping: Leash Filter 120' > "$out" ;;
+      retry)
+        if [[ ! -e tried ]]; then
+          touch tried
+          echo 'leash: ping failed: 4099' > "$out"
+        else
+          echo 'leash: ping: Leash Filter 12' > "$out"
+        fi ;;
+    esac ;;
+  --disable)
+    echo "$DISABLE" > "$out"
+    [[ $LAUNCH == ok ]] || exit 1 ;;
+  --enable) echo 'leash: filter enabled' > "$out" ;;
+  --history) echo 'leash: history failed: unsupported' > "$out" ;;
+  --configure-json) echo 'leash: configuration applied' > "$out" ;;
+  *) exit 3 ;;
+esac
+MOCK
+cat > bin/mktemp <<'MOCK'
+#!/bin/bash
+case "$*" in
+  *revert-armed*)
+    if [[ $TIMER == fail ]]; then exit 1; fi
+    if [[ $TIMER == slow ]]; then sleep 0.3; fi ;;
+esac
+exec /usr/bin/mktemp "$@"
+MOCK
+printf '%s\n' '#!/bin/bash' 'echo 12' > bin/plutil
+printf '%s\n' '#!/bin/bash' 'echo signal >> calls' > bin/pkill
+cat > bin/pgrep <<'MOCK'
+#!/bin/bash
+case $RUNNING in
+  yes) exit 0 ;;
+  no) exit 1 ;;
+  *) exit 2 ;;
+esac
+MOCK
+chmod +x bin/* scripts/dev.sh
+export PATH="$root/bin:$PATH"
+export ACTIVATION='request completed' PING=missing RUNNING=no LAUNCH=ok TIMER=normal
+export DISABLE='leash: filter disable failed: denied'
+dev=scripts/dev.sh
+fail() { echo "Failed: $*" >&2; exit 1; }
+
+if "$dev" activate; then fail "activation without a reachable service"; fi
+PING=stale
+if "$dev" activate; then fail "activation with a different build"; fi
+PING=retry
+"$dev" activate
+[[ -e tried ]] || fail "missing version check"
+ACTIVATION='request completes after reboot'
+if "$dev" activate; then fail "activation still waiting on a reboot"; fi
+RUNNING=yes
+"$dev" history
+if "$dev" configure '{}'; then fail "overwriting the open app's configuration"; fi
+if "$dev" used-so-far 1; then fail "overwriting usage in the open app"; fi
+if "$dev" packets off; then fail "changing the open app's packet switch"; fi
+RUNNING=error
+if "$dev" configure '{}'; then fail "unreadable process list"; fi
+if grep -Eq -- '--configure-json|--used-so-far|--packets' calls; then fail "unsafe write"; fi
+RUNNING=no
+"$dev" configure '{}'
+grep -qx -- '--configure-json' calls || fail "did not send configuration when closed"
+RUNNING=yes
+if "$dev" disable; then fail "failed to save the switch"; fi
+DISABLE=''
+if "$dev" disable; then fail "empty result"; fi
+DISABLE='leash: filter disabled'
+LAUNCH=failed
+if "$dev" disable; then fail "ignoring a launch failure"; fi
+LAUNCH=ok
+"$dev" disable
+"$dev" enable
+if grep -q signal calls; then fail "signalled another app"; fi
+: > calls
+DISABLE='leash: filter disable failed: denied'
+"$dev" arm 1
+sleep 2
+grep -q 'failed: denied' build/revert.log || fail "missing timer failure"
+if grep -q 'reverted' build/revert.log; then fail "claimed success after timer failure"; fi
+DISABLE='leash: filter disabled'
+: > calls
+"$dev" arm 1
+"$dev" keep
+sleep 2
+[[ ! -s calls ]] || fail "canceled timer fired"
+mv build/revert.log build/previous.log
+mkdir build/revert.log
+if "$dev" arm 1; then fail "armed with an unusable log"; fi
+rmdir build/revert.log
+TIMER=slow
+"$dev" arm 1 & first=$!
+"$dev" arm 1 & second=$!
+wait "$first"
+wait "$second"
+TIMER=fail
+if "$dev" arm 1; then fail "could not allocate timer"; fi
+if "$dev" arm invalid; then fail "accepted an invalid delay"; fi
+sleep 2
+[[ $(cat calls) == --disable ]] || fail "expected one disable after rearming"
+grep -q 'reverted, filter off' build/revert.log || fail "missing timer result"
+echo "Development command checks passed."
