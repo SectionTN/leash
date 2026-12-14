@@ -167,7 +167,7 @@ case "${1:-}" in
   activate) cmd_activate ;;
   enable) expect_reply --enable "filter enabled" ;;
   disable) expect_reply --disable "filter disabled" ;;
-  deactivate) run_app --deactivate ;;
+  deactivate) expect_reply --deactivate "request completed" ;;
   ping) run_app --ping ;;
   configure) require_closed; run_app --configure-json "${2:?configure needs JSON}" ;;
   snapshot) run_app --snapshot ;;
