@@ -27,9 +27,6 @@ public struct CalendarDay: Codable, Hashable, Sendable {
 
     /// The app and the extension may read different calendars, so a stored day is always Gregorian.
     private static func gregorian(in calendar: Calendar) -> Calendar {
-        guard calendar.identifier != .gregorian else { return calendar }
-        var gregorian = Calendar(identifier: .gregorian)
-        gregorian.timeZone = calendar.timeZone
-        return gregorian
+        calendar.identifier == .gregorian ? calendar : Calendar(identifier: .gregorian)
     }
 }
