@@ -51,6 +51,7 @@ struct AppComparator: SortComparator, Hashable {
 struct AppsTable: View {
     static let minimumWidth: CGFloat = 550
     private static let widthWithStatus: CGFloat = 720
+    private enum Columns { case rules, compact, full }
 
     let control: FilterControl
     let plan: Plan
@@ -70,6 +71,7 @@ struct AppsTable: View {
     @State private var menuOpen = false
     @State private var pointerInside = false
     @State private var editingLimit: LimitEdit?
+    @State private var measuredColumns = Columns.compact
     @State private var limitRequest: LimitRequest?
     @AppStorage("macOSRowExpanded") private var expanded = false
 
@@ -85,7 +87,14 @@ struct AppsTable: View {
                 noAppsYet
             } else {
                 GeometryReader { bounds in
-                    table(lines, system: system, chosen: chosen, compact: bounds.size.width < Self.widthWithStatus)
+                    let compact = bounds.size.width < Self.widthWithStatus
+                    let columns: Columns = apps.today == nil ? .rules : compact ? .compact : .full
+                    table(lines, system: system, chosen: chosen, compact: compact)
+                        .id(measuredColumns)
+                        // Rebuild for new columns only after the user finishes typing a limit.
+                        .onChange(of: editingLimit == nil ? columns : nil, initial: true) { _, next in
+                            if let next { measuredColumns = next }
+                        }
                 }
                 Divider()
                 Text(apps.footer(wording, counting: control.snapshot?.counting))
