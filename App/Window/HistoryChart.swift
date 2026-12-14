@@ -105,16 +105,22 @@ struct HistoryChart: View {
 
         var body: some View {
             let wording = Wording.current
+            let calendar = Calendar.leash
+            let labels = [0, 6, 12, 18].compactMap { hour in
+                history.hours.first { calendar.component(.hour, from: $0.start) == hour }?.start
+            }
             Chart(history.hours, id: \.start) { hour in
-                BarMark(
-                    x: .value("Hour", hour.start, unit: .hour, calendar: .leash),
-                    y: .value("Data", Double(hour.totals.total))
-                )
-                .accessibilityLabel(wording.timeWithOffset(hour.start))
-                .accessibilityValue(wording.spoken(hour.totals.total))
+                if let interval = calendar.usageHour(containing: hour.start) {
+                    BarMark(
+                        x: .value("Hour", interval.start..<interval.end),
+                        y: .value("Data", Double(hour.totals.total))
+                    )
+                    .accessibilityLabel(wording.timeWithOffset(hour.start))
+                    .accessibilityValue(wording.spoken(hour.totals.total))
+                }
             }
             .chartXAxis {
-                AxisMarks(values: .stride(by: .hour, count: 6)) { value in
+                AxisMarks(values: labels) { value in
                     if let date = value.as(Date.self) {
                         AxisValueLabel { Text(wording.time(date)) }
                     }

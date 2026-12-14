@@ -7,4 +7,15 @@ extension Calendar {
         calendar.timeZone = .autoupdatingCurrent
         return calendar
     }
+
+    /// Keep each usage interval within one local clock hour and one UTC offset.
+    public func usageHour(containing date: Date) -> DateInterval? {
+        guard let hour = dateInterval(of: .hour, for: date) else { return nil }
+        let zone = timeZone
+        guard zone.secondsFromGMT(for: hour.start) != zone.secondsFromGMT(for: hour.end),
+            let change = zone.nextDaylightSavingTimeTransition(after: hour.start), change < hour.end
+        else { return hour }
+        if date < change { return DateInterval(start: hour.start, end: change) }
+        return DateInterval(start: change, end: hour.end)
+    }
 }

@@ -182,7 +182,7 @@
                     record(start, apps: pastApps(amount))
                 }
             }
-            if plan.id == hotspotID, let hour = calendar.dateInterval(of: .hour, for: now)?.start {
+            if plan.id == hotspotID, let hour = calendar.usageHour(containing: now)?.start {
                 record(hour, apps: todayApps)
             }
             let apps = ledger.ranking(planID: plan.id, from: request.from, to: request.to)
