@@ -60,10 +60,20 @@ extension SetupCheck {
     }
 
     /// The content filter. It can only be turned on once the extension is, as in setup.
-    public static func filter(configured: Bool?, enabled: Bool, extensionActive: Bool?) -> SetupCheck {
+    public static func filter(configured: Bool?, enabled: Bool, extensionActive: Bool?, reachable: Bool?) -> SetupCheck
+    {
         let title = "Counting and blocking"
+        if enabled {
+            if extensionActive == false || reachable == false {
+                return SetupCheck(
+                    title: title, detail: "On, but Leash isn't responding", health: .problem, action: .turnOff)
+            }
+            if configured != true || extensionActive == nil || reachable == nil {
+                return SetupCheck(title: title, detail: "Checking…", health: .checking, action: .turnOff)
+            }
+            return SetupCheck(title: title, detail: "On", health: .ok, action: .turnOff)
+        }
         if configured == nil { return SetupCheck(title: title, detail: "Checking…", health: .checking, action: nil) }
-        if enabled { return SetupCheck(title: title, detail: "On", health: .ok, action: .turnOff) }
         return SetupCheck(
             title: title, detail: "Off", health: .problem, action: extensionActive == true ? .turnOn : nil)
     }

@@ -5,10 +5,10 @@ struct ChooseAppsView: View {
     let control: FilterControl
     let planID: UUID
     let planName: String
+    @Binding var chosen: Set<AppKey>
     let done: () -> Void
     @State private var apps: [OpenApp] = []
     @State private var selected: AppKey?
-    @State private var chosen: Set<AppKey> = []
     @State private var saving = false
     @State private var saveFailed = false
     @FocusState private var listFocused: Bool
@@ -53,7 +53,7 @@ struct ChooseAppsView: View {
                 Button(Wording.current.allowApps(chosen.count), action: allow)
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
-                    .disabled(chosen.isEmpty)
+                    .disabled(apps.isEmpty || chosen.isEmpty)
             }
         }
         .disabled(saving)
@@ -61,6 +61,7 @@ struct ChooseAppsView: View {
             let open = await RunningApps.open()
             guard !Task.isCancelled else { return }
             apps = OpenApps.candidates(open, rules: control.configuration.rules[planID] ?? [:], excluding: [])
+            chosen.formIntersection(apps.map(\.key))
             if apps.isEmpty { done() } else { selected = apps.first?.key }
         }
     }
@@ -75,7 +76,7 @@ struct ChooseAppsView: View {
     }
 
     private func allow() {
-        guard !saving, !chosen.isEmpty else { return }
+        guard !saving, !apps.isEmpty, !chosen.isEmpty else { return }
         saving = true
         Task {
             defer { saving = false }

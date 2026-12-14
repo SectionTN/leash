@@ -93,7 +93,7 @@ struct ExtensionStep: View {
     private var restart: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Restart to finish").bold()
-            Text("macOS finishes turning Leash on after a restart. Use Restart in the Apple menu.")
+            Text("Choose Restart from the Apple menu to finish changing the Leash extension.")
             HStack {
                 Spacer()
                 Button("Later", action: later).keyboardShortcut(.cancelAction)

@@ -5,8 +5,8 @@ import SwiftUI
 struct PlanStep: View {
     let control: FilterControl
     let marked: (UUID) -> Void
+    @Binding var drafts: NetworkPlanDrafts
     let skip: () -> Void
-    @State private var drafts = NetworkPlanDrafts()
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {

@@ -11,6 +11,7 @@ struct AddPlanSheet: View {
     @State private var chosen: UUID?
 
     @State private var choosingFor: UUID?
+    @State private var chosenApps: Set<AppKey> = []
     @State private var saving = false
     @State private var failed = false
 
@@ -42,7 +43,7 @@ struct AddPlanSheet: View {
     var body: some View {
         if let id = choosingFor {
             if let plan = control.configuration.plans.first(where: { $0.id == id }), control.policy(for: id) == .block {
-                ChooseAppsView(control: control, planID: id, planName: plan.name) { dismiss() }
+                ChooseAppsView(control: control, planID: id, planName: plan.name, chosen: $chosenApps) { dismiss() }
                     .padding(20).frame(width: 440)
             } else {
                 Color.clear.frame(width: 440, height: 1).onAppear { dismiss() }

@@ -1,3 +1,4 @@
+import LeashCore
 import ServiceManagement
 import SwiftUI
 import UserNotifications
@@ -13,16 +14,34 @@ struct SetupView: View {
     @AppStorage(Self.postponedKey) private var postponed = false
     @AppStorage(Self.checklistKey) private var showsChecklist = false
     /// A skip counts as finished, so step 3 stays done at the next launch.
-    @AppStorage("setupSkippedPlan") private var skippedPlan = false
+    @AppStorage("setupSkippedPlan") private var savedSkip = false
     /// After the first Done, the login switch shows the real setting instead of turning it back on.
     @AppStorage("setupFinished") private var finishedBefore = false
     @Environment(\.dismissWindow) private var dismissWindow
     @State private var started = false
     @State private var choosingFor: UUID?
+    @State private var drafts = NetworkPlanDrafts()
+    @State private var chosenApps: Set<AppKey> = []
+    @State private var loginChoice: Bool?
+    @State private var notificationChoice: Bool?
+    #if DEBUG
+        @State private var demoSkip = false
+    #endif
+
+    private var skippedPlan: Bool {
+        #if DEBUG
+            if Demo.isOn { return demoSkip }
+        #endif
+        return savedSkip
+    }
+
+    private var notifyByDefault: Bool {
+        notifier.authorized ? notifier.switches.notify : !finishedBefore && notifier.authorization == .notDetermined
+    }
 
     private var done: [Bool] {
         [
-            control.setup.phase == .active, control.filterEnabled,
+            control.setup.phase == .active, control.filterCheck.health == .ok,
             skippedPlan || !control.configuration.plans.isEmpty,
         ]
     }
@@ -33,14 +52,17 @@ struct SetupView: View {
                 let plan = control.configuration.plans.first(where: { $0.id == choosingFor }),
                 done.allSatisfy({ $0 })
             {
-                ChooseAppsView(control: control, planID: plan.id, planName: plan.name) { self.choosingFor = nil }
-                    .id(plan.id)
+                ChooseAppsView(control: control, planID: plan.id, planName: plan.name, chosen: $chosenApps) {
+                    self.choosingFor = nil
+                }.id(plan.id)
             } else if done.allSatisfy({ $0 }) {
                 SetupDoneView(
                     glyph: control.status.glyph,
-                    openAtLogin: !finishedBefore || SMAppService.mainApp.status == .enabled,
-                    notify: notifier.authorized
-                        ? notifier.switches.notify : !finishedBefore && notifier.authorization == .notDetermined,
+                    openAtLogin: Binding(
+                        get: { loginChoice ?? (!finishedBefore || SMAppService.mainApp.status == .enabled) },
+                        set: { loginChoice = $0 }),
+                    wantsNotifications: Binding(
+                        get: { notificationChoice ?? notifyByDefault }, set: { notificationChoice = $0 }),
                     permissionDenied: notifier.authorization == .denied, done: finish)
             } else if !started, !showsChecklist, !control.setup.isStarted, !done.contains(true) {
                 WelcomeView(notNow: postpone) { started = true }
@@ -52,9 +74,17 @@ struct SetupView: View {
         .frame(width: 380)
         .fixedSize(horizontal: false, vertical: true)
         .onAppear { control.surface(.setup, visible: true) }
+        .onChange(of: notifyByDefault) { notificationChoice = nil }
         .onDisappear {
             control.surface(.setup, visible: false)
             choosingFor = nil
+            chosenApps = []
+            loginChoice = nil
+            notificationChoice = nil
+            #if DEBUG
+                demoSkip = false
+            #endif
+            drafts = NetworkPlanDrafts()
             showsChecklist = false
         }
     }
@@ -62,13 +92,15 @@ struct SetupView: View {
     private var checklist: some View {
         VStack(alignment: .leading, spacing: 16) {
             StepRow(
-                number: 1, title: "Turn on Leash in System Settings", doneTitle: "Leash is turned on", state: state(0)
+                number: 1, title: "Turn on Leash in System Settings", doneTitle: "The Leash extension is on",
+                state: state(0)
             ) {
                 ExtensionStep(setup: control.setup, later: postpone)
             }
             Divider()
             StepRow(
-                number: 2, title: "Allow Leash to filter network content", doneTitle: "Leash is allowed",
+                number: 2, title: control.filterEnabled ? "Connect to Leash" : "Allow Leash to filter network content",
+                doneTitle: "The filter is on and responding",
                 state: state(1)
             ) {
                 FilterStep(control: control, later: postpone)
@@ -82,9 +114,19 @@ struct SetupView: View {
                 PlanStep(
                     control: control,
                     marked: { id in
+                        chosenApps = []
                         if control.policy(for: id) == .block { choosingFor = id }
-                    }
-                ) { skippedPlan = true }
+                    },
+                    drafts: $drafts
+                ) {
+                    #if DEBUG
+                        if Demo.isOn {
+                            demoSkip = true
+                            return
+                        }
+                    #endif
+                    savedSkip = true
+                }
             }
         }
     }

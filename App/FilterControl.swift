@@ -12,7 +12,14 @@ final class FilterControl {
     private(set) var snapshot: FilterSnapshot?
     private(set) var snapshotTime: Date?
     /// Nil until the first snapshot call answers or fails.
-    private(set) var reachable: Bool?
+    private var connection = FilterConnection()
+    var reachable: Bool? { connection.reachable }
+    private(set) var removingExtension = false
+    var filterCheck: SetupCheck {
+        .filter(
+            configured: filterConfigured, enabled: filterEnabled,
+            extensionActive: setup.isChanging ? nil : setup.isActive, reachable: reachable)
+    }
     private(set) var configuration: FilterConfiguration
     private(set) var filterEnabled = false
     private(set) var turnedOffByLeash = false
@@ -51,6 +58,10 @@ final class FilterControl {
     var surfaceVisible: Bool { !visible.isEmpty }
     @ObservationIgnored private var sleeper: Task<Void, Never>?
     @ObservationIgnored private var lastExtensionCheck: Date?
+    #if DEBUG
+        @ObservationIgnored private var demoUnreachable =
+            Demo.isOn && CommandLine.arguments.contains("-LeashDemoUnreachable")
+    #endif
 
     var status: LeashStatus {
         LeashStatus(
@@ -102,6 +113,9 @@ final class FilterControl {
         }
         self.file = file
         storeProblem = problem
+        setup.didInstall = { [weak self] build in
+            self?.recheckConnection(installedBuild: build)
+        }
         setup.log = { [weak self] in self?.say($0) }
         if let problem { say(problem) }
     }
@@ -116,10 +130,13 @@ final class FilterControl {
             }
         #endif
         var remaining = arguments.dropFirst().makeIterator()
-        while let argument = remaining.next() {
+        commands: while let argument = remaining.next() {
             switch argument {
-            case "--activate": await setup.install()
-            case "--deactivate": await setup.uninstall()
+            case "--activate":
+                await setup.install()
+                guard setup.phase == .active else { break commands }
+            case "--deactivate":
+                guard await removeExtension() == nil, setup.phase == .notInstalled else { break commands }
             case "--enable": await setEnabled(true)
             case "--disable": await setEnabled(false)
             case "--ping": await ping()
@@ -225,8 +242,39 @@ final class FilterControl {
 
     // MARK: Filter
 
+    func retryConnection() async {
+        #if DEBUG
+            if Demo.isOn { demoUnreachable = false }
+        #endif
+        await refresh()
+    }
+
+    private func recheckConnection(installedBuild: String? = nil) {
+        connection.reset(installedBuild: installedBuild)
+        client.reconnect()
+        queries.reconnect()
+        sleeper?.cancel()
+    }
+
+    /// Confirm the switch from macOS before asking it to remove the provider.
+    func removeExtension() async -> ExtensionSetup.RemovalFailure? {
+        guard !removingExtension, !setup.isChanging else { return .requestFailed }
+        removingExtension = true
+        defer { removingExtension = false }
+        return await setup.uninstall {
+            await loadState()
+            guard !filterSettingsUnread else { return false }
+            if filterEnabled {
+                await setEnabled(false)
+                await loadState()
+            }
+            return !filterSettingsUnread && !filterEnabled
+        }
+    }
+
     /// Keeps the saved provider configuration, so turning the filter on doesn't reset packet filtering.
     func setEnabled(_ enabled: Bool) async {
+        guard !enabled || !removingExtension else { return }
         #if DEBUG
             if Demo.isOn {
                 filterEnabled = enabled
@@ -235,6 +283,7 @@ final class FilterControl {
             }
         #endif
         await managed {
+            guard !enabled || !self.removingExtension else { return }
             let manager = NEFilterManager.shared()
             do {
                 try await manager.loadFromPreferences()
@@ -247,6 +296,7 @@ final class FilterControl {
                 }
                 manager.isEnabled = enabled
                 try await manager.saveToPreferences()
+                if enabled && !self.filterEnabled { self.recheckConnection() }
                 self.filterEnabled = enabled
                 self.turnedOffByLeash = !enabled
                 self.filterConfigured = manager.providerConfiguration != nil
@@ -270,6 +320,7 @@ final class FilterControl {
             if Demo.isOn { return }
         #endif
         await managed {
+            guard !self.removingExtension else { return }
             let manager = NEFilterManager.shared()
             do {
                 try await manager.loadFromPreferences()
@@ -313,6 +364,7 @@ final class FilterControl {
                 return self.say("filter settings weren't read: \(error)")
             }
             self.filterSettingsUnread = false
+            if manager.isEnabled && !self.filterEnabled { self.recheckConnection() }
             self.filterEnabled = manager.isEnabled
             if manager.isEnabled { self.turnedOffByLeash = false }
             self.filterConfigured = manager.providerConfiguration != nil
@@ -336,25 +388,47 @@ final class FilterControl {
         now = Date()
         #if DEBUG
             if Demo.isOn {
+                let check = connection.beginCheck()
+                if demoUnreachable {
+                    _ = connection.finish(check, reachable: false)
+                    return
+                }
                 snapshot = Demo.snapshot(for: configuration, at: now)
                 snapshotTime = now
-                reachable = true
+                _ = connection.finish(check, reachable: true)
                 return await applyPendingUsed()
             }
         #endif
         if filterSettingsUnread { await loadState() }
+        let check = connection.beginCheck()
         do {
+            let verifiedService: UInt64?
+            if connection.expectedBuild != nil {
+                let reply = try await client.ping()
+                guard connection.accepts(reply, for: check) else { throw FilterClient.ClientError.noService }
+                verifiedService = client.generation
+            } else {
+                verifiedService = nil
+            }
             if client.needsResync, storeProblem == nil { try await send() }
+            guard connection.isCurrent(check) else { return }
             var snapshot = try await client.snapshot()
+            guard connection.isCurrent(check) else { return }
+            if let verifiedService, verifiedService != client.generation { throw FilterClient.ClientError.noService }
             // An extension with no configuration has nothing to lose, even to an empty one.
             if !snapshot.configured {
                 try await send()
+                guard connection.isCurrent(check) else { return }
                 snapshot = try await client.snapshot()
+                if let verifiedService, verifiedService != client.generation {
+                    throw FilterClient.ClientError.noService
+                }
             }
+            guard connection.finish(check, reachable: true) else { return }
             self.snapshot = snapshot
             snapshotTime = Date()
-            reachable = true
             await applyPendingUsed()
+            guard connection.isCurrent(check) else { return }
             // An approval made while Leash runs, or an update from elsewhere, shows once the extension answers.
             if setup.isActive != true { checkExtension() }
             let wanted = snapshot.planID != nil
@@ -364,7 +438,8 @@ final class FilterControl {
         } catch {
             // The extension may have been turned off, so its state is read again once on the way in.
             let wasReachable = reachable
-            reachable = false
+            guard connection.finish(check, reachable: false) else { return }
+            if connection.expectedBuild != nil { client.reconnect() }
             if wasReachable != false {
                 await setup.check()
             } else if setup.isActive == nil {
@@ -376,7 +451,6 @@ final class FilterControl {
 
     private func send() async throws {
         try await client.setConfiguration(configuration)
-        client.needsResync = false
     }
 
     // MARK: History
@@ -712,6 +786,17 @@ final class FilterControl {
             storeProblem = nil
             setAsideURL = nil
             saved()
+            if connection.expectedBuild != nil {
+                recheckConnection()
+                // Scripted launches have no poller to deliver the saved edit.
+                if scripted { await refresh() }
+                if reachable == true, !client.needsResync {
+                    say("configuration applied")
+                } else {
+                    say("configuration saved, waiting for the updated extension")
+                }
+                return
+            }
             try await send()
             say("configuration applied")
         } catch {

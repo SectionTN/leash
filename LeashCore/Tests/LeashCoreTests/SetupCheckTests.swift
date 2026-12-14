@@ -31,14 +31,111 @@ struct SetupCheckTests {
 
     @Test func leashTurnsOnOnlyOnceItIsInstalled() {
         #expect(
-            SetupCheck.filter(configured: true, enabled: true, extensionActive: true)
+            SetupCheck.filter(configured: true, enabled: true, extensionActive: true, reachable: true)
                 == SetupCheck(title: "Counting and blocking", detail: "On", health: .ok, action: .turnOff))
-        let off = SetupCheck.filter(configured: true, enabled: false, extensionActive: true)
+        let off = SetupCheck.filter(configured: true, enabled: false, extensionActive: true, reachable: false)
         #expect(off.detail == "Off")
         #expect(off.health == .problem)
         #expect(off.action == .turnOn)
-        #expect(SetupCheck.filter(configured: false, enabled: false, extensionActive: false).action == nil)
-        #expect(SetupCheck.filter(configured: nil, enabled: false, extensionActive: true).health == .checking)
+        #expect(
+            SetupCheck.filter(configured: false, enabled: false, extensionActive: false, reachable: nil).action == nil)
+        #expect(
+            SetupCheck.filter(configured: nil, enabled: false, extensionActive: true, reachable: nil).health
+                == .checking)
+    }
+
+    @Test func setupWaitsForALiveReplyAndAlwaysAllowsTurningTheFilterOff() {
+        for answer: Bool? in [nil, false, true] {
+            let row = SetupCheck.filter(configured: true, enabled: true, extensionActive: true, reachable: answer)
+            #expect(row.action == .turnOff)
+            #expect((row.health == .ok) == (answer == true))
+            #expect((row.health == .checking) == (answer == nil))
+        }
+    }
+
+    @Test func anOlderReplyCannotCompleteSetupDuringReplacement() {
+        let row = SetupCheck.filter(configured: true, enabled: true, extensionActive: nil, reachable: true)
+        #expect(row.health != .ok)
+        #expect(row.action == .turnOff)
+    }
+
+    @Test func aNewInstallationRequiresItsOwnServiceAndSnapshot() {
+        var connection = FilterConnection()
+        let old = connection.beginCheck()
+        connection.reset(installedBuild: "42")
+        let staleSnapshot = connection.finish(old, reachable: true)
+        #expect(!staleSnapshot)
+        #expect(connection.reachable == nil)
+        let next = connection.beginCheck()
+        let staleVersion = connection.accepts("Leash Filter 420", for: next)
+        #expect(!staleVersion)
+        let earlySnapshot = connection.finish(next, reachable: true)
+        #expect(!earlySnapshot)
+        let failedSnapshot = connection.finish(next, reachable: false)
+        #expect(failedSnapshot)
+        #expect(connection.reachable == false)
+        let retry = connection.beginCheck()
+        let newVersion = connection.accepts("Leash Filter 42", for: retry)
+        #expect(newVersion)
+        #expect(connection.reachable == false)
+        let newSnapshot = connection.finish(retry, reachable: true)
+        #expect(newSnapshot)
+        #expect(connection.reachable == true)
+        let lateFailure = connection.finish(next, reachable: false)
+        #expect(!lateFailure)
+        #expect(connection.reachable == true)
+    }
+
+    @Test func turningOnWaitsForANewSnapshotWithoutForgettingAnUpgrade() {
+        var connection = FilterConnection()
+        let before = connection.beginCheck()
+        let beforeEnabling = connection.finish(before, reachable: true)
+        #expect(beforeEnabling)
+        connection.reset()
+        #expect(connection.reachable == nil)
+        let earlierSnapshot = connection.finish(before, reachable: true)
+        #expect(!earlierSnapshot)
+        connection.reset(installedBuild: "12")
+        connection.reset()
+        #expect(connection.expectedBuild == "12")
+        let pending = connection.beginCheck()
+        let current = connection.beginCheck()
+        let earlierPing = connection.accepts("Leash Filter 12", for: pending)
+        #expect(!earlierPing)
+        let latestPing = connection.accepts("Leash Filter 12", for: current)
+        #expect(latestPing)
+        #expect(connection.expectedBuild == "12")
+        let confirmed = connection.finish(current, reachable: true)
+        #expect(confirmed)
+        #expect(connection.expectedBuild == nil)
+    }
+
+    @Test func anInterruptedUpgradeNeedsAnotherPingBeforeAcceptingASnapshot() {
+        for reset in [true, false] {
+            var connection = FilterConnection()
+            connection.reset(installedBuild: "12")
+            let first = connection.beginCheck()
+            let accepted = connection.accepts("Leash Filter 12", for: first)
+            #expect(accepted)
+            if reset {
+                connection.reset()
+                #expect(!connection.isCurrent(first))
+                let oldSnapshot = connection.finish(first, reachable: true)
+                #expect(!oldSnapshot)
+            } else {
+                let failed = connection.finish(first, reachable: false)
+                #expect(failed)
+            }
+            let retry = connection.beginCheck()
+            let unverified = connection.finish(retry, reachable: true)
+            #expect(!unverified)
+            #expect(connection.expectedBuild == "12")
+            let verified = connection.accepts("Leash Filter 12", for: retry)
+            #expect(verified)
+            let snapshot = connection.finish(retry, reachable: true)
+            #expect(snapshot)
+            #expect(connection.reachable == true)
+        }
     }
 
     @Test func countingReadsExactOrLow() {
