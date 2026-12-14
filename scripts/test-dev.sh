@@ -16,6 +16,7 @@ out=$2
 echo "$5" >> calls
 case "$5" in
   --activate) echo "leash: $ACTIVATION" > "$out" ;;
+  --deactivate) echo "leash: $REMOVAL" > "$out" ;;
   --ping)
     case $PING in
       missing) echo "leash: ping failed: 4099" > "$out" ;;
@@ -71,6 +72,12 @@ PING=retry
 [[ -e tried ]] || fail "missing version check"
 ACTIVATION='request completes after reboot'
 if "$dev" activate; then fail "activation still waiting on a reboot"; fi
+export REMOVAL='request failed: denied'
+if "$dev" deactivate; then fail "deactivation denied by macOS"; fi
+REMOVAL='request completes after reboot'
+if "$dev" deactivate; then fail "deactivation still waiting on a reboot"; fi
+REMOVAL='request completed'
+"$dev" deactivate
 RUNNING=yes
 "$dev" history
 if "$dev" configure '{}'; then fail "overwriting the open app's configuration"; fi
