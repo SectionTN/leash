@@ -212,7 +212,7 @@ public struct PlanHistory: Equatable, Sendable {
 public struct DayHistory: Equatable, Sendable {
     public let day: CalendarDay
     public let isToday: Bool
-    /// Every hour of the day in order, zero-filled: 23 or 25 on a clock change.
+    /// Every local hour of the day in order, including short and repeated hours.
     public let hours: [HourUsage]
     public let ranking: [RankLine]
 
@@ -222,24 +222,11 @@ public struct DayHistory: Equatable, Sendable {
     ) {
         let start = day.start(in: calendar)
         let end = day.adding(1).start(in: calendar)
-        var perHour: [Date: UsageTotals] = [:]
-        for hour in history.hours where hour.start >= start && hour.start < end {
-            let slot = calendar.dateInterval(of: .hour, for: hour.start)?.start ?? hour.start
-            let current = perHour[slot] ?? .zero
-            perHour[slot] = UsageTotals(
-                bytesIn: current.bytesIn.saturatingAdd(max(0, hour.totals.bytesIn)),
-                bytesOut: current.bytesOut.saturatingAdd(max(0, hour.totals.bytesOut)))
-        }
-        var hours: [HourUsage] = []
-        // A day has at most 25 hours.
-        for offset in 0..<25 {
-            guard let slot = calendar.date(byAdding: .hour, value: offset, to: start), slot < end else { break }
-            hours.append(HourUsage(start: slot, totals: perHour[slot] ?? .zero))
-        }
+        let request = HistoryRequest(planID: plan.id, from: start, to: end)
 
         self.day = day
         isToday = day == CalendarDay(now, calendar: calendar)
-        self.hours = hours
+        hours = HourlyHistory(request: request, history: history, now: end, calendar: calendar).hours
         if isToday, let snapshot, snapshot.planID == plan.id {
             ranking = RankLine.ranking(snapshot.apps.map { ($0.app, $0.today.total) })
         } else {

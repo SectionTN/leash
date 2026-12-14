@@ -37,7 +37,7 @@ struct HourlyChart: View {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 180)
             }
         }
-        .task(id: Input(hours: history.hours, currentHour: Calendar.leash.dateInterval(of: .hour, for: now)?.start)) {
+        .task(id: Input(hours: history.hours, currentHour: Calendar.leash.usageHour(containing: now)?.start)) {
             let (request, history, now) = (request, history, now)
             let result = await Task.detached(priority: .userInitiated) {
                 HourlyHistory(request: request, history: history, now: now, calendar: .leash)
@@ -74,7 +74,7 @@ struct HourlyChart: View {
     }
 
     private func move(_ step: Int, from hour: HourUsage, in series: HourlyHistory) -> KeyPress.Result {
-        selection = series.nearest(to: hour.start.addingTimeInterval(Double(step) * 3600))?.start
+        selection = series.nearest(to: hour.start, offsetBy: step)?.start
         return .handled
     }
 

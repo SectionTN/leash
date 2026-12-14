@@ -49,6 +49,68 @@ struct HourlyHistoryTests {
         #expect(history.hours.map(\.totals.total).reduce(0, +) == 142)
     }
 
+    @Test(arguments: [
+        ("2026-04-05", "2026-04-04 14:30", "01:30:00+10:30"),
+        ("2026-10-04", "2026-10-03 15:00", "02:30:00+11:00"),
+    ])
+    func distinctHoursSavedByAnOlderFilterStaySeparate(date: String, oldUTC: String, clock: String) throws {
+        let local = calendar("Australia/Lord_Howe")
+        let interval = try #require(local.dateInterval(of: .day, for: day(date, local)))
+        let request = HistoryRequest(planID: plan.id, from: interval.start, to: interval.end)
+        let first = day("\(date) 01:00", local)
+        let old = day(oldUTC, calendar("UTC"))
+        let change = old.addingTimeInterval(1800)
+        let saved = [
+            HourUsage(start: first, totals: UsageTotals(bytesIn: 11, bytesOut: 2)),
+            HourUsage(start: old, totals: UsageTotals(bytesIn: 25, bytesOut: 3)),
+            HourUsage(start: change, totals: UsageTotals(bytesIn: 7, bytesOut: 1)),
+        ]
+        let history = UsageHistory(hours: saved, apps: [], firstHour: first)
+        let series = HourlyHistory(request: request, history: history, now: interval.end, calendar: local)
+        #expect(series.nearest(to: first)?.totals.total == 13)
+        #expect(series.csv.contains("\(date)T\(clock),32,4,36\r\n"))
+        #expect(series.hours.map(\.totals.total).reduce(0, +) == 49)
+    }
+
+    @Test func aPartialHourEndsAtTheNextLocalHour() {
+        let local = calendar("Australia/Lord_Howe")
+        let from = day("2026-10-04", local)
+        let request = HistoryRequest(planID: plan.id, from: from, to: day("2026-10-05", local))
+        let empty = UsageHistory(hours: [], apps: [], firstHour: nil)
+        let partial = day("2026-10-04 02:30", local)
+        let next = day("2026-10-04 03:00", local)
+        let live = HourlyHistory(request: request, history: empty, now: partial, calendar: local)
+        #expect(live.hours.map(\.start) == [from, day("2026-10-04 01:00", local), partial])
+        let series = HourlyHistory(request: request, history: empty, now: request.to, calendar: local)
+        #expect(series.nearest(to: partial.addingTimeInterval(899))?.start == partial)
+        #expect(series.nearest(to: partial.addingTimeInterval(901))?.start == next)
+        #expect(series.nearest(to: next.addingTimeInterval(15 * 60))?.start == next)
+        #expect(series.nearest(to: partial, offsetBy: 1)?.start == next)
+        #expect(series.nearest(to: next, offsetBy: -1)?.start == partial)
+        #expect(series.nearest(to: from, offsetBy: -1) == series.hours.first)
+        #expect(series.nearest(to: request.to, offsetBy: 1) == series.hours.last)
+    }
+
+    @Test func aChangeInsideAnHourLeavesTwoShortBarsAndKeepsTheLastDay() throws {
+        let local = calendar("Pacific/Chatham")
+        let change = day("2026-09-26 14:00", calendar("UTC"))
+        let before = try #require(local.usageHour(containing: change.addingTimeInterval(-1)))
+        let after = try #require(local.usageHour(containing: change))
+        #expect(before.end == change)
+        #expect(after.start == change)
+        #expect(before.duration == 45 * 60)
+        #expect(after.duration == 15 * 60)
+
+        let start = day("2026-01-01", local)
+        let end = try #require(local.date(byAdding: .day, value: UsageLedger.retentionDays, to: start))
+        let request = HistoryRequest(planID: plan.id, from: start, to: end)
+        let history = HourlyHistory(
+            request: request, history: UsageHistory(hours: [], apps: [], firstHour: nil), now: end, calendar: local)
+        #expect(history.hours.last?.start == end.addingTimeInterval(-3600))
+        #expect(history.nearest(to: change, offsetBy: -1)?.start == before.start)
+        #expect(history.nearest(to: change, offsetBy: 1)?.start == after.end)
+    }
+
     @Test func aYearOfEmptyHoursIsBoundedAndSearchable() {
         let history = range("2026-01-01", "2027-01-01", now: "2027-01-03")
         #expect(history.hours.count == 365 * 24)

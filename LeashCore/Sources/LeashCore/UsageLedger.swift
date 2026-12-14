@@ -41,7 +41,7 @@ public struct UsageLedger: Equatable, Codable, Sendable {
     public mutating func record(
         app: AppKey, planID: UUID, bytesIn: Bytes, bytesOut: Bytes, at date: Date, calendar: Calendar
     ) {
-        let hourStart = calendar.dateInterval(of: .hour, for: date)?.start ?? date
+        let hourStart = calendar.usageHour(containing: date)?.start ?? date
         let bucket = Bucket(app: app, planID: planID, hourStart: hourStart)
         buckets[bucket, default: .zero].add(UsageTotals(bytesIn: max(0, bytesIn), bytesOut: max(0, bytesOut)))
     }

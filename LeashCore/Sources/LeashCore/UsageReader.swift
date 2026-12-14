@@ -10,8 +10,8 @@ public enum UsageReaderError: Error, Equatable {
 
 /// Reads saved usage on its own query-only connection, so a request never waits on the archive's lock.
 public final class UsageReader: Sendable {
-    /// The store's whole retention, plus the hour a clock change can add.
-    static let longestRange = Double(UsageLedger.retentionDays) * 86_400 + 3_600
+    /// A clock change can repeat two hours within the retention period, as at Troll Station.
+    static let longestRange = Double(UsageLedger.retentionDays) * 86_400 + 2 * 3_600
 
     private let url: URL?
     /// Opened on the first request and dropped after any error, so the next request opens it again.
