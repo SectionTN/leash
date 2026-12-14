@@ -12,7 +12,7 @@ import Synchronization
 
     private var connection: NSXPCConnection?
     /// Numbers each connection, so a late handler from an old one never drops a newer one at the same address.
-    private var generation: UInt64 = 0
+    private(set) var generation: UInt64 = 0
     /// True until the configuration reaches a fresh connection, or after a send the extension may have missed.
     var needsResync = true
 
@@ -24,6 +24,7 @@ import Synchronization
         let json = try JSONEncoder.leash.encode(configuration)
         let refusal: String? = try await call { service, reply in service.setConfiguration(json, reply: reply) }
         if let refusal { throw ClientError.refused(refusal) }
+        needsResync = false
     }
 
     func snapshot() async throws -> FilterSnapshot {
@@ -46,7 +47,7 @@ import Synchronization
     ) async throws -> Value {
         let connection = try currentConnection()
         let id = generation
-        return try await withCheckedThrowingContinuation { continuation in
+        let value: Value = try await withCheckedThrowingContinuation { continuation in
             let once = ResumeOnce(continuation)
             let proxy = connection.remoteObjectProxyWithErrorHandler { @Sendable [weak self] error in
                 once.resume(throwing: error)
@@ -67,6 +68,8 @@ import Synchronization
                 timeout.cancel()
             }
         }
+        guard self.connection === connection, generation == id else { throw ClientError.noService }
+        return value
     }
 
     private static let timeout = Duration.seconds(5)
@@ -98,6 +101,11 @@ import Synchronization
         guard let connection, id == generation else { return }
         connection.invalidate()
         self.connection = nil
+        needsResync = true
+    }
+
+    func reconnect() {
+        drop(generation)
         needsResync = true
     }
 }

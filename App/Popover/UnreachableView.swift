@@ -24,7 +24,7 @@ struct UnreachableView: View {
                         + "Blocking may still be on, using your last settings.")
             } actions: {
                 VStack(spacing: 8) {
-                    Button("Try Again") { Task { await control.refresh() } }
+                    Button("Try Again") { Task { await control.retryConnection() } }
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                     HStack {

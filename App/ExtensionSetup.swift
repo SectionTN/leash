@@ -11,6 +11,10 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
         case properties, activation, deactivation
     }
 
+    enum RemovalFailure {
+        case switchUnconfirmed, requestFailed
+    }
+
     private(set) var phase = Phase.unknown
     /// The version macOS runs. Nil until a check finds the extension on.
     private(set) var version: BundleVersion?
@@ -21,7 +25,8 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
     /// An install or a removal is under way, approval included, whichever window started it.
     private(set) var isChanging = false
     @ObservationIgnored var log: (String) -> Void = { _ in }
-    @ObservationIgnored private var pending: CheckedContinuation<Void, Never>?
+    @ObservationIgnored var didInstall: (String?) -> Void = { _ in }
+    @ObservationIgnored private var pending: CheckedContinuation<Bool, Never>?
     @ObservationIgnored private var kind = Kind.properties
     /// The request whose answer is awaited, so a late answer to an older one changes nothing.
     @ObservationIgnored private var current: OSSystemExtensionRequest?
@@ -32,6 +37,7 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
 
     /// Asks macOS which versions of the extension it knows, so a relaunch shows the real state.
     func check() async {
+        guard !isChanging else { return }
         await submit(.propertiesRequest(forExtensionWithIdentifier: LeashIDs.filterBundleID, queue: .main), .properties)
     }
 
@@ -44,14 +50,16 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
         await submit(.activationRequest(forExtensionWithIdentifier: LeashIDs.filterBundleID, queue: .main), .activation)
     }
 
-    /// Waits for a state check in flight, as install does.
-    func uninstall() async {
-        guard !isChanging else { return log("a request is already running") }
+    /// Wait for any pending check before confirming that the filter is off.
+    func uninstall(confirmFilterOff: () async -> Bool) async -> RemovalFailure? {
+        guard !isChanging else { return .requestFailed }
         isChanging = true
         defer { isChanging = false }
         while pending != nil, kind == .properties { try? await Task.sleep(for: .milliseconds(100)) }
-        await submit(
+        guard await confirmFilterOff() else { return .switchUnconfirmed }
+        let accepted = await submit(
             .deactivationRequest(forExtensionWithIdentifier: LeashIDs.filterBundleID, queue: .main), .deactivation)
+        return accepted ? nil : .requestFailed
     }
 
     #if DEBUG
@@ -63,18 +71,24 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
     #endif
 
     /// One request at a time, so a second click can't leave the first one waiting forever.
-    private func submit(_ request: OSSystemExtensionRequest, _ kind: Kind) async {
+    @discardableResult private func submit(_ request: OSSystemExtensionRequest, _ kind: Kind) async -> Bool {
         #if DEBUG
-            if Demo.isOn { return log("the demo sends macOS nothing") }
+            if Demo.isOn {
+                log("the demo sends macOS nothing")
+                return false
+            }
         #endif
-        guard pending == nil else { return log("a request is already running") }
+        guard pending == nil else {
+            log("a request is already running")
+            return false
+        }
         self.kind = kind
         // An update keeps the running extension, so it stays active while macOS replaces it.
         if kind == .activation, phase != .active { phase = .installing }
         current = request
         serial += 1
         if kind == .properties { giveUp(on: serial, after: Self.checkTimeout) }
-        await withCheckedContinuation { continuation in
+        return await withCheckedContinuation { continuation in
             pending = continuation
             request.delegate = self
             OSSystemExtensionManager.shared.submitRequest(request)
@@ -82,10 +96,10 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
         }
     }
 
-    private func finish(_ message: String?, _ next: Phase?) {
+    private func finish(_ message: String?, _ next: Phase?, succeeded: Bool = true) {
         if let message { log(message) }
         if let next { phase = next }
-        pending?.resume()
+        pending?.resume(returning: succeeded)
         pending = nil
         current = nil
         timeout?.cancel()
@@ -97,7 +111,7 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
         timeout = Task { [weak self] in
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled, let self, self.serial == request, self.pending != nil else { return }
-            self.finish("extension state check got no answer", nil)
+            self.finish("extension state check got no answer", nil, succeeded: false)
         }
     }
 
@@ -163,13 +177,13 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
             switch (kind, result) {
             // A state check is answered by the properties it found, so finishing it changes no state.
             case (.properties, _): finish(nil, nil)
+            case (_, .willCompleteAfterReboot): finish("request completes after reboot", .needsRestart)
             case (.deactivation, _):
                 version = nil
                 finish("request completed", .notInstalled)
-            case (_, .willCompleteAfterReboot): finish("request completes after reboot", .needsRestart)
             default:
-                // macOS now runs the copy inside this app.
                 version = Self.embeddedVersion
+                didInstall(version?.build)
                 finish("request completed", .active)
             }
         }
@@ -182,9 +196,11 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
         MainActor.assumeIsolated {
             guard isCurrent(id) else { return }
             switch kind {
-            case .properties: finish("extension state unknown: \(details)", phase == .unknown ? .notInstalled : nil)
-            case .activation: finish("request failed: \(details)", wrongFolder ? .wrongFolder : .failed(details))
-            case .deactivation: finish("request failed: \(details)", nil)
+            case .properties:
+                finish("extension state unknown: \(details)", phase == .unknown ? .notInstalled : nil, succeeded: false)
+            case .activation:
+                finish("request failed: \(details)", wrongFolder ? .wrongFolder : .failed(details), succeeded: false)
+            case .deactivation: finish("request failed: \(details)", nil, succeeded: false)
             }
         }
     }

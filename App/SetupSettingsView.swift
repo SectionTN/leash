@@ -11,13 +11,13 @@ struct SetupSettingsView: View {
     @State private var removing = false
     @State private var copying = false
     @State private var confirmingRemoval = false
-    @State private var removalFailed = false
+    @State private var removalFailure: ExtensionSetup.RemovalFailure?
 
     private var checks: [SetupCheck] {
         let active = control.setup.isActive
         return [
             .installation(control.setup.phase, version: control.setup.version),
-            .filter(configured: control.filterConfigured, enabled: control.filterEnabled, extensionActive: active),
+            control.filterCheck,
             .counting(control.snapshot, reachable: control.reachable),
             .connection(reachable: control.reachable, extensionActive: active),
         ]
@@ -32,7 +32,8 @@ struct SetupSettingsView: View {
         switch action {
         case .openSystemSettings, .showInFinder: false
         case .install, .reinstall, .installAgain: extensionRequestRunning
-        case .turnOn, .turnOff, .retryCounting, .retryConnection: running.contains(action)
+        case .turnOn, .retryCounting: running.contains(action) || control.removingExtension
+        case .turnOff, .retryConnection: running.contains(action)
         }
     }
 
@@ -62,10 +63,18 @@ struct SetupSettingsView: View {
         .formStyle(.grouped)
         .scrollDisabled(true)
         .fixedSize(horizontal: false, vertical: true)
-        .alert("Leash couldn't turn itself off", isPresented: $removalFailed) {
+        .alert(
+            "Leash couldn't remove the extension",
+            isPresented: Binding(
+                get: { removalFailure != nil }, set: { if !$0 { removalFailure = nil } })
+        ) {
             Button("OK") {}
         } message: {
-            Text("It's still counting and blocking, so it stayed in System Settings. Try again, or turn it off there.")
+            if removalFailure == .switchUnconfirmed {
+                Text("Leash couldn't confirm the filter is off. Turn it off in System Settings, then try again.")
+            } else {
+                Text("macOS didn't accept the removal request. Try again and approve the request when asked.")
+            }
         }
     }
 
@@ -158,7 +167,7 @@ struct SetupSettingsView: View {
                 await control.refresh()
             }
         case .retryConnection:
-            run(action) { await control.refresh() }
+            run(action) { await control.retryConnection() }
         }
     }
 
@@ -184,12 +193,7 @@ struct SetupSettingsView: View {
     private func remove() {
         removing = true
         Task {
-            if control.filterEnabled { await control.setEnabled(false) }
-            if control.filterEnabled {
-                removalFailed = true
-            } else {
-                await control.setup.uninstall()
-            }
+            removalFailure = await control.removeExtension()
             removing = false
         }
     }

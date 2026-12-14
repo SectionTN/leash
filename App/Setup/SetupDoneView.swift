@@ -5,23 +5,10 @@ import SwiftUI
 struct SetupDoneView: View {
     /// The icon the menu bar shows right now, so the user looks for what is really there.
     let glyph: MenuBarGlyph
-    let notify: Bool
+    @Binding var openAtLogin: Bool
+    @Binding var wantsNotifications: Bool
     let permissionDenied: Bool
     let done: (_ openAtLogin: Bool, _ notify: Bool) -> Void
-    @State private var openAtLogin: Bool
-    @State private var wantsNotifications: Bool
-
-    init(
-        glyph: MenuBarGlyph, openAtLogin: Bool, notify: Bool, permissionDenied: Bool,
-        done: @escaping (Bool, Bool) -> Void
-    ) {
-        self.glyph = glyph
-        self.notify = notify
-        self.permissionDenied = permissionDenied
-        self.done = done
-        _openAtLogin = State(initialValue: openAtLogin)
-        _wantsNotifications = State(initialValue: notify)
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -47,7 +34,6 @@ struct SetupDoneView: View {
             }
             .toggleStyle(.switch)
             .disabled(permissionDenied)
-            .onChange(of: notify) { _, value in wantsNotifications = value }
             HStack {
                 Spacer()
                 Button("Done") { done(openAtLogin, wantsNotifications) }

@@ -61,7 +61,9 @@ struct StatusMessageView: View {
 
     /// The three setup steps with their state, and the way back into the setup window.
     private var setup: some View {
-        let done = [control.setup.phase == .active, control.filterEnabled, !control.configuration.plans.isEmpty]
+        let done = [
+            control.setup.phase == .active, control.filterCheck.health == .ok, !control.configuration.plans.isEmpty,
+        ]
         let steps = ["Turn on Leash in System Settings", "Allow Leash to filter network content", "Add your data plan"]
         return VStack(alignment: .leading, spacing: 10) {
             Text("Finish setting up Leash").font(.headline)

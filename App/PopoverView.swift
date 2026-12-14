@@ -7,6 +7,7 @@ struct PopoverView: View {
     let close: () -> Void
     let quit: () -> Void
     @State private var choosingFor: UUID?
+    @State private var chosenApps: Set<AppKey> = []
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -18,13 +19,16 @@ struct PopoverView: View {
             if let id = choosingFor, control.policy(for: id) == .block,
                 let plan = control.configuration.plans.first(where: { $0.id == id })
             {
-                ChooseAppsView(control: control, planID: id, planName: plan.name) { choosingFor = nil }
+                ChooseAppsView(control: control, planID: id, planName: plan.name, chosen: $chosenApps) {
+                    choosingFor = nil
+                }
             } else {
                 switch control.status {
                 case .onPlan(let digest): OnPlanView(digest: digest, control: control, actions: actions)
                 case .paused(let pause): PausedView(pause: pause, control: control, actions: actions)
                 case .notPlan(let network):
                     NotPlanView(network: network, control: control, actions: actions) { id in
+                        chosenApps = []
                         if control.policy(for: id) == .block { choosingFor = id }
                     }.id(network)
                 case .loading: CheckingView(checking: false, actions: actions)
