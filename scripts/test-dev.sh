@@ -20,13 +20,15 @@ case "$5" in
   --ping)
     case $PING in
       missing) echo "leash: ping failed: 4099" > "$out" ;;
-      stale) echo 'leash: ping: Leash Filter 120' > "$out" ;;
+      build-only) echo 'leash: ping: Leash Filter 12' > "$out" ;;
+      stale) echo 'leash: ping: Leash Filter 1.1 (120)' > "$out" ;;
+      previous) echo 'leash: ping: Leash Filter 1.0 (12)' > "$out" ;;
       retry)
         if [[ ! -e tried ]]; then
           touch tried
-          echo 'leash: ping failed: 4099' > "$out"
+          echo 'leash: ping: Leash Filter 1.0 (12)' > "$out"
         else
-          echo 'leash: ping: Leash Filter 12' > "$out"
+          echo 'leash: ping: Leash Filter 1.1 (12)' > "$out"
         fi ;;
     esac ;;
   --disable)
@@ -47,7 +49,15 @@ case "$*" in
 esac
 exec /usr/bin/mktemp "$@"
 MOCK
-printf '%s\n' '#!/bin/bash' 'echo 12' > bin/plutil
+cat > bin/plutil <<'MOCK'
+#!/bin/bash
+[[ $1 == -extract && $6 == "$PWD/Leash.app/Contents/Library/SystemExtensions/me.sectiontn.leash.filter.systemextension/Contents/Info.plist" ]] || exit 1
+case $2 in
+  CFBundleShortVersionString) echo "${RELEASE-1.1}" ;;
+  CFBundleVersion) echo "${BUILD-12}" ;;
+  *) exit 1 ;;
+esac
+MOCK
 printf '%s\n' '#!/bin/bash' 'echo signal >> calls' > bin/pkill
 cat > bin/pgrep <<'MOCK'
 #!/bin/bash
@@ -65,11 +75,20 @@ dev=scripts/dev.sh
 fail() { echo "Failed: $*" >&2; exit 1; }
 
 if "$dev" activate; then fail "activation without a reachable service"; fi
+PING=build-only
+if "$dev" activate; then fail "activation accepted a build without a release"; fi
+PING=previous
+if "$dev" activate; then fail "activation accepted the same build from an older release"; fi
+[[ $("$dev" ping) == 'leash: ping: Leash Filter 1.0 (12)' ]] || fail "cannot query the old version before an upgrade"
 PING=stale
 if "$dev" activate; then fail "activation with a different build"; fi
+: > calls
+if RELEASE='' "$dev" activate; then fail "activation without a release"; fi
+if BUILD='' "$dev" activate; then fail "activation without a build"; fi
+[[ ! -s calls ]] || fail "activation started with incomplete version information"
 PING=retry
 "$dev" activate
-[[ -e tried ]] || fail "missing version check"
+[[ $(grep -cx -- '--ping' calls) == 2 ]] || fail "expected one retry after the wrong release answered"
 ACTIVATION='request completes after reboot'
 if "$dev" activate; then fail "activation still waiting on a reboot"; fi
 export REMOVAL='request failed: denied'
