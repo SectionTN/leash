@@ -31,8 +31,14 @@ struct TrafficMeterTests {
             proto: 1, local: local, localPort: 0, remote: remote, remotePort: 0, ipLength: bytes, direction: .inbound)
     }
 
+    private func packetMeter() -> TrafficMeter {
+        var meter = TrafficMeter()
+        meter.packetsActive = true
+        return meter
+    }
+
     @Test func aDrainFinishesAccountingBeforeTheNextDrainWhilePacketsStillArrive() {
-        let shared = SharedMeter()
+        let shared = SharedMeter(packetMeter())
         let packet = icmp(100)
         shared.withMeter { $0.record(packet, at: Date()) }
         DispatchQueue.concurrentPerform(iterations: 100) { _ in
@@ -44,7 +50,7 @@ struct TrafficMeterTests {
     }
 
     @Test func packetsBeforeTheLinkGoToTheApp() {
-        var meter = TrafficMeter()
+        var meter = packetMeter()
         meter.record(tcp(out: 60), at: t0)
         meter.link(key, flow: flowA, app: claude, at: t0 + 0.01)
         meter.record(tcp(in: 1500), at: t0 + 0.02)
@@ -53,7 +59,7 @@ struct TrafficMeterTests {
     }
 
     @Test func unlinkedBytesGoToOtherAfterTheGrace() {
-        var meter = TrafficMeter()
+        var meter = packetMeter()
         meter.record(tcp(in: 700), at: t0)
         #expect(meter.drain(at: t0 + 1) == [:])
         #expect(meter.drain(at: t0 + 6) == [.other: UsageTotals(bytesIn: 700, bytesOut: 0)])
@@ -62,7 +68,7 @@ struct TrafficMeterTests {
     }
 
     @Test func aLateLinkCannotMoveEarlierTrafficToAnotherPlan() {
-        var meter = TrafficMeter()
+        var meter = packetMeter()
         meter.record(tcp(in: 700), at: t0)
         let previous = meter.drain(at: t0 + 1, includingUnlinked: true)
         meter.link(key, flow: flowA, app: dia, at: t0 + 2)
@@ -72,13 +78,13 @@ struct TrafficMeterTests {
     }
 
     @Test func icmpGoesStraightToOther() {
-        var meter = TrafficMeter()
+        var meter = packetMeter()
         meter.record(icmp(84), at: t0)
         #expect(meter.drain(at: t0) == [.other: UsageTotals(bytesIn: 84, bytesOut: 0)])
     }
 
     @Test func linkAfterCloseInsideTheGraceStillAttributes() {
-        var meter = TrafficMeter()
+        var meter = packetMeter()
         meter.record(tcp(out: 300), at: t0)
         meter.record(tcp(in: 900), at: t0 + 0.1)
         meter.close(flow: flowA, at: t0 + 0.2)
@@ -89,7 +95,7 @@ struct TrafficMeterTests {
     }
 
     @Test func trailingPacketsAfterCloseStillCountForTheApp() {
-        var meter = TrafficMeter()
+        var meter = packetMeter()
         meter.link(key, flow: flowA, app: claude, at: t0)
         meter.close(flow: flowA, at: t0 + 1)
         meter.record(tcp(in: 52), at: t0 + 2)
@@ -97,7 +103,7 @@ struct TrafficMeterTests {
     }
 
     @Test func aReusedKeyAfterTheCloseGraceIsANewConnection() {
-        var meter = TrafficMeter()
+        var meter = packetMeter()
         meter.link(key, flow: flowA, app: claude, at: t0)
         meter.close(flow: flowA, at: t0 + 1)
         meter.record(tcp(in: 100), at: t0 + 20)
@@ -106,7 +112,7 @@ struct TrafficMeterTests {
     }
 
     @Test func aForgottenFlowsConnectionKeepsItsAppWhileBusy() {
-        var meter = TrafficMeter()
+        var meter = packetMeter()
         meter.link(key, flow: flowA, app: claude, at: t0)
         meter.forgetAllFlows()
         meter.recordFlowTotals(flow: flowA, bytesIn: 500, bytesOut: 0)
@@ -115,7 +121,7 @@ struct TrafficMeterTests {
     }
 
     @Test func aForgottenFlowsConnectionIsEvictedOnceIdle() {
-        var meter = TrafficMeter()
+        var meter = packetMeter()
         meter.link(key, flow: flowA, app: claude, at: t0)
         meter.forgetAllFlows()
         #expect(meter.drain(at: t0 + 200) == [:])
@@ -125,7 +131,7 @@ struct TrafficMeterTests {
     }
 
     @Test func udpTwoFlowsOfOneAppOnOnePort() {
-        var meter = TrafficMeter()
+        var meter = packetMeter()
         meter.link(.udp(localPort: 5353), flow: flowA, app: dia, at: t0)
         meter.link(.udp(localPort: 5353), flow: flowB, app: dia, at: t0)
         meter.record(udp(port: 5353, in: 100), at: t0 + 1)
@@ -135,7 +141,7 @@ struct TrafficMeterTests {
     }
 
     @Test func udpPortReusedByAnotherApp() {
-        var meter = TrafficMeter()
+        var meter = packetMeter()
         meter.link(.udp(localPort: 53696), flow: flowA, app: dia, at: t0)
         meter.record(udp(port: 53696, in: 100), at: t0 + 1)
         meter.link(.udp(localPort: 53696), flow: flowB, app: claude, at: t0 + 2)
@@ -161,6 +167,135 @@ struct TrafficMeterTests {
         meter.recordFlowTotals(flow: flowA, bytesIn: 1_000, bytesOut: 100)
         meter.recordFlowTotals(flow: flowA, bytesIn: 5_000, bytesOut: 300)
         #expect(meter.drain(at: t0 + 1)[claude] == UsageTotals(bytesIn: 5_000, bytesOut: 300))
+    }
+
+    @Test func olderStatisticsCannotCountTheSameBytesAgain() {
+        var meter = TrafficMeter()
+        meter.link(key, flow: flowA, app: claude, at: t0)
+        meter.recordFlowTotals(flow: flowA, bytesIn: 5_000, bytesOut: 200)
+        meter.recordFlowTotals(flow: flowA, bytesIn: 2_000, bytesOut: 300)
+        meter.recordFlowTotals(flow: flowA, bytesIn: 5_000, bytesOut: 100)
+        meter.recordFlowTotals(flow: flowA, bytesIn: 5_100, bytesOut: 310)
+        #expect(meter.drain(at: t0 + 1)[claude] == UsageTotals(bytesIn: 5_100, bytesOut: 310))
+    }
+
+    @Test func aShortFlowCanReportItsOnlyBytesAtClose() {
+        var meter = TrafficMeter()
+        let final = UsageTotals(bytesIn: 65_536, bytesOut: 480)
+        meter.opened(flow: flowA, app: claude)
+        meter.link(key, flow: flowA, app: claude, at: t0)
+        meter.close(flow: flowA, at: t0 + 0.1, final: final)
+        meter.close(flow: flowA, at: t0 + 0.2, final: final)
+        meter.recordFlowTotals(flow: flowA, bytesIn: 90_000, bytesOut: 550)
+        #expect(meter.drain(at: t0 + 1) == [claude: final])
+    }
+
+    @Test func aLateLinkCannotMoveAClosedFlowsBytesToAnotherPlan() {
+        var meter = TrafficMeter()
+        meter.opened(flow: flowA, app: claude)
+        _ = meter.drain(at: t0 + 1, includingUnlinked: true)
+        meter.link(key, flow: flowA, app: claude, at: t0 + 2)
+        meter.close(flow: flowA, at: t0 + 3, final: UsageTotals(bytesIn: 4_000, bytesOut: 20))
+        #expect(meter.drain(at: t0 + 4).isEmpty)
+    }
+
+    @Test func aCloseBeforeBindingCannotLeaveAFlowCountingLaterReports() {
+        var meter = TrafficMeter()
+        meter.opened(flow: flowA, app: claude)
+        meter.close(flow: flowA, at: t0 + 1, final: UsageTotals(bytesIn: 900, bytesOut: 70))
+        meter.link(key, flow: flowA, app: claude, at: t0 + 2)
+        meter.recordFlowTotals(flow: flowA, bytesIn: 1_000, bytesOut: 100)
+        #expect(meter.drain(at: t0 + 3).isEmpty)
+    }
+
+    @Test func aCloseAddsOnlyTheRemainingBytesInEachDirection() {
+        var meter = TrafficMeter()
+        meter.link(key, flow: flowA, app: claude, at: t0)
+        meter.recordFlowTotals(flow: flowA, bytesIn: 5_000, bytesOut: 500)
+        #expect(meter.drain(at: t0 + 1)[claude] == UsageTotals(bytesIn: 5_000, bytesOut: 500))
+        meter.close(flow: flowA, at: t0 + 2, final: UsageTotals(bytesIn: 4_900, bytesOut: 600))
+        #expect(meter.drain(at: t0 + 3)[claude] == UsageTotals(bytesIn: 0, bytesOut: 100))
+    }
+
+    @Test func aCloseCannotReplacePacketCountsOrCountAnUnknownFlow() {
+        var meter = TrafficMeter()
+        let final = UsageTotals(bytesIn: 2_000, bytesOut: 100)
+        meter.packetsActive = true
+        meter.link(key, flow: flowA, app: claude, at: t0)
+        meter.close(flow: flowA, at: t0 + 1, final: final)
+        meter.record(tcp(in: 300), at: t0 + 1.1)
+        meter.packetsActive = false
+        meter.close(flow: flowB, at: t0 + 2, final: final)
+        meter.link(key, flow: flowB, app: dia, at: t0 + 2.1)
+        #expect(meter.drain(at: t0 + 3) == [claude: UsageTotals(bytesIn: 300, bytesOut: 0)])
+    }
+
+    @Test func switchingCountersRequiresANewBaselineEvenWithoutLinkedPackets() {
+        var meter = TrafficMeter()
+        meter.link(key, flow: flowA, app: claude, at: t0)
+        meter.packetsActive = true
+        meter.packetsActive = false
+        meter.close(flow: flowA, at: t0 + 1, final: UsageTotals(bytesIn: 3_000, bytesOut: 100))
+        #expect(meter.drain(at: t0 + 2).isEmpty)
+    }
+
+    @Test(arguments: [100, 400] as [Bytes])
+    func aDelayedReportCannotMakeTheCloseCountPacketsAgain(reported: Bytes) {
+        var meter = TrafficMeter()
+        meter.link(key, flow: flowA, app: claude, at: t0)
+        meter.recordFlowTotals(flow: flowA, bytesIn: 100, bytesOut: 0)
+        #expect(meter.drain(at: t0 + 1)[claude]?.bytesIn == 100)
+        meter.packetsActive = true
+        meter.record(tcp(in: 800), at: t0 + 2)
+        meter.packetsActive = false
+        meter.recordFlowTotals(flow: flowA, bytesIn: reported, bytesOut: 0)
+        meter.close(flow: flowA, at: t0 + 3, final: UsageTotals(bytesIn: 900, bytesOut: 0))
+        #expect(meter.drain(at: t0 + 4)[claude]?.bytesIn == 800)
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func aNewFlowInFallbackCanReuseAUDPPort(previousClosed: Bool, latePacket: Bool) {
+        var meter = TrafficMeter()
+        meter.packetsActive = true
+        let port = ConnectionKey.udp(localPort: 5353)
+        meter.link(port, flow: flowA, app: dia, at: t0)
+        meter.record(udp(port: 5353, in: 100), at: t0 + 1)
+        if previousClosed { meter.close(flow: flowA, at: t0 + 1.1) }
+        meter.packetsActive = false
+        meter.opened(flow: flowB, app: dia)
+        if latePacket {
+            meter.record(udp(port: 5353, in: 520), at: t0 + 1.5)
+        }
+        meter.link(port, flow: flowB, app: dia, at: t0 + 2)
+        meter.close(flow: flowB, at: t0 + 3, final: UsageTotals(bytesIn: 520, bytesOut: 60))
+        #expect(meter.drain(at: t0 + 4)[dia] == UsageTotals(bytesIn: 620, bytesOut: 60))
+    }
+
+    @Test func aPacketDuringTheCloseGraceCannotCountAgainOnAReusedUDPPort() {
+        var meter = packetMeter()
+        let port = ConnectionKey.udp(localPort: 5353)
+        meter.link(port, flow: flowA, app: dia, at: t0)
+        meter.close(flow: flowA, at: t0 + 1)
+        meter.record(udp(port: 5353, in: 520), at: t0 + 2)
+        meter.packetsActive = false
+        meter.opened(flow: flowB, app: claude)
+        meter.link(port, flow: flowB, app: claude, at: t0 + 3)
+        meter.close(flow: flowB, at: t0 + 4, final: UsageTotals(bytesIn: 520, bytesOut: 0))
+        #expect(meter.drain(at: t0 + 5).values.map(\.total).reduce(0, +) == 520)
+    }
+
+    @Test func statisticsNeverMoveEarlierUsageAcrossAPlanChangeOrPause() {
+        var meter = TrafficMeter()
+        meter.link(key, flow: flowA, app: claude, at: t0)
+        meter.recordFlowTotals(flow: flowA, bytesIn: 100, bytesOut: 20)
+        #expect(meter.drain(at: t0 + 1, includingUnlinked: true)[claude]?.total == 120)
+        meter.recordFlowTotals(flow: flowA, bytesIn: 100, bytesOut: 20)
+        meter.recordFlowTotals(flow: flowA, bytesIn: 500, bytesOut: 160)
+        #expect(meter.drain(at: t0 + 2).isEmpty)
+        meter.recordFlowTotals(flow: flowA, bytesIn: 600, bytesOut: 170)
+        #expect(meter.drain(at: t0 + 3, includingUnlinked: true)[claude]?.total == 110)
+        meter.close(flow: flowA, at: t0 + 4, final: UsageTotals(bytesIn: 900, bytesOut: 190))
+        #expect(meter.drain(at: t0 + 5).isEmpty)
     }
 
     @Test func statisticsForAnUnknownFlowAreIgnored() {
@@ -202,7 +337,7 @@ struct TrafficMeterTests {
     }
 
     @Test func concurrentRecordsSumExactly() async {
-        let shared = SharedMeter()
+        let shared = SharedMeter(packetMeter())
         let (key, flow, app, start, packet) = (key, flowA, claude, t0, tcp(in: 100))
         shared.withMeter { $0.link(key, flow: flow, app: app, at: start) }
         await withTaskGroup(of: Void.self) { group in

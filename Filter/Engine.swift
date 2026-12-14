@@ -135,7 +135,12 @@ final class Engine: @unchecked Sendable {
 
     /// A server can send without waiting for an outbound byte, so keep the flow from the start.
     func watching(_ flow: NEFilterSocketFlow, owner: FlowOwner) {
-        locked { registry.register(flow, id: flow.identifier, owner: owner) }
+        locked {
+            registry.register(flow, id: flow.identifier, owner: owner)
+            if case .app(let app) = owner {
+                meter.withMeter { $0.opened(flow: flow.identifier, app: app) }
+            }
+        }
     }
 
     /// An unidentified flow or a socket with no local port stays under Other.
@@ -149,10 +154,10 @@ final class Engine: @unchecked Sendable {
         meter.withMeter { $0.recordFlowTotals(flow: id, bytesIn: bytesIn, bytesOut: bytesOut) }
     }
 
-    func closed(_ id: FlowID) {
+    func closed(_ id: FlowID, final: UsageTotals) {
         let now = Date()
         _ = locked { registry.remove(id: id) }
-        meter.withMeter { $0.close(flow: id, at: now) }
+        meter.withMeter { $0.close(flow: id, at: now, final: final) }
     }
 
     // MARK: Packet provider and network
