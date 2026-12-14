@@ -31,8 +31,13 @@ struct GeneralSettingsView: View {
                     "Add Data amount",
                     selection: Binding(get: { AddDataAmount.current }, set: { AddDataAmount.current = $0 })
                 ) {
-                    ForEach(AddDataAmount.choices, id: \.self) { Text(Wording.current.bytes($0)).tag($0) }
+                    ForEach(AddDataAmount.choices, id: \.self) { amount in
+                        Text(Wording.current.bytes(amount))
+                            .accessibilityLabel(Wording.current.forVoiceOver.bytes(amount))
+                            .tag(amount)
+                    }
                 }
+                .accessibilityValue(Wording.current.forVoiceOver.bytes(AddDataAmount.current))
                 Picker(
                     "New apps on a data plan",
                     selection: Binding(

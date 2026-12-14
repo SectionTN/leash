@@ -9,6 +9,7 @@ struct PopoverFooter: View {
     var body: some View {
         HStack {
             Button(AddDataAmount.title) { Task { await control.addTopUp() } }
+                .accessibilityLabel(AddDataAmount.accessibilityTitle)
             PauseMenu(control: control) { Text("Pause…") }.fixedSize()
             Spacer()
             Button("Open Leash", action: actions.openMain).keyboardShortcut("o")

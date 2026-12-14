@@ -82,6 +82,7 @@ struct OnPlanView: View {
                     heading("Using data today")
                     Spacer()
                     Text(wording.bytes(digest.used)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                        .accessibilityLabel(wording.forVoiceOver.bytes(digest.used))
                 }
                 if let note = digest.newAppsLine {
                     Text(note).font(.callout).foregroundStyle(.secondary)
@@ -135,6 +136,7 @@ struct OnPlanView: View {
                 Text("Today's data is used up").bold()
                 Text("Apps are stopped until midnight. Always Allowed apps still work.").foregroundStyle(.secondary)
                 Button(AddDataAmount.title) { Task { await control.addTopUp() } }.buttonStyle(.borderedProminent)
+                    .accessibilityLabel(AddDataAmount.accessibilityTitle)
             }
         }
         .modifier(Boxed())

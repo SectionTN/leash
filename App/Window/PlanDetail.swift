@@ -11,8 +11,6 @@ struct PlanDetail: View {
     @FocusState private var searching: Bool
 
     private var wording: Wording { .current }
-    /// What one click on the Add button adds for today.
-    private var addAmount: Bytes { AddDataAmount.current }
     /// Today's use, stops and attempts are known only for the plan the Mac is on, while Leash responds.
     private var isCurrent: Bool { control.currentPlanID == plan.id }
 
@@ -52,7 +50,8 @@ struct PlanDetail: View {
         .navigationSubtitle(wording.planSummary(plan))
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button(wording.addData(addAmount)) { Task { await control.addTopUp(plan: plan.id) } }
+                Button(AddDataAmount.title) { Task { await control.addTopUp(plan: plan.id) } }
+                    .accessibilityLabel(AddDataAmount.accessibilityTitle)
                     .disabled(!isCurrent)
             }
             ToolbarItem(placement: .primaryAction) {

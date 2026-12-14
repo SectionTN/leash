@@ -31,6 +31,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if Demo.isOn {
                 if CommandLine.arguments.contains("-LeashDemoLight") {
                     NSApp.appearance = NSAppearance(named: .aqua)
+                } else if CommandLine.arguments.contains("-LeashDemoDark") {
+                    NSApp.appearance = NSAppearance(named: .darkAqua)
                 }
                 return
             }
