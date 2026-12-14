@@ -14,9 +14,11 @@ struct PlanForm: View {
         Section {
             TextField("Name", text: $draft.name)
             TextField("Data in the plan (GB)", text: $draft.sizeText)
+                .accessibilityLabel("Data in the plan, in gigabytes")
             TextField("Renews every (days)", text: $draft.periodText)
             DatePicker("Started on", selection: $draft.startDate, displayedComponents: .date)
             TextField("Already used (GB)", text: $draft.usedText, prompt: usedPrompt.map { Text($0) })
+                .accessibilityLabel("Already used, in gigabytes")
                 .disabled(!usedEnabled)
             if let defaultPolicy {
                 Picker("New apps", selection: $draft.newApps) {

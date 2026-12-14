@@ -25,9 +25,12 @@ struct StateMenu: View {
             Button(line.rule?.dailyLimit.map { "Daily Limit: \(wording.bytes($0))…" } ?? "Daily Limit…") {
                 onLimit()
             }
+            .accessibilityLabel(
+                line.rule?.dailyLimit.map { "Daily limit, \(wording.forVoiceOver.bytes($0))" } ?? "Daily limit")
             // An app's top-up raises only its own limit, so it is offered once the app has one.
             if line.rule?.dailyLimit != nil, let onTopUp {
                 Button("\(AddDataAmount.title) Today") { onTopUp() }
+                    .accessibilityLabel("\(AddDataAmount.accessibilityTitle) today")
             }
             Divider()
             Button(newApps.resetRuleTitle) { onChange(nil) }

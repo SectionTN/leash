@@ -23,4 +23,5 @@ extension AddDataAmount {
 
     /// "Add 200 MB"
     @MainActor static var title: String { Wording.current.addData(current) }
+    @MainActor static var accessibilityTitle: String { Wording.current.forVoiceOver.addData(current) }
 }

@@ -34,7 +34,7 @@ struct NoticeRow: View {
                 Button("Allow") { set(.allowed) }
                 Button("Block") { set(.blocked) }
             case .limitReached:
-                Button(AddDataAmount.title) { addTopUp() }
+                Button(AddDataAmount.accessibilityTitle) { addTopUp() }
             }
         }
     }
