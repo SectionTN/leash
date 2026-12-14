@@ -5,10 +5,10 @@ import SwiftUI
 struct MarkPlanView: View {
     let control: FilterControl
     let network: NetworkID
+    @Binding var draft: PlanDraft
     let cancelTitle: String
     var marked: ((UUID) -> Void)? = nil
     let cancel: () -> Void
-    @State private var draft = PlanDraft()
     @State private var marking = false
     @State private var failed = false
 

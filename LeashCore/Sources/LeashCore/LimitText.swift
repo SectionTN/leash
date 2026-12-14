@@ -15,7 +15,7 @@ public enum LimitText {
     public static func parse(_ text: String, locale: Locale) -> LimitEntry? {
         let typed = text.trimmingCharacters(in: .whitespaces)
         guard !typed.isEmpty else { return .noLimit }
-        guard let megabytes = try? Double(typed, format: .number.locale(locale)), megabytes == megabytes.rounded(),
+        guard let megabytes = numberInField(typed, locale: locale), megabytes == megabytes.rounded(),
             (1...Double(largestMegabytes)).contains(megabytes)
         else { return nil }
         return .limit(Bytes(megabytes) * .megabyte)

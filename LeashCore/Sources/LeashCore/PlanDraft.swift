@@ -1,5 +1,16 @@
 import Foundation
-import RegexBuilder
+
+/// Keep edits on their original network for the lifetime of the setup form.
+public struct NetworkPlanDrafts: Sendable {
+    private var drafts: [NetworkID: PlanDraft] = [:]
+
+    public init() {}
+
+    public subscript(network: NetworkID) -> PlanDraft {
+        get { drafts[network] ?? PlanDraft() }
+        set { drafts[network] = newValue }
+    }
+}
 
 /// The plan fields as the user types them, read on every keystroke. Sizes are in decimal gigabytes, as carriers state them.
 public struct PlanDraft: Equatable, Sendable {
@@ -33,9 +44,11 @@ public struct PlanDraft: Equatable, Sendable {
     }
 
     public var trimmedName: String { name.trimmingCharacters(in: .whitespaces) }
-    public var sizeGB: Double? { gigabytes(sizeText).flatMap { $0 > 0 ? $0 : nil } }
+    public var sizeGB: Double? { gigabytes(sizeText).flatMap { Self.bytes($0) > 0 ? $0 : nil } }
     public var periodDays: Int? {
-        number(periodText).flatMap { (1...366).contains($0) && $0 == $0.rounded() ? Int($0) : nil }
+        numberInField(periodText, locale: locale).flatMap {
+            (1...366).contains($0) && $0 == $0.rounded() ? Int($0) : nil
+        }
     }
     /// Nil for an empty field, and for text that isn't a figure from 0 to the largest size.
     public var usedGB: Double? { gigabytes(usedText) }
@@ -93,13 +106,7 @@ public struct PlanDraft: Equatable, Sendable {
 
     /// A figure in the user's own decimal format, from 0 to the largest size.
     private func gigabytes(_ text: String) -> Double? {
-        number(text).flatMap { (0...Self.largestGB).contains($0) ? $0 : nil }
-    }
-
-    /// The whole text must be one number, so "17.6" typed in a French field is refused instead of read as 17.
-    private func number(_ text: String) -> Double? {
-        let figure = Regex { Capture { .localizedDouble(locale: locale) } }
-        return text.trimmingCharacters(in: .whitespaces).wholeMatch(of: figure)?.1
+        numberInField(text, locale: locale).flatMap { (0...Self.largestGB).contains($0) ? $0 : nil }
     }
 
     private static func bytes(_ gigabytes: Double) -> Bytes {

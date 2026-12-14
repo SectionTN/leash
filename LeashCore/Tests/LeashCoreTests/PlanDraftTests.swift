@@ -8,6 +8,27 @@ struct PlanDraftTests {
     let english = Locale(identifier: "en_GB")
     let french = Locale(identifier: "fr_FR")
 
+    @Test func switchingBetweenTwoWiFiNetworksKeepsTheirDraftsSeparate() throws {
+        let other = try #require(NetworkID(interfaceType: .wifi, gatewayMACBytes: [2, 0, 0, 0, 0, 1]))
+        var drafts = NetworkPlanDrafts()
+        drafts[sample.network].name = "Phone"
+        drafts[sample.network].sizeText = "30"
+        drafts[sample.network].usedText = "5"
+        drafts[sample.network].newApps = .allowAndCount
+        let initial = drafts[sample.network]
+        #expect(initial.isValid())
+        let switched = Date()
+        #expect(drafts[other].startDate >= switched)
+        #expect(!drafts[other].isValid())
+        #expect(drafts[other].name.isEmpty)
+        #expect(drafts[other].used() == nil)
+        #expect(drafts[other].newApps == nil)
+        drafts[other].name = "Office"
+        drafts[other].sizeText = "80"
+        #expect(drafts[sample.network] == initial)
+        #expect(drafts[other].size == 80 * .gigabyte)
+    }
+
     @Test func aPlanFillsTheFields() {
         let draft = PlanDraft(plan: sample.plan, locale: english)
         #expect(draft.name == "iPhone hotspot")
@@ -74,6 +95,33 @@ struct PlanDraftTests {
         draft.usedText = "  "
         #expect(draft.isValid())
         #expect(draft.used() == nil)
+    }
+
+    @Test func aPlanCannotRoundDownToZeroBytes() {
+        var draft = PlanDraft(plan: sample.plan, locale: english)
+        draft.sizeText = "0.0000000001"
+        #expect(draft.sizeGB == nil)
+        #expect(!draft.isValid())
+        #expect(draft.sumLine(now: sample.now, wording: .current) == nil)
+        draft.sizeText = "0.000000001"
+        #expect(draft.isValid())
+        #expect(draft.size == 1)
+        draft.usedText = "0"
+        #expect(draft.used() == 0)
+    }
+
+    @Test func amountsKeepTheirBytesAcrossNumberFormats() {
+        for id in ["fr_FR", "de_DE", "ar_TN", "en_US", "en_IN"] {
+            let locale = Locale(identifier: id)
+            var draft = PlanDraft(plan: sample.plan, locale: locale)
+            for value: Bytes in [1, 90_000_009, 1_000_000_001, 999_999_999_999_999] {
+                draft.sizeText = PlanDraft.fieldText(value, locale: locale)
+                draft.usedText = draft.sizeText
+                #expect(draft.isValid())
+                #expect(draft.size == value)
+                #expect(draft.used() == value)
+            }
+        }
     }
 
     @Test func textInATurnedOffFieldIsNeitherCheckedNorSaved() {

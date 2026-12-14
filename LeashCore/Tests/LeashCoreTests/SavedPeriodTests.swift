@@ -227,6 +227,26 @@ struct SavedPeriodTests {
         }
     }
 
+    @MainActor
+    @Test func aFailedReadFromBeforeReconnectCannotReplaceAFreshCount() async {
+        let loader = PeriodLoader()
+        let query = periodQuery(plan)
+        let source = PeriodSource.history(query)
+        await loader.load(source) { _ in
+            await loader.load(.offline) { _ in
+                Issue.record("An offline plan requested history")
+                return .failure(.unreachable)
+            }
+            await loader.load(source) { _ in .success(history) }
+            return .failure(.unreachable)
+        }
+        #expect(loader.state(for: source) == .loaded(query.read(history)))
+        await loader.load(source) { _ in .failure(.refused("History unavailable")) }
+        #expect(loader.state(for: source) == .failed)
+        await loader.load(source) { _ in .success(history) }
+        #expect(loader.state(for: source) == .loaded(query.read(history)))
+    }
+
     @Test func editingTheScheduleUsesTheDraftDatesAndKeepsTheOriginalCorrectionUntilReplaced() {
         let corrected = plan.with(correction: UsageCorrection(periodStart: plan.startDay, bytes: .gigabyte))
         var draft = PlanDraft(plan: corrected)
