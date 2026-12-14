@@ -154,9 +154,11 @@ struct PlanAppsTests {
 
     @Test func footerReadsAppsAndToday() {
         #expect(apps().footer(w, counting: .packets) == "11 apps · 600 MB today")
-        #expect(apps().footer(w, counting: .statistics) == "11 apps · 600 MB today · counts may be a little low")
+        #expect(apps().footer(w, counting: .statistics) == "11 apps · 600 MB today · usage may be incomplete")
+        #expect(apps().footer(w.forVoiceOver, counting: .statistics).contains("600 megabytes today"))
         var snapshot = sample.snapshot
         snapshot.planID = UUID()
         #expect(apps(snapshot).footer(w, counting: .packets) == "10 apps")
+        #expect(apps(snapshot).footer(w, counting: .statistics) == "10 apps")
     }
 }

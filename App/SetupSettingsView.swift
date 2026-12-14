@@ -83,7 +83,9 @@ struct SetupSettingsView: View {
             HStack(spacing: 8) {
                 if let action = check.action {
                     if running.contains(action) { ProgressView().controlSize(.small) }
-                    Button(action.title) { perform(action) }.disabled(disabled(action))
+                    Button(action.title) { perform(action) }
+                        .accessibilityLabel(action.accessibilityLabel)
+                        .disabled(disabled(action))
                 }
             }
         } label: {

@@ -11,6 +11,15 @@ public struct SetupCheck: Equatable, Sendable {
         case reinstall, install, installAgain, openSystemSettings, showInFinder, turnOn, turnOff
         case retryCounting, retryConnection
 
+        public var accessibilityLabel: String {
+            switch self {
+            case .installAgain: "Try installing Leash again"
+            case .retryCounting: "Try packet counting again"
+            case .retryConnection: "Try connecting to Leash again"
+            default: title
+            }
+        }
+
         public var title: String {
             switch self {
             case .reinstall: "Reinstall"
@@ -90,7 +99,7 @@ extension SetupCheck {
         return switch snapshot.counting {
         case .packets: SetupCheck(title: title, detail: "Exact", health: .ok, action: nil)
         case .statistics:
-            SetupCheck(title: title, detail: "Counts may be a little low", health: .problem, action: .retryCounting)
+            SetupCheck(title: title, detail: "Some usage may be missing", health: .problem, action: .retryCounting)
         case .off:
             SetupCheck(
                 title: title, detail: snapshot.planID == nil ? "Only on a data plan's network" : "Paused",
