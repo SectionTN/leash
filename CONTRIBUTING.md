@@ -1,0 +1,58 @@
+# Local checks
+
+Run these commands from the repository root with Xcode 26 or later. The tests and preview run without installing the network filter.
+
+## Test the core and build the preview
+
+```sh
+swift test --package-path LeashCore
+scripts/build-preview.sh
+```
+
+The build checks the sample usage totals and creates `build/Leash Preview.app`. This copy has its own preferences and no system extension. Each launch starts with fresh sample plans.
+
+## Check the plan window
+
+Quit any running copy of Leash Preview. Start the smaller window in Dark Mode and keep its process ID in the same terminal.
+
+```sh
+"build/Leash Preview.app/Contents/MacOS/Leash" -LeashDemoScreen other -LeashDemoSmall -LeashDemoDark &
+previewPID=$!
+```
+
+Wait for **Home router** to appear. Keep the sidebar visible and close any sheets. The [layout check](scripts/check-preview-layout.swift) needs Accessibility permission for your terminal. It reads the preview window without taking screenshots or sending input.
+
+```sh
+swift scripts/check-preview-layout.swift "$previewPID"
+```
+
+Select **iPhone hotspot** and run the check again. It checks that the plan names, usage figures, column headers and app count fit below the toolbar. Check the sort arrows and long names by eye.
+
+Quit the preview between launches. Use `-LeashDemoLight` for light mode or omit the appearance option to follow macOS. Other values for `-LeashDemoScreen` include `setup`, `plans`, `edit`, `add`, `history`, `hours`, `settings` and `notifications`.
+
+## Check signing settings
+
+```sh
+swift scripts/check-signing.swift
+```
+
+The [settings check](scripts/check-signing.swift) reads the Debug and Release settings for both targets. It checks bundle IDs, entitlement files, the sandbox, app group, Mach service name and permissions. It reports when the project has no development team.
+
+If you have development profiles, put `App.provisionprofile` and `Filter.provisionprofile` in the ignored `Config/profiles` directory. Run the check with that directory to compare the teams, app IDs, expiration dates, capabilities and allowed signing certificates.
+
+```sh
+swift scripts/check-signing.swift --profiles Config/profiles
+```
+
+The check leaves the keychain and signing settings alone. A shared certificate in the profiles does not confirm that the signing identity is available on this Mac.
+
+## Inspect an unsigned archive
+
+```sh
+xcodebuild -project Leash.xcodeproj -scheme Leash -configuration Release \
+  -destination 'generic/platform=macOS' -derivedDataPath build/dd \
+  -archivePath build/Leash.xcarchive CODE_SIGNING_ALLOWED=NO archive
+scripts/check-release.sh build/Leash.xcarchive/Products/Applications/Leash.app
+```
+
+The [archive check](scripts/check-release.sh) inspects both executables, versions, extension providers, the Mach service name, icon and privacy files. It runs without opening the app. A signed build still needs signature checks and a separate test of the installed extension.

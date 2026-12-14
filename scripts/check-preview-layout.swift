@@ -43,7 +43,8 @@ func collect(_ element: AXUIElement, into items: inout [Item]) {
 
 guard CommandLine.arguments.count == 2, let pid = pid_t(CommandLine.arguments[1]),
     let target = NSRunningApplication(processIdentifier: pid), let url = target.bundleURL,
-    target.bundleIdentifier?.hasPrefix("me.sectiontn.leash.") == true,
+    target.bundleIdentifier == "me.sectiontn.leash.preview",
+    !FileManager.default.fileExists(atPath: url.appendingPathComponent("Contents/Library").path),
     Bundle(url: url)?.object(forInfoDictionaryKey: "CFBundleName") as? String == "Leash Preview"
 else { fail("Provide the process ID of a running Leash Preview.") }
 guard AXIsProcessTrusted() else { fail("Reading the preview window requires Accessibility permission.") }

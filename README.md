@@ -37,6 +37,10 @@ Leash stores usage on your Mac. Read the [privacy policy](App/PrivacyPolicy.txt)
 swift test --package-path LeashCore
 ```
 
+## Contributing
+
+See [local checks](CONTRIBUTING.md) for the [preview layout check](scripts/check-preview-layout.swift), signing settings and unsigned archive.
+
 ## License
 
 MIT
