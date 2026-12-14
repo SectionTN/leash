@@ -40,7 +40,7 @@ struct WindowOpener: View {
                 case .setup: WindowPresenter.show(.setup, using: openWindow)
                 case .notifications: WindowRequests.shared.pending.append(.notificationSettings)
                 case .settings: WindowPresenter.showSettings(using: openSettings)
-                case .plans, .history, .hours: WindowPresenter.show(.main, using: openWindow)
+                case .plans, .history, .hours, .off: WindowPresenter.show(.main, using: openWindow)
                 case .edit, .other, .add:
                     let plan = screen == .other ? control.configuration.plans.last?.id : control.currentPlanID
                     let route = MainRoute(

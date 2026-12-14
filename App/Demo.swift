@@ -15,7 +15,7 @@
         }()
 
         enum Screen: String {
-            case plans, history, hours, other, edit, add, setup, settings, notifications
+            case plans, history, hours, other, off, edit, add, setup, settings, notifications
         }
 
         static let screen: Screen? = {
@@ -86,9 +86,10 @@
                 rules[app] = AppRule(state: .essential)
                 homeRules[app] = AppRule(state: .essential)
             }
+            let savedOnly = screen == .add || screen == .off
             return FilterConfiguration(
-                plans: screen == .add ? [home] : [hotspot, home],
-                rules: screen == .add ? [homeID: homeRules] : [hotspotID: rules, homeID: homeRules], topUps: [],
+                plans: savedOnly ? [home] : [hotspot, home],
+                rules: savedOnly ? [homeID: homeRules] : [hotspotID: rules, homeID: homeRules], topUps: [],
                 countLocalTraffic: false)
         }
 

@@ -195,7 +195,7 @@ final class FilterControl {
         #if DEBUG
             if Demo.isOn {
                 setup.showDemo()
-                filterEnabled = true
+                filterEnabled = Demo.screen != .off
                 filterConfigured = true
             }
         #endif

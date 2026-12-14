@@ -1,4 +1,4 @@
-// Run swift scripts/check-preview-layout.swift PID with the preview showing either sample plan.
+// Run swift scripts/check-preview-layout.swift PID [off] with the preview showing a sample plan.
 import AppKit
 import ApplicationServices
 
@@ -41,7 +41,9 @@ func collect(_ element: AXUIElement, into items: inout [Item]) {
     }
 }
 
-guard CommandLine.arguments.count == 2, let pid = pid_t(CommandLine.arguments[1]),
+let options = Array(CommandLine.arguments.dropFirst(2))
+let off = options == ["off"]
+guard CommandLine.arguments.count >= 2, options.isEmpty || off, let pid = pid_t(CommandLine.arguments[1]),
     let target = NSRunningApplication(processIdentifier: pid), let url = target.bundleURL,
     target.bundleIdentifier == "me.sectiontn.leash.preview",
     !FileManager.default.fileExists(atPath: url.appendingPathComponent("Contents/Library").path),
@@ -75,7 +77,14 @@ func check(_ prefix: String) {
     }
 }
 
-for label in ["iPhone hotspot,", "Home router,", "Add Data Plan", "This period:", "Renews "] {
+if off {
+    check("Leash is off")
+    check("Leash isn't counting or blocking on any network.")
+    check("Turn On Leash")
+} else {
+    check("iPhone hotspot,")
+}
+for label in ["Home router,", "Add Data Plan", "This period:", "Renews "] {
     check(label)
 }
 let current = title.hasPrefix("iPhone hotspot")

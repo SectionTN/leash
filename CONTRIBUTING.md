@@ -28,6 +28,19 @@ swift scripts/check-preview-layout.swift "$previewPID"
 
 Select **iPhone hotspot** and run the check again. It checks that the plan names, usage figures, column headers and app count fit below the toolbar. Check the sort arrows and long names by eye.
 
+Quit the preview and open a saved plan with Leash off.
+
+```sh
+"build/Leash Preview.app/Contents/MacOS/Leash" -LeashDemoScreen off -LeashDemoSmall &
+previewPID=$!
+```
+
+Wait for **Leash is off**. Run the check at the smallest window size and again after widening the window. The banner and **Turn On Leash** must stay below the toolbar. The sidebar and app count must fit inside the window.
+
+```sh
+swift scripts/check-preview-layout.swift "$previewPID" off
+```
+
 Quit the preview between launches. Use `-LeashDemoLight` for light mode or omit the appearance option to follow macOS. Other values for `-LeashDemoScreen` include `setup`, `plans`, `edit`, `add`, `history`, `hours`, `settings` and `notifications`.
 
 ## Check signing settings
