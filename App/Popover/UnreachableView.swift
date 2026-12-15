@@ -24,7 +24,10 @@ struct UnreachableView: View {
                         + "Blocking may still be on, using your last settings.")
             } actions: {
                 VStack(spacing: 8) {
-                    Button("Try Again") { Task { await control.retryConnection() } }
+                    let retry: SetupCheck.Action =
+                        control.setup.isActive == true ? .retryConnection : .retryExtensionCheck
+                    Button(retry.title) { Task { await control.retryConnection() } }
+                        .accessibilityLabel(retry.accessibilityLabel)
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                     HStack {

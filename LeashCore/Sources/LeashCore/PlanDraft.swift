@@ -24,8 +24,25 @@ public struct PlanDraft: Equatable, Sendable {
     public var startDate = Date()
     /// Empty leaves Leash's count as it is.
     public var usedText = ""
-    /// The billing period shown when the user last changed Already used.
-    public var usagePeriod: PlanPeriod?
+    private enum UsageEntry: Equatable, Sendable {
+        case period(PlanPeriod)
+        case missingDuration(enteredAt: Date, startDay: CalendarDay)
+    }
+
+    private var usageEntry: UsageEntry?
+
+    /// Resolve a missing duration from the whole field, even when the first digit is valid on its own.
+    public var usagePeriod: PlanPeriod? {
+        get {
+            switch usageEntry {
+            case .period(let period): period
+            case .missingDuration(let date, let start):
+                proposedPlan(startingOn: start)?.period(containing: date, calendar: .leash)
+            case nil: nil
+            }
+        }
+        set { usageEntry = newValue.map(UsageEntry.period) }
+    }
     /// Figures are read and written the way this locale writes numbers.
     public let locale: Locale
 
@@ -52,6 +69,46 @@ public struct PlanDraft: Equatable, Sendable {
     }
     /// Nil for an empty field, and for text that isn't a figure from 0 to the largest size.
     public var usedGB: Double? { gigabytes(usedText) }
+
+    /// Remember the dates when the user enters the figure, even if the other fields are still empty.
+    public mutating func setUsedText(_ text: String, at now: Date) {
+        usedText = text
+        if used() == nil {
+            usageEntry = nil
+        } else if let proposedPlan {
+            usageEntry = .period(proposedPlan.period(containing: now, calendar: .leash))
+        } else {
+            usageEntry = .missingDuration(enteredAt: now, startDay: startDay)
+        }
+    }
+
+    /// Once editing ends, changing the duration again must not move the figure to another period.
+    public mutating func finishEditingDuration() {
+        guard case .missingDuration = usageEntry, let usagePeriod else { return }
+        usageEntry = .period(usagePeriod)
+    }
+
+    private var proposedPlan: Plan? { proposedPlan(startingOn: startDay) }
+
+    private func proposedPlan(startingOn startDay: CalendarDay) -> Plan? {
+        guard let periodDays else { return nil }
+        return Plan(name: trimmedName, size: size, periodDays: periodDays, startDay: startDay, newApps: newApps)
+    }
+
+    public func usageNeedsReview(at now: Date) -> Bool {
+        guard used() != nil, let proposedPlan else { return false }
+        return !usageMatches(proposedPlan, at: now, calendar: .leash)
+    }
+
+    /// A new plan has no measured traffic to subtract from the carrier's figure.
+    public func newPlan(on network: NetworkID, at now: Date) -> Plan? {
+        guard isValid(), let plan = proposedPlan?.with(networks: [network]),
+            usageMatches(plan, at: now, calendar: .leash)
+        else { return nil }
+        guard let used = used() else { return plan }
+        let start = plan.periodStartDay(containing: now, calendar: .leash)
+        return plan.with(correction: UsageCorrection(periodStart: start, bytes: used))
+    }
 
     /// Preview the billing period while typing. Save still requires valid fields.
     public func revising(_ plan: Plan, now: Date, calendar: Calendar) -> Plan {
@@ -83,9 +140,8 @@ public struct PlanDraft: Equatable, Sendable {
 
     /// "13 GB left for 13 days. About 1 GB a day." Nil until the fields make a plan.
     public func sumLine(now: Date, wording: Wording) -> String? {
-        guard isValid(), let periodDays else { return nil }
         let calendar = Calendar.leash
-        let plan = Plan(name: name, size: size, periodDays: periodDays, startDay: startDay)
+        guard isValid(), let plan = proposedPlan, usageMatches(plan, at: now, calendar: calendar) else { return nil }
         let usedBefore = used() ?? 0
         return wording.setupSumLine(
             left: max(0, size.saturatingAdd(-usedBefore)), days: plan.daysLeft(on: now, calendar: calendar),

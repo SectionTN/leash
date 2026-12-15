@@ -4,11 +4,13 @@ import SwiftUI
 /// The plan's fields as one form section. Already used can be turned off, with a note under it.
 struct PlanForm: View {
     @Binding var draft: PlanDraft
+    let now: Date
     var defaultPolicy: NewAppPolicy?
     var usedEnabled = true
     /// Leash's own count, shown while Already used is empty.
     var usedPrompt: String?
     var usedNote: String?
+    @FocusState private var editingDuration: Bool
 
     var body: some View {
         Section {
@@ -16,10 +18,19 @@ struct PlanForm: View {
             TextField("Data in the plan (GB)", text: $draft.sizeText)
                 .accessibilityLabel("Data in the plan, in gigabytes")
             TextField("Renews every (days)", text: $draft.periodText)
+                .focused($editingDuration)
+                .onSubmit { draft.finishEditingDuration() }
+                .onChange(of: editingDuration) { _, editing in
+                    if !editing { draft.finishEditingDuration() }
+                }
             DatePicker("Started on", selection: $draft.startDate, displayedComponents: .date)
-            TextField("Already used (GB)", text: $draft.usedText, prompt: usedPrompt.map { Text($0) })
-                .accessibilityLabel("Already used, in gigabytes")
-                .disabled(!usedEnabled)
+            TextField(
+                "Already used (GB)",
+                text: Binding(get: { draft.usedText }, set: { draft.setUsedText($0, at: Date()) }),
+                prompt: usedPrompt.map { Text($0) }
+            )
+            .accessibilityLabel("Already used, in gigabytes")
+            .disabled(!usedEnabled)
             if let defaultPolicy {
                 Picker("New apps", selection: $draft.newApps) {
                     Text(defaultPolicy == .block ? "Default (Block)" : "Default (Allow)").tag(NewAppPolicy?.none)
@@ -27,7 +38,10 @@ struct PlanForm: View {
                 }
             }
         } footer: {
-            if let usedNote {
+            if draft.usageNeedsReview(at: now) {
+                Text(PlanEditFailure.periodChanged.message)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if let usedNote {
                 Text(usedNote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

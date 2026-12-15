@@ -13,6 +13,11 @@ public enum ExtensionPhase: Equatable, Sendable {
         }
     }
 
+    /// A missing or unconfirmed extension does not turn the system filter switch off.
+    public func needsFilterRecovery(filterEnabled: Bool) -> Bool {
+        filterEnabled && self != .active
+    }
+
     public func afterCheckFailure(wrongFolder: Bool) -> Self {
         guard self == .unknown || self == .checkFailed else { return self }
         return wrongFolder ? .wrongFolder : .checkFailed

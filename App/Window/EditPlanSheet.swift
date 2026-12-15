@@ -84,17 +84,12 @@ private struct PlanEditor: View {
                 .padding([.horizontal, .top], 20)
             Form {
                 PlanForm(
-                    draft: $draft,
+                    draft: $draft, now: control.now,
                     defaultPolicy: control.snapshot?.followsPlanPolicy == true ? control.newAppPolicy : nil,
                     usedEnabled: reading.canCorrect || !draft.usedText.isEmpty,
                     usedPrompt: used.map { PlanDraft.usedHint($0) },
-                    usedNote: current
-                        ? reading.note ?? "Change this figure to match your carrier's number if it differs."
-                        : "The billing period changed. Enter the new total or clear Already used."
+                    usedNote: reading.note ?? "Change this figure to match your carrier's number if it differs."
                 )
-                .onChange(of: draft.usedText) { _, _ in
-                    draft.usagePeriod = edited.period(containing: control.now, calendar: .leash)
-                }
                 if reading.state == .failed {
                     Button("Try Again") { reading.retry() }
                 }
@@ -184,7 +179,7 @@ private struct PlanEditor: View {
 }
 
 extension PlanEditFailure {
-    fileprivate var message: String {
+    var message: String {
         switch self {
         case .invalidFields: "Check the plan name, data amount and billing dates."
         case .planChanged: "This plan changed while you were editing it. Reopen the plan to see the latest settings."
