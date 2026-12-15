@@ -97,7 +97,10 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
             engine.flowTotals(
                 flow.identifier, bytesIn: Bytes(report.bytesInboundCount), bytesOut: Bytes(report.bytesOutboundCount))
         case .flowClosed:
-            engine.closed(flow.identifier)
+            engine.closed(
+                flow.identifier,
+                final: UsageTotals(bytesIn: Bytes(report.bytesInboundCount), bytesOut: Bytes(report.bytesOutboundCount))
+            )
         default:
             break
         }
