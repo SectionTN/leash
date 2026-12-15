@@ -66,15 +66,18 @@ struct HistoryPositionTests {
         let first = HistoryRequest(planID: plan.id, from: day("2026-11-30", sample.utc), to: sample.now)
         let second = HistoryRequest(planID: sample.planID, from: first.from, to: first.to)
         let saved = UsageHistory(hours: [], apps: [], firstHour: first.from)
-        await loader.load(first) {
-            await loader.load(second) { .success(saved) }
+        func query(_ request: HistoryRequest) -> HistoryQuery {
+            loader.query(request, reachable: true, snapshot: sample.snapshot, now: sample.now, retry: 0)
+        }
+        await loader.load(query(first)) {
+            await loader.load(query(second)) { .success(saved) }
             return .failure(.unreachable)
         }
         #expect(loader.state(for: first) == .loading)
         #expect(loader.state(for: second) == .loaded(saved))
-        await loader.load(second) { .failure(.unreachable) }
+        await loader.load(query(second)) { .failure(.unreachable) }
         #expect(loader.state(for: second) == .loaded(saved))
-        await loader.load(first) { .failure(.refused("No store")) }
+        await loader.load(query(first)) { .failure(.refused("No store")) }
         #expect(loader.state(for: first) == .failed(.refused("No store")))
         #expect(loader.state(for: second) == .loaded(saved))
     }
