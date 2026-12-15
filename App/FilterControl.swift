@@ -835,7 +835,10 @@ final class FilterControl {
 
     func ping() async {
         do {
-            say("ping: \(try await client.ping())")
+            guard let target = client.target else { throw FilterClient.ClientError.noService }
+            let reply = try await client.ping()
+            guard client.target == target, target.accepts(reply) else { throw FilterClient.ClientError.noService }
+            say("ping: Leash Filter \(target.version)")
         } catch {
             say("ping failed: \(error)")
         }

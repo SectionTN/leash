@@ -17,7 +17,7 @@ Usage: scripts/dev.sh <command>
 
   build        Build and sign with the certificate both profiles allow (CONFIG=Debug or Release)
   install      Copy the app to /Applications
-  activate     Install or replace the extension and verify that its build answers
+  activate     Install or replace the extension and verify its release and build
   enable       Turn the filter on
   disable      Turn the filter off
   deactivate   Remove the system extension
@@ -110,19 +110,24 @@ expect_reply() {
 }
 
 cmd_activate() {
-  local bundle version delay reply
-  bundle="$APP/Contents/Library/SystemExtensions/$EXT_ID.systemextension"
-  version=$(plutil -extract CFBundleVersion raw -o - "$bundle/Contents/Info.plist")
+  local info release build delay reply
+  info="$APP/Contents/Library/SystemExtensions/$EXT_ID.systemextension/Contents/Info.plist"
+  release=$(plutil -extract CFBundleShortVersionString raw -o - "$info") || return 1
+  build=$(plutil -extract CFBundleVersion raw -o - "$info") || return 1
+  if [[ -z $release || -z $build ]]; then
+    echo "The embedded filter is missing its release or build number." >&2
+    return 1
+  fi
   expect_reply --activate "request completed" || return 1
   # macOS can finish replacing the extension before its service answers.
   for delay in 0 1 2; do
     sleep "$delay"
-    if reply=$(run_app --ping) && grep -Fxq "leash: ping: Leash Filter $version" <<< "$reply"; then
+    if reply=$(run_app --ping) && grep -Fxq "leash: ping: Leash Filter $release ($build)" <<< "$reply"; then
       printf '%s\n' "$reply"
       return 0
     fi
   done
-  printf '%s\n' "$reply" "Activation completed, but Leash Filter build $version did not answer." >&2
+  printf '%s\n' "$reply" "Activation completed, but Leash Filter $release ($build) did not answer." >&2
   return 1
 }
 
