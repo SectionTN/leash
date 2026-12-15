@@ -14,19 +14,12 @@ struct HistoryTimeline: View {
     #endif
     @Environment(\.openSettings) private var openSettings
 
-    private struct Query: Equatable {
-        let request: HistoryRequest
-        let reachable: Bool?
-        let supported: Bool?
-        let retry: Int
-    }
-
     var body: some View {
         let now = control.now
         let period = position.period(plan: plan, now: now, calendar: .leash)
         let request = position.request(plan: plan, now: now, calendar: .leash)
-        let query = Query(
-            request: request, reachable: control.reachable, supported: control.snapshot?.answersHistory, retry: retry)
+        let query = loader.query(
+            request, reachable: control.reachable, snapshot: control.snapshot, now: now, retry: retry)
         let state = loader.state(for: request)
         VStack(alignment: .leading, spacing: 0) {
             if position.openDay != nil {
@@ -52,7 +45,9 @@ struct HistoryTimeline: View {
         }
         .toolbar {
             if case .loaded = state {
-                ToolbarItem { HistoryExport(control: control, request: request) }
+                ToolbarItem {
+                    HistoryExport(control: control, request: request).disabled(query.waitingForSave)
+                }
             }
             if position.openDay == nil {
                 ToolbarItem {
@@ -70,15 +65,22 @@ struct HistoryTimeline: View {
                 }
             }
         }
+        .onChange(of: control.snapshotTime, initial: true) {
+            if let snapshot = control.snapshot, let time = control.snapshotTime {
+                loader.observe(snapshot, for: plan.id, at: time)
+            }
+        }
         .task(id: query) {
             guard query.reachable != nil else { return }
+            var firstRead = true
             repeat {
-                await loader.load(request) {
+                await loader.load(query) {
                     guard query.reachable == true else { return .failure(.unreachable) }
                     return await control.history(request)
                 }
-                guard request.to > control.now, query.reachable == true, query.supported == true else { return }
-                do { try await Task.sleep(for: .seconds(60)) } catch { return }
+                guard let delay = query.refreshDelay(firstRead: firstRead, now: control.now) else { return }
+                firstRead = false
+                do { try await Task.sleep(for: delay) } catch { return }
             } while !Task.isCancelled
         }
     }
@@ -96,7 +98,7 @@ struct HistoryTimeline: View {
 
     @ViewBuilder private func content(_ data: UsageHistory, period: PlanPeriod) -> some View {
         let now = control.now
-        let snapshot = control.snapshotIsToday ? control.snapshot : nil
+        let snapshot = loader.liveSnapshot(for: plan.id, now: now, calendar: .leash)
         let wording = Wording.current
         if let day = position.openDay {
             let history = DayHistory(
