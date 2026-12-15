@@ -7,6 +7,42 @@ struct SetupCheckTests {
     let sample = SampleDay()
     let version = BundleVersion(short: "1.0", build: "42")
 
+    @Test func aFailedFirstCheckOffersARetryWithoutGuessingTheInstalledVersion() {
+        let failure = ExtensionPhase.unknown.afterCheckFailure(wrongFolder: false)
+        #expect(failure == .checkFailed)
+        #expect(failure.afterCheckFailure(wrongFolder: false) == failure)
+        #expect(SetupCheck.installation(failure, version: nil).action == .retryConnection)
+        #expect(failure.afterCheckFailure(wrongFolder: true) == .wrongFolder)
+        #expect(failure.afterCheck(enabledCount: 1, waiting: false, now: sample.now) == .active)
+        for known in [ExtensionPhase.active, .waitingForApproval(since: sample.now), .needsRestart] {
+            #expect(known.afterCheckFailure(wrongFolder: false) == known)
+        }
+    }
+
+    @Test func competingRegistrationsLeaveTheServiceAloneUntilOneBuildRemains() {
+        for phase in [ExtensionPhase.unknown, .active, .waitingForApproval(since: sample.now)] {
+            #expect(phase.afterCheck(enabledCount: 2, waiting: true, now: sample.now) == nil)
+            #expect(phase.afterCheck(enabledCount: 1, waiting: true, now: sample.now) == .active)
+        }
+    }
+
+    @Test func cancellingApprovalRestoresInstallWithoutRestartingTheWaitOnEachPoll() {
+        let waiting = ExtensionPhase.waitingForApproval(since: sample.now)
+        let later = sample.now.addingTimeInterval(90)
+        #expect(ExtensionPhase.unknown.afterCheck(enabledCount: 0, waiting: true, now: sample.now) == waiting)
+        #expect(waiting.afterCheck(enabledCount: 0, waiting: true, now: later) == waiting)
+        let cancelled = waiting.afterCheck(enabledCount: 0, waiting: false, now: later)
+        #expect(cancelled == .notInstalled)
+        #expect(cancelled.flatMap { SetupCheck.installation($0, version: nil).action } == .install)
+    }
+
+    @Test func aMissingRegistrationPreservesInstallationInstructions() {
+        for phase in [ExtensionPhase.needsRestart, .wrongFolder, .failed("denied")] {
+            #expect(phase.afterCheck(enabledCount: 0, waiting: false, now: sample.now) == phase)
+        }
+        #expect(ExtensionPhase.active.afterCheck(enabledCount: 0, waiting: false, now: sample.now) == .notInstalled)
+    }
+
     @Test func anActiveInstallationShowsItsVersionAndReinstall() {
         #expect(
             SetupCheck.installation(.active, version: version)

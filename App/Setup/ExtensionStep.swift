@@ -7,10 +7,30 @@ struct ExtensionStep: View {
     let later: () -> Void
     @Environment(\.appearsActive) private var appearsActive
     @State private var cameBack = false
+    @State private var checking = false
 
     var body: some View {
         switch setup.phase {
         case .unknown, .notInstalled, .installing, .active: before
+        case .checkFailed:
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Leash couldn't check whether its extension is on.")
+                HStack {
+                    Button("Set Up Later", action: later).keyboardShortcut(.cancelAction)
+                    Spacer()
+                    if checking { ProgressView().controlSize(.small) }
+                    Button("Try Again") {
+                        checking = true
+                        Task {
+                            await setup.check()
+                            checking = false
+                        }
+                    }
+                    .disabled(checking)
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent)
+                }
+            }
         case .waitingForApproval(let since): waiting(since: since)
         case .needsRestart: restart
         case .wrongFolder: wrongFolder

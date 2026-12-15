@@ -60,6 +60,7 @@ public enum Diagnostics {
     private static func describe(_ phase: ExtensionPhase) -> String {
         switch phase {
         case .unknown: "unknown"
+        case .checkFailed: "extension check failed"
         case .notInstalled: "not installed"
         case .installing: "installing"
         case .needsRestart: "needs a restart"

@@ -9,7 +9,7 @@ struct LeashStatusTests {
 
     var ready: StatusInputs {
         StatusInputs(
-            extensionActive: true, filterConfigured: true, filterEnabled: true, reachable: true,
+            extensionPhase: .active, filterConfigured: true, filterEnabled: true, reachable: true,
             snapshot: sample.snapshot, configuration: sample.configuration, connected: true)
     }
 
@@ -26,7 +26,7 @@ struct LeashStatusTests {
 
     @Test func setupWinsOverEverything() {
         var inputs = ready
-        inputs.extensionActive = false
+        inputs.extensionPhase = .notInstalled
         inputs.filterEnabled = false
         inputs.reachable = false
         #expect(status(inputs) == .setupNeeded)
@@ -59,8 +59,25 @@ struct LeashStatusTests {
 
     @Test func anUnknownExtensionStateIsLoading() {
         var inputs = ready
-        inputs.extensionActive = nil
+        inputs.extensionPhase = .unknown
         #expect(status(inputs) == .loading)
+    }
+
+    @Test(arguments: [false, true])
+    func aFailedCheckRequiresSetupBeforeEnablingAFilter(configured: Bool) {
+        var inputs = ready
+        inputs.extensionPhase = .checkFailed
+        inputs.filterConfigured = configured
+        inputs.filterEnabled = false
+        #expect(status(inputs) == .setupNeeded)
+        inputs.configuration = .empty
+        #expect(status(inputs) == .setupNeeded)
+    }
+
+    @Test func aFailedCheckStillLetsTheUserTurnOffAnEnabledFilter() {
+        var inputs = ready
+        inputs.extensionPhase = .checkFailed
+        #expect(status(inputs) == .unreachable)
     }
 
     @Test func filterOffWinsOverUnreachable() {

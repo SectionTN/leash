@@ -48,6 +48,7 @@ extension SetupCheck {
         let (detail, health, action): (String, Health, Action?) =
             switch phase {
             case .unknown: ("Checking…", .checking, nil)
+            case .checkFailed: ("Couldn't check the extension", .problem, .retryConnection)
             case .installing: ("Installing…", .checking, nil)
             case .active: (version.map { "On · version \($0.short)" } ?? "On", .ok, .reinstall)
             case .notInstalled: ("Not turned on", .problem, .install)
