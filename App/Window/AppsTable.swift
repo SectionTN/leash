@@ -98,6 +98,7 @@ struct AppsTable: View {
                 }
                 Divider()
                 Text(apps.footer(wording, counting: control.snapshot?.counting))
+                    .accessibilityLabel(apps.footer(wording.forVoiceOver, counting: control.snapshot?.counting))
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()

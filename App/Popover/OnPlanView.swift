@@ -146,9 +146,10 @@ struct OnPlanView: View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
             VStack(alignment: .leading, spacing: 6) {
-                Text("Counts may be a little low").bold()
-                Text("Leash couldn't start its exact count. Try again to fix it.").foregroundStyle(.secondary)
+                Text("Some usage may be missing").bold()
+                Text("Leash can miss short connections while packet counting is off.").foregroundStyle(.secondary)
                 Button("Try Again") { Task { await control.retryPacketCounting() } }
+                    .accessibilityLabel(SetupCheck.Action.retryCounting.accessibilityLabel)
             }
         }
         .modifier(Boxed())

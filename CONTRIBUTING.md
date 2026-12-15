@@ -43,6 +43,14 @@ swift scripts/check-preview-layout.swift "$previewPID" off
 
 Quit the preview between launches. Use `-LeashDemoLight` for light mode or omit the appearance option to follow macOS. Other values for `-LeashDemoScreen` include `setup`, `plans`, `edit`, `add`, `history`, `hours`, `settings` and `notifications`.
 
+To check the warning when packet counting stops, launch the preview with sample traffic.
+
+```sh
+"build/Leash Preview.app/Contents/MacOS/Leash" -LeashDemoScreen plans -LeashDemoStatistics
+```
+
+Check for an incomplete usage warning beside the app count at the bottom of the window. Open Leash Preview from the menu bar and select **Try Again**. Both warnings should disappear. This simulates recovery without changing the Mac's network settings.
+
 ## Check signing settings
 
 ```sh

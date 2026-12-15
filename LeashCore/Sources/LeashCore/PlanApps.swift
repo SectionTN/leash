@@ -88,7 +88,7 @@ public struct PlanApps: Equatable, Sendable {
         var parts = ["\(total) \(total == 1 ? "app" : "apps")"]
         if let today {
             parts.append("\(wording.bytes(today)) today")
-            if counting == .statistics { parts.append("counts may be a little low") }
+            if counting == .statistics { parts.append("usage may be incomplete") }
         }
         return parts.joined(separator: " · ")
     }

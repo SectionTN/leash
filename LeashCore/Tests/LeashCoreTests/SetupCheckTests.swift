@@ -138,7 +138,7 @@ struct SetupCheckTests {
         }
     }
 
-    @Test func countingReadsExactOrLow() {
+    @Test func onlyFallbackCountingOffersARetry() {
         var snapshot = sample.snapshot
         #expect(
             SetupCheck.counting(snapshot, reachable: true)
@@ -147,7 +147,9 @@ struct SetupCheckTests {
         #expect(
             SetupCheck.counting(snapshot, reachable: true)
                 == SetupCheck(
-                    title: "Counting", detail: "Counts may be a little low", health: .problem, action: .retryCounting))
+                    title: "Counting", detail: "Some usage may be missing", health: .problem, action: .retryCounting))
+        let actions: [SetupCheck.Action] = [.installAgain, .retryCounting, .retryConnection]
+        #expect(Set(actions.map(\.accessibilityLabel)).count == actions.count)
     }
 
     @Test func countingOffAPlanIsNoProblem() {

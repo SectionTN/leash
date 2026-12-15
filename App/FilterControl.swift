@@ -61,6 +61,8 @@ final class FilterControl {
     #if DEBUG
         @ObservationIgnored private var demoUnreachable =
             Demo.isOn && CommandLine.arguments.contains("-LeashDemoUnreachable")
+        @ObservationIgnored private var demoStatistics =
+            Demo.isOn && CommandLine.arguments.contains("-LeashDemoStatistics")
     #endif
 
     var status: LeashStatus {
@@ -371,6 +373,13 @@ final class FilterControl {
 
     /// The statistics warning's Try Again: switches packet filtering off and on, even after a failure.
     func retryPacketCounting() async {
+        #if DEBUG
+            if Demo.isOn {
+                demoStatistics = false
+                await refresh()
+                return
+            }
+        #endif
         failedPacketSwitch = nil
         await setPacketFiltering(false)
         await setPacketFiltering(true)
@@ -419,7 +428,9 @@ final class FilterControl {
                     _ = connection.finish(check, reachable: false)
                     return
                 }
-                snapshot = Demo.snapshot(for: configuration, at: now)
+                var sample = Demo.snapshot(for: configuration, at: now)
+                if demoStatistics, sample.counting == .packets { sample.counting = .statistics }
+                snapshot = sample
                 snapshotTime = now
                 _ = connection.finish(check, reachable: true)
                 return await applyPendingUsed()
