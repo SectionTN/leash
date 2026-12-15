@@ -84,7 +84,16 @@ cmd_build() {
   codesign --force --sign "$identity" --options runtime --entitlements build/LeashFilter.entitlements "$ext"
   codesign --force --sign "$identity" --options runtime --entitlements build/Leash.entitlements "$app"
   codesign --verify --strict --deep "$app"
+  bash scripts/check-bundle-access.sh "$app"
   echo "signed $CONFIG build, team $team"
+}
+
+cmd_install() {
+  local product="build/dd/Build/Products/$CONFIG/Leash.app"
+  bash scripts/check-bundle-access.sh "$product"
+  rm -rf "$APP"
+  ditto "$product" "$APP"
+  echo "installed $APP"
 }
 
 run_app() (
@@ -168,7 +177,7 @@ cmd_arm() (
 
 case "${1:-}" in
   build) cmd_build ;;
-  install) rm -rf "$APP"; ditto "build/dd/Build/Products/$CONFIG/Leash.app" "$APP"; echo "installed $APP" ;;
+  install) cmd_install ;;
   activate) cmd_activate ;;
   enable) expect_reply --enable "filter enabled" ;;
   disable) expect_reply --disable "filter disabled" ;;

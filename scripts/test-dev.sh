@@ -5,7 +5,10 @@ cd "$(dirname "$0")"
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
 mkdir -p "$root"/{bin,scripts,build}
-sed "s|^APP=.*|APP=\"\$PWD/Leash.app\"|" dev.sh > "$root/scripts/dev.sh"
+fake_app="APP=\"\$PWD/Leash.app\""
+sed "s|^APP=.*|$fake_app|" dev.sh > "$root/scripts/dev.sh"
+grep -Fxq "$fake_app" "$root/scripts/dev.sh" || exit 1
+cp check-bundle-access.sh "$root/scripts/"
 cd "$root"
 cat > bin/open <<'MOCK'
 #!/bin/bash
@@ -73,6 +76,39 @@ export ACTIVATION='request completed' PING=missing RUNNING=no LAUNCH=ok TIMER=no
 export DISABLE='leash: filter disable failed: denied'
 dev=scripts/dev.sh
 fail() { echo "Failed: $*" >&2; exit 1; }
+
+export CONFIG=Release
+product=build/dd/Build/Products/$CONFIG/Leash.app
+extension=$product/Contents/Library/SystemExtensions/me.sectiontn.leash.filter.systemextension
+mkdir Leash.app
+touch Leash.app/previous
+(
+  umask 022
+  mkdir -p "$product/Contents/MacOS" "$extension/Contents/MacOS"
+  touch "$product/Contents/Info.plist" "$extension/Contents/Info.plist"
+  touch "$product/Contents/MacOS/Leash" "$extension/Contents/MacOS/me.sectiontn.leash.filter"
+  chmod 755 "$product/Contents/MacOS/Leash" "$extension/Contents/MacOS/me.sectiontn.leash.filter"
+)
+reject_permissions() {
+  local path=$1 mode=$2 original
+  original=$(stat -f '%Lp' "$path")
+  chmod "$mode" "$path"
+  if "$dev" install > install.log 2>&1; then fail "installed $path with mode $mode"; fi
+  [[ -f Leash.app/previous ]] || fail "removed the installed app before checking $path"
+  grep -Fq "$path" install.log || fail "install missed $path"
+  chmod "$original" "$path"
+}
+reject_permissions "$extension/Contents/Info.plist" 600
+reject_permissions "$extension" 700
+reject_permissions "$product/Contents/Library/SystemExtensions" 750
+reject_permissions "$extension/Contents/MacOS/me.sectiontn.leash.filter" 744
+reject_permissions "$product/Contents/MacOS/Leash" 700
+reject_permissions "$product/Contents/Info.plist" 640
+if CONFIG=Missing "$dev" install > install.log 2>&1; then fail "installed a missing build"; fi
+[[ -f Leash.app/previous ]] || fail "removed the installed app without a replacement"
+"$dev" install
+[[ ! -e Leash.app/previous && -f Leash.app/Contents/Info.plist ]] || fail "valid app was not installed"
+bash scripts/check-bundle-access.sh Leash.app
 
 if "$dev" activate; then fail "activation without a reachable service"; fi
 PING=build-only
