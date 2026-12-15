@@ -1,3 +1,17 @@
+/// A permission change can disable the switch without erasing an unfinished choice.
+public enum SetupNotifications: Equatable, Sendable {
+    case undecided, denied
+    case allowed(enabled: Bool)
+
+    public func selection(_ choice: Bool?, firstSetup: Bool) -> Bool {
+        switch self {
+        case .undecided: choice ?? firstSetup
+        case .denied: false
+        case .allowed(let enabled): choice ?? enabled
+        }
+    }
+}
+
 public struct NotificationPreferences: Equatable, Sendable {
     public private(set) var saved: [String: Bool]
 

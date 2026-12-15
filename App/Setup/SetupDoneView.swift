@@ -7,7 +7,7 @@ struct SetupDoneView: View {
     let glyph: MenuBarGlyph
     @Binding var openAtLogin: Bool
     @Binding var wantsNotifications: Bool
-    let permissionDenied: Bool
+    let notifications: SetupNotifications
     let done: (_ openAtLogin: Bool, _ notify: Bool) -> Void
 
     var body: some View {
@@ -19,21 +19,26 @@ struct SetupDoneView: View {
             }
             Toggle(isOn: $openAtLogin) {
                 Text("Open Leash at login")
-                Text(
-                    "Leash keeps limiting data when its app isn't open. Keeping it in the menu bar lets you change things."
-                )
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text("Leash keeps counting when the app is closed. Open it at login to see usage in the menu bar.")
             }
             .toggleStyle(.switch)
             Toggle(isOn: $wantsNotifications) {
                 Text("Notify me")
-                if permissionDenied {
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                switch notifications {
+                case .denied:
                     Text("Notifications for Leash are off in System Settings.")
-                } else {
-                    Text("When a new app is blocked or today's data runs low. macOS will ask for permission.")
+                case .allowed:
+                    Text("Choose which alerts you get in Leash Settings.")
+                case .undecided:
+                    Text(
+                        "Get alerts for blocked apps and low data. If you turn this on, macOS will ask when you click Done."
+                    )
                 }
             }
             .toggleStyle(.switch)
-            .disabled(permissionDenied)
+            .disabled(notifications == .denied)
             HStack {
                 Spacer()
                 Button("Done") { done(openAtLogin, wantsNotifications) }
