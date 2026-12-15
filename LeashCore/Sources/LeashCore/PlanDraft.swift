@@ -53,6 +53,32 @@ public struct PlanDraft: Equatable, Sendable {
     /// Nil for an empty field, and for text that isn't a figure from 0 to the largest size.
     public var usedGB: Double? { gigabytes(usedText) }
 
+    /// Remember the dates when the user enters the figure, even if the other fields are still empty.
+    public mutating func setUsedText(_ text: String, at now: Date) {
+        usedText = text
+        usagePeriod = used() == nil ? nil : proposedPlan?.period(containing: now, calendar: .leash)
+    }
+
+    private var proposedPlan: Plan? {
+        guard let periodDays else { return nil }
+        return Plan(name: trimmedName, size: size, periodDays: periodDays, startDay: startDay, newApps: newApps)
+    }
+
+    public func usageNeedsReview(at now: Date) -> Bool {
+        guard used() != nil, let proposedPlan else { return false }
+        return !usageMatches(proposedPlan, at: now, calendar: .leash)
+    }
+
+    /// A new plan has no measured traffic to subtract from the carrier's figure.
+    public func newPlan(on network: NetworkID, at now: Date) -> Plan? {
+        guard isValid(), let plan = proposedPlan?.with(networks: [network]),
+            usageMatches(plan, at: now, calendar: .leash)
+        else { return nil }
+        guard let used = used() else { return plan }
+        let start = plan.periodStartDay(containing: now, calendar: .leash)
+        return plan.with(correction: UsageCorrection(periodStart: start, bytes: used))
+    }
+
     /// Preview the billing period while typing. Save still requires valid fields.
     public func revising(_ plan: Plan, now: Date, calendar: Calendar) -> Plan {
         var revised = plan.edited(
@@ -83,9 +109,8 @@ public struct PlanDraft: Equatable, Sendable {
 
     /// "13 GB left for 13 days. About 1 GB a day." Nil until the fields make a plan.
     public func sumLine(now: Date, wording: Wording) -> String? {
-        guard isValid(), let periodDays else { return nil }
         let calendar = Calendar.leash
-        let plan = Plan(name: name, size: size, periodDays: periodDays, startDay: startDay)
+        guard isValid(), let plan = proposedPlan, usageMatches(plan, at: now, calendar: calendar) else { return nil }
         let usedBefore = used() ?? 0
         return wording.setupSumLine(
             left: max(0, size.saturatingAdd(-usedBefore)), days: plan.daysLeft(on: now, calendar: calendar),

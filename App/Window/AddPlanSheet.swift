@@ -37,7 +37,7 @@ struct AddPlanSheet: View {
 
     private var canAdd: Bool {
         guard network != nil, owner == nil else { return false }
-        return joining ? target != nil : draft.isValid()
+        return joining ? target != nil : draft.isValid() && !draft.usageNeedsReview(at: control.now)
     }
 
     var body: some View {
@@ -71,7 +71,7 @@ struct AddPlanSheet: View {
                         .labelsHidden()
                     }
                 }
-                if failed {
+                if failed && (joining || !draft.usageNeedsReview(at: control.now)) {
                     Text("Leash couldn't save this change. Check the network and try again.").foregroundStyle(.red)
                 }
                 if canAddHere {
@@ -132,9 +132,11 @@ struct AddPlanSheet: View {
     }
 
     @ViewBuilder private var newSections: some View {
-        PlanForm(draft: $draft, defaultPolicy: control.snapshot?.followsPlanPolicy == true ? control.newAppPolicy : nil)
+        PlanForm(
+            draft: $draft, now: control.now,
+            defaultPolicy: control.snapshot?.followsPlanPolicy == true ? control.newAppPolicy : nil)
         Section {
-            if let line = draft.sumLine(now: Date(), wording: .current) {
+            if let line = draft.sumLine(now: control.now, wording: .current) {
                 Text(line).bold().monospacedDigit()
             }
         } footer: {
@@ -165,15 +167,12 @@ struct AddPlanSheet: View {
         saving = true
         failed = false
         let joiningPlan = joining ? target?.id : nil
-        Task {
+        Task { [draft] in
             defer { saving = false }
             if let joiningPlan {
                 if await control.addNetwork(network, to: joiningPlan) { dismiss() } else { failed = true }
-            } else if let period = draft.periodDays {
-                let id = await control.markPlan(
-                    network, name: draft.trimmedName, size: draft.size, periodDays: period,
-                    startDay: draft.startDay, usedSoFar: draft.used(), newApps: draft.newApps
-                ) { saved in
+            } else {
+                let id = await control.markPlan(network, draft: draft) { saved in
                     if control.policy(for: saved) == .block { choosingFor = saved } else { dismiss() }
                 }
                 if id == nil { failed = true }

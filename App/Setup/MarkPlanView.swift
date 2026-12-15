@@ -22,16 +22,16 @@ struct MarkPlanView: View {
             }
             Form {
                 PlanForm(
-                    draft: $draft,
+                    draft: $draft, now: control.now,
                     defaultPolicy: control.snapshot?.followsPlanPolicy == true ? control.newAppPolicy : nil)
             }
-            if let line = draft.sumLine(now: Date(), wording: .current) {
+            if let line = draft.sumLine(now: control.now, wording: .current) {
                 Text(line).bold().monospacedDigit()
             }
             Text((draft.newApps ?? control.newAppPolicy).planNote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            if failed {
+            if failed && !draft.usageNeedsReview(at: control.now) {
                 Text("Leash couldn't save this plan. Check the network and try again.")
                     .foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             }
@@ -41,19 +41,17 @@ struct MarkPlanView: View {
                 Button("Add Data Plan", action: mark)
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
-                    .disabled(!draft.isValid() || marking)
+                    .disabled(!draft.isValid() || draft.usageNeedsReview(at: control.now) || marking)
             }
         }
     }
 
     private func mark() {
-        guard !marking, let periodDays = draft.periodDays, draft.isValid() else { return }
+        guard !marking, draft.isValid() else { return }
         marking = true
         failed = false
-        Task {
-            let id = await control.markPlan(
-                network, name: draft.trimmedName, size: draft.size, periodDays: periodDays, startDay: draft.startDay,
-                usedSoFar: draft.used(), newApps: draft.newApps, marked: marked)
+        Task { [draft] in
+            let id = await control.markPlan(network, draft: draft, marked: marked)
             failed = id == nil
             marking = false
         }

@@ -2,7 +2,7 @@ import Foundation
 
 /// A carrier figure waits for the extension to report the plan and billing period it belongs to.
 public struct PendingUsed: Equatable, Sendable {
-    /// Long enough for the extension to name a new plan, short enough that the figure is still true.
+    /// An edit can wait briefly for the extension to report usage under the new billing dates.
     public static let lifetime: TimeInterval = 60
 
     private struct Entry: Equatable, Sendable {

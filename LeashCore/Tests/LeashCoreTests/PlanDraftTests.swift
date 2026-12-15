@@ -41,6 +41,60 @@ struct PlanDraftTests {
         #expect(draft.isValid())
     }
 
+    @Test func startingUsageDistinguishesEmptyZeroAndInvalidInput() throws {
+        var draft = PlanDraft(plan: sample.plan, locale: english)
+        let empty = try #require(draft.newPlan(on: sample.network, at: sample.now))
+        #expect(empty.correction == nil)
+        draft.setUsedText("0", at: sample.now)
+        let zero = try #require(draft.newPlan(on: sample.network, at: sample.now))
+        #expect(zero.correction?.bytes == 0)
+        draft.setUsedText("17 GB", at: sample.now)
+        #expect(draft.newPlan(on: sample.network, at: sample.now) == nil)
+    }
+
+    @Test func addingAPlanAfterRenewalNeedsAFreshCarrierFigure() throws {
+        let calendar = Calendar.leash
+        let renewal = day("2026-12-14", calendar)
+        var draft = PlanDraft(plan: sample.plan, locale: english)
+        draft.startDate = day("2026-11-14", calendar)
+        draft.setUsedText("17", at: renewal - 1)
+        #expect(!draft.usageNeedsReview(at: renewal - 1))
+        #expect(draft.newPlan(on: sample.network, at: renewal - 1) != nil)
+        #expect(draft.usageNeedsReview(at: renewal))
+        #expect(draft.newPlan(on: sample.network, at: renewal) == nil)
+        #expect(draft.sumLine(now: renewal, wording: .current) == nil)
+        draft.setUsedText("0.25", at: renewal)
+        let renewed = try #require(draft.newPlan(on: sample.network, at: renewal))
+        #expect(renewed.correction?.bytes == 250 * .megabyte)
+        #expect(renewed.correction?.periodStart == calendarDay("2026-12-14"))
+        draft.setUsedText("", at: renewal)
+        let added = try #require(draft.newPlan(on: sample.network, at: renewal))
+        #expect(added.correction == nil)
+    }
+
+    @Test func startingUsageFollowsTheBillingDatesWhileOtherFieldsChange() throws {
+        let now = day("2026-12-15 12:00", .leash)
+        var draft = PlanDraft(locale: english)
+        draft.startDate = day("2026-12-14", .leash)
+        draft.setUsedText("17", at: now)
+        draft.name = "Phone"
+        draft.sizeText = "30"
+        #expect(!draft.usageNeedsReview(at: now))
+        draft.periodText = "7"
+        #expect(draft.usageNeedsReview(at: now))
+        #expect(draft.newPlan(on: sample.network, at: now) == nil)
+        draft.periodText = "30"
+        #expect(!draft.usageNeedsReview(at: now))
+        draft.startDate = day("2026-12-13", .leash)
+        #expect(draft.usageNeedsReview(at: now))
+        draft.setUsedText("", at: now)
+        #expect(!draft.usageNeedsReview(at: now))
+        let added = try #require(draft.newPlan(on: sample.network, at: now))
+        #expect(added.name == "Phone")
+        #expect(added.size == 30 * .gigabyte)
+        #expect(added.correction == nil)
+    }
+
     @Test func anUntouchedSizeSavesToTheByte() {
         let odd = Plan(name: "Odd", size: 1_234_567_891, periodDays: 7, startDay: calendarDay("2026-11-14"))
         #expect(PlanDraft(plan: odd, locale: english).sizeText == "1.234567891")

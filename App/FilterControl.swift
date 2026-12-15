@@ -47,7 +47,6 @@ final class FilterControl {
     @ObservationIgnored private var managerQueue: Task<Void, Never>?
     @ObservationIgnored private var filterSettingsUnread = false
     @ObservationIgnored private var addingData: Set<TopUpTarget> = []
-    @ObservationIgnored private var pendingUsed = PendingUsed()
     @ObservationIgnored private var packetFiltering: Bool?
     /// A packet switch that failed is tried again only when the wanted state or the filter changes.
     @ObservationIgnored private var failedPacketSwitch: Bool?
@@ -433,7 +432,7 @@ final class FilterControl {
                 snapshot = sample
                 snapshotTime = now
                 _ = connection.finish(check, reachable: true)
-                return await applyPendingUsed()
+                return
             }
         #endif
         if filterSettingsUnread { await loadState() }
@@ -465,8 +464,6 @@ final class FilterControl {
             guard connection.finish(check, reachable: true) else { return }
             self.snapshot = snapshot
             snapshotTime = Date()
-            await applyPendingUsed()
-            guard connection.isCurrent(check) else { return }
             // An approval made while Leash runs, or an update from elsewhere, shows once the extension answers.
             if setup.isActive != true || setup.needsRecheck { checkExtension() }
             let wanted = snapshot.planID != nil
@@ -562,19 +559,15 @@ final class FilterControl {
 
     /// Apple's basics start Essential. Debug builds also allow this app and Claude Code, so development keeps working.
     @discardableResult
-    func markPlan(
-        _ network: NetworkID, name: String, size: Bytes, periodDays: Int, startDay: CalendarDay,
-        usedSoFar: Bytes? = nil, newApps: NewAppPolicy? = nil,
-        marked: ((UUID) -> Void)? = nil
-    ) async -> UUID? {
+    func markPlan(_ network: NetworkID, draft: PlanDraft, marked: ((UUID) -> Void)? = nil) async -> UUID? {
         guard reachable == true, snapshot?.network == network else { return nil }
         guard !configuration.plans.contains(where: { $0.covers(network) }) else {
             say("this network already has a plan")
             return nil
         }
-        guard newApps == nil || snapshot?.followsPlanPolicy == true else { return nil }
-        let plan = Plan(
-            name: name, size: size, periodDays: periodDays, startDay: startDay, networks: [network], newApps: newApps)
+        guard draft.newApps == nil || snapshot?.followsPlanPolicy == true,
+            let plan = draft.newPlan(on: network, at: Date())
+        else { return nil }
         var rules: [AppKey: AppRule] = [:]
         for app in AppleBasics.essentials { rules[app] = AppRule(state: .essential) }
         #if DEBUG
@@ -583,10 +576,7 @@ final class FilterControl {
         var next = configuration
         next.plans.append(plan)
         next.rules[plan.id] = rules
-        await apply(next) {
-            if let usedSoFar { pendingUsed.hold(usedSoFar, for: plan, at: Date(), calendar: .leash) }
-            marked?(plan.id)
-        }
+        await apply(next) { marked?(plan.id) }
         await refresh()
         return configuration.plans.contains { $0.id == plan.id } ? plan.id : nil
     }
@@ -656,7 +646,6 @@ final class FilterControl {
         next.keepAllowed(choices, changingFrom: configuration, snapshot: snapshot)
         var didSave = false
         await apply(next) {
-            if draft.used() != nil { pendingUsed.discard(for: original.id) }
             didSave = true
             if liveCorrection == nil { saved() }
         }
@@ -682,15 +671,6 @@ final class FilterControl {
         guard didSave else { return incomplete }
         await refresh()
         return nil
-    }
-
-    /// The extension names a new plan a moment after it is added, and only then has a period to correct.
-    private func applyPendingUsed() async {
-        let planID = snapshot?.planID
-        guard snapshot?.storage == .saved, let planID,
-            let used = pendingUsed.take(onPlan: planID, period: snapshot?.period, at: Date(), calendar: .leash)
-        else { return }
-        await setUsedSoFar(used, planID: planID)
     }
 
     /// Match the active plan to a carrier total using the extension's live count.
