@@ -13,6 +13,7 @@ public struct TrafficMeter: Sendable {
     }
 
     private var statisticsGeneration: UInt64 = 0
+    private var lastPlanChange: UInt64 = 0
     private let linkGrace: TimeInterval
     private let closeGrace: TimeInterval
     private let idleEviction: TimeInterval
@@ -39,7 +40,7 @@ public struct TrafficMeter: Sendable {
             connection = Connection(firstSeen: date)
         }
         connection.lastSeen = date
-        connection.packetCount += 1
+        connection.packetBytes = connection.packetBytes.adding(bytes)
         if let app = connection.app {
             credit(app, bytes)
         } else {
@@ -56,10 +57,11 @@ public struct TrafficMeter: Sendable {
     public mutating func link(_ key: ConnectionKey, flow: FlowID, app: AppKey, at date: Date) {
         var connection = connections[key] ?? Connection(firstSeen: date)
         var state = flows[flow] ?? FlowState(app: app, openingGeneration: statisticsGeneration)
-        // Packets after the last UDP flow closed could already belong to this flow.
-        if key.proto == 17, state.key == nil {
-            state.packetCountAtReport =
-                connection.flows.isEmpty ? connection.packetCountAtClose : connection.packetCount
+        // A reused socket can receive packets before its new flow is linked.
+        if state.key == nil {
+            state.packetBytesAtReport =
+                connection.flows.isEmpty ? connection.matchedPacketBytes : connection.packetBytes
+            state.matchedPacketBytes = state.packetBytesAtReport
         }
         state.key = key
         flows[flow] = state
@@ -68,7 +70,7 @@ public struct TrafficMeter: Sendable {
         connection.unlinked = .zero
         if let closed = closedBeforeLink.removeValue(forKey: flow) {
             flows[flow] = nil
-            if connection.flows.isEmpty { connection.closedAt = closed }
+            connection.unlink(flow, closedAt: closed)
         } else {
             connection.flows.insert(flow)
             connection.closedAt = nil
@@ -78,48 +80,61 @@ public struct TrafficMeter: Sendable {
 
     /// Cumulative totals can arrive out of order, including the final report.
     public mutating func recordFlowTotals(flow: FlowID, bytesIn: Bytes, bytesOut: Bytes) {
-        guard var state = flows[flow], let key = state.key else { return }
-        let packetCount = connections[key]?.packetCount ?? 0
+        record(UsageTotals(bytesIn: bytesIn, bytesOut: bytesOut), for: flow, final: false)
+    }
+
+    private mutating func record(_ totals: UsageTotals, for flow: FlowID, final: Bool) {
+        guard var state = flows[flow], let key = state.key, var connection = connections[key] else { return }
         let previous = state.lastReported
-        let reported = UsageTotals(bytesIn: max(previous.bytesIn, bytesIn), bytesOut: max(previous.bytesOut, bytesOut))
+        let reported = UsageTotals(
+            bytesIn: max(previous.bytesIn, totals.bytesIn), bytesOut: max(previous.bytesOut, totals.bytesOut))
         guard reported != previous else { return }
+        let packets = connection.packetBytes
         let baseline = state.reportGeneration ?? state.openingGeneration
-        if !packetsActive, baseline == statisticsGeneration, packetCount == state.packetCountAtReport {
-            credit(
-                state.app,
-                UsageTotals(
-                    bytesIn: reported.bytesIn - previous.bytesIn, bytesOut: reported.bytesOut - previous.bytesOut))
+        // A report from before a plan change or pause cannot claim the new plan's packets.
+        if baseline < lastPlanChange {
+            guard !final else { return }
+            if state.firstReportAfterChange != lastPlanChange || reported != totals {
+                state.lastReported = reported
+                if reported == totals { state.firstReportAfterChange = lastPlanChange }
+                flows[flow] = state
+                return
+            }
         }
+        let delta = reported.subtracting(previous)
+        // UDP flows on one port share the same packets. Deduct each byte from at most one report.
+        let overlap = delta.limited(to: packets.subtracting(connection.matchedPacketBytes))
+            .limited(to: packets.subtracting(state.matchedPacketBytes))
+        if overlap != .zero {
+            connection.matchedPacketBytes = connection.matchedPacketBytes.adding(overlap)
+            state.matchedPacketBytes = state.matchedPacketBytes.adding(overlap)
+            connections[key] = connection
+        }
+        // A close can match shared packets, but cannot date its remaining bytes across a change.
+        if final, state.openingGeneration != statisticsGeneration { return }
+        if !packetsActive, baseline == statisticsGeneration, packets == state.packetBytesAtReport {
+            credit(state.app, delta.subtracting(overlap))
+        }
+        guard !final else { return }
+        state.packetBytesAtReport = packets
         state.lastReported = reported
-        if bytesIn >= previous.bytesIn, bytesOut >= previous.bytesOut {
-            state.packetCountAtReport = packetCount
-            state.reportGeneration = statisticsGeneration
-        }
+        if reported == totals { state.reportGeneration = statisticsGeneration }
         flows[flow] = state
     }
 
     public mutating func close(flow: FlowID, at date: Date, final: UsageTotals = .zero) {
-        // A delayed close has no timestamp to separate bytes across a change of plan or counter.
-        if !packetsActive, final != .zero, flows[flow]?.openingGeneration == statisticsGeneration {
-            recordFlowTotals(flow: flow, bytesIn: final.bytesIn, bytesOut: final.bytesOut)
-        }
+        if final != .zero { record(final, for: flow, final: true) }
         guard let key = flows.removeValue(forKey: flow)?.key else {
             closedBeforeLink[flow] = date
             return
         }
-        guard var connection = connections[key] else { return }
-        connection.flows.remove(flow)
-        if connection.flows.isEmpty {
-            connection.closedAt = date
-            connection.packetCountAtClose = connection.packetCount
-        }
-        connections[key] = connection
+        connections[key]?.unlink(flow, closedAt: date)
     }
 
     /// For a flow the filter can no longer see. Its connection keeps its app while busy and goes once it idles.
     public mutating func forget(flow: FlowID) {
         guard let key = flows.removeValue(forKey: flow)?.key else { return }
-        connections[key]?.flows.remove(flow)
+        connections[key]?.unlink(flow, closedAt: nil)
     }
 
     /// For a filter that stops: its sockets can outlive it, but it never reports their closes.
@@ -130,8 +145,15 @@ public struct TrafficMeter: Sendable {
     /// At a plan boundary even the packets still waiting for an app belong to the outgoing plan.
     public mutating func drain(at date: Date, includingUnlinked: Bool = false) -> [AppKey: UsageTotals] {
         // The next cumulative report can span two plans or a full pause.
-        if includingUnlinked { statisticsGeneration &+= 1 }
+        if includingUnlinked {
+            statisticsGeneration &+= 1
+            lastPlanChange = statisticsGeneration
+        }
         for (key, var connection) in connections {
+            if includingUnlinked {
+                connection.matchedPacketBytes = connection.packetBytes
+                connections[key] = connection
+            }
             if connection.app == nil, connection.unlinked != .zero,
                 includingUnlinked || date.timeIntervalSince(connection.firstSeen) >= linkGrace
             {
@@ -172,12 +194,19 @@ private struct Connection: Sendable {
     var closedAt: Date?
     var flows: Set<FlowID> = []
     var unlinked = UsageTotals.zero
-    var packetCount = 0
-    var packetCountAtClose = 0
+    var packetBytes = UsageTotals.zero
+    var matchedPacketBytes = UsageTotals.zero
 
     init(firstSeen: Date) {
         self.firstSeen = firstSeen
         self.lastSeen = firstSeen
+    }
+
+    mutating func unlink(_ flow: FlowID, closedAt date: Date?) {
+        flows.remove(flow)
+        guard flows.isEmpty else { return }
+        closedAt = date
+        matchedPacketBytes = packetBytes
     }
 }
 
@@ -185,12 +214,22 @@ private struct FlowState: Sendable {
     var key: ConnectionKey?
     let app: AppKey
     let openingGeneration: UInt64
+    var firstReportAfterChange: UInt64?
     var reportGeneration: UInt64?
     var lastReported = UsageTotals.zero
-    var packetCountAtReport = 0
+    var matchedPacketBytes = UsageTotals.zero
+    var packetBytesAtReport = UsageTotals.zero
 }
 
 extension UsageTotals {
+    fileprivate func limited(to limit: UsageTotals) -> UsageTotals {
+        UsageTotals(bytesIn: min(bytesIn, limit.bytesIn), bytesOut: min(bytesOut, limit.bytesOut))
+    }
+
+    fileprivate func subtracting(_ previous: UsageTotals) -> UsageTotals {
+        UsageTotals(bytesIn: max(0, bytesIn - previous.bytesIn), bytesOut: max(0, bytesOut - previous.bytesOut))
+    }
+
     fileprivate func adding(_ other: UsageTotals) -> UsageTotals {
         UsageTotals(bytesIn: bytesIn.saturatingAdd(other.bytesIn), bytesOut: bytesOut.saturatingAdd(other.bytesOut))
     }
