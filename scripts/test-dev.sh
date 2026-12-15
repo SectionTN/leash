@@ -8,7 +8,7 @@ mkdir -p "$root"/{bin,scripts,build}
 fake_app="APP=\"\$PWD/Leash.app\""
 sed "s|^APP=.*|$fake_app|" dev.sh > "$root/scripts/dev.sh"
 grep -Fxq "$fake_app" "$root/scripts/dev.sh" || exit 1
-cp check-bundle-access.sh "$root/scripts/"
+cp check-bundle-access.sh check-release.sh "$root/scripts/"
 cd "$root"
 cat > bin/open <<'MOCK'
 #!/bin/bash
@@ -96,6 +96,8 @@ reject_permissions() {
   if "$dev" install > install.log 2>&1; then fail "installed $path with mode $mode"; fi
   [[ -f Leash.app/previous ]] || fail "removed the installed app before checking $path"
   grep -Fq "$path" install.log || fail "install missed $path"
+  if bash scripts/check-release.sh "$product" > release.log 2>&1; then fail "accepted $path with mode $mode"; fi
+  grep -Fq "$path" release.log || fail "release check missed $path"
   chmod "$original" "$path"
 }
 reject_permissions "$extension/Contents/Info.plist" 600

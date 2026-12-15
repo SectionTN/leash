@@ -8,6 +8,7 @@ fail() {
 }
 
 [[ $# == 1 && $1 == *.app ]] || fail "Pass the path to Leash.app inside the archive."
+bash "$(dirname "$0")/check-bundle-access.sh" "$1"
 app="$1/Contents"
 filter="$app/Library/SystemExtensions/me.sectiontn.leash.filter.systemextension/Contents"
 manifest="$app/Resources/PrivacyInfo.xcprivacy"
