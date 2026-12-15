@@ -19,6 +19,23 @@ struct SetupCheckTests {
         }
     }
 
+    @Test func aRepeatedCheckFailureStillLetsTheUserRequestInstallation() {
+        let first = ExtensionPhase.unknown.afterCheckFailure(wrongFolder: false)
+        let phase = first.afterCheckFailure(wrongFolder: false)
+        let check = SetupCheck.installation(phase, version: nil)
+        #expect(check.action == .retryConnection)
+        #expect(check.secondaryAction == .install)
+        #expect(phase.isActive == nil)
+        let off = SetupCheck.filter(configured: true, enabled: false, extensionActive: phase.isActive, reachable: false)
+        #expect(off.action == nil)
+        let on = SetupCheck.filter(configured: true, enabled: true, extensionActive: phase.isActive, reachable: false)
+        #expect(on.action == .turnOff)
+        for other in [ExtensionPhase.unknown, .active, .installing, .needsRestart, .wrongFolder, .notInstalled] {
+            #expect(SetupCheck.installation(other, version: nil).secondaryAction == nil)
+        }
+        #expect(SetupCheck.connection(reachable: false, extensionActive: true).secondaryAction == nil)
+    }
+
     @Test func competingRegistrationsLeaveTheServiceAloneUntilOneBuildRemains() {
         for phase in [ExtensionPhase.unknown, .active, .waitingForApproval(since: sample.now)] {
             #expect(phase.afterCheck(enabledCount: 2, waiting: true, now: sample.now) == nil)

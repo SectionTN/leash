@@ -28,6 +28,7 @@ public struct SetupCheck: Equatable, Sendable {
     public var detail: String
     public var health: Health
     public var action: Action?
+    public private(set) var secondaryAction: Action?
 
     public init(title: String, detail: String, health: Health, action: Action?) {
         self.title = title
@@ -57,7 +58,9 @@ extension SetupCheck {
             case .wrongFolder: ("Move Leash to Applications", .problem, .showInFinder)
             case .failed: ("macOS didn't turn Leash on", .problem, .installAgain)
             }
-        return SetupCheck(title: "Leash in System Settings", detail: detail, health: health, action: action)
+        var row = SetupCheck(title: "Leash in System Settings", detail: detail, health: health, action: action)
+        if phase == .checkFailed { row.secondaryAction = .install }
+        return row
     }
 
     /// The content filter. It can only be turned on once the extension is, as in setup.

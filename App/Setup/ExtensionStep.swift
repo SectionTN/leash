@@ -14,11 +14,13 @@ struct ExtensionStep: View {
         case .unknown, .notInstalled, .installing, .active: before
         case .checkFailed:
             VStack(alignment: .leading, spacing: 10) {
-                Text("Leash couldn't check whether its extension is on.")
+                Text("Leash couldn't check whether its extension is on. If this keeps happening, choose Install.")
                 HStack {
                     Button("Set Up Later", action: later).keyboardShortcut(.cancelAction)
                     Spacer()
                     if checking { ProgressView().controlSize(.small) }
+                    Button("Install") { Task { await setup.install() } }
+                        .disabled(checking || setup.isChanging)
                     Button("Try Again") {
                         checking = true
                         Task {
@@ -26,7 +28,7 @@ struct ExtensionStep: View {
                             checking = false
                         }
                     }
-                    .disabled(checking)
+                    .disabled(checking || setup.isChanging)
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
                 }
