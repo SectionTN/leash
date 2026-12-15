@@ -72,6 +72,67 @@ struct PlanDraftTests {
         #expect(added.correction == nil)
     }
 
+    @Test(arguments: ["", "0", "400"])
+    func fillingInThePeriodKeepsUsageEnteredFirst(invalidDays: String) throws {
+        let now = day("2026-12-15 12:00", .leash)
+        var draft = PlanDraft(plan: sample.plan, locale: english)
+        draft.startDate = day("2026-12-14", .leash)
+        draft.periodText = invalidDays
+        draft.setUsedText("17", at: now)
+        #expect(!draft.isValid())
+        #expect(draft.newPlan(on: sample.network, at: now) == nil)
+        draft.periodText = "2"
+        draft.periodText = "28"
+
+        let edited = draft.revising(sample.plan, now: now, calendar: .leash)
+        #expect(!draft.usageNeedsReview(at: now))
+        #expect(draft.usagePeriod == edited.period(containing: now, calendar: .leash))
+        #expect(draft.sumLine(now: now, wording: .current) != nil)
+        let added = try #require(draft.newPlan(on: sample.network, at: now))
+        #expect(added.correction?.bytes == 17 * .gigabyte)
+    }
+
+    @Test func changingTheCompletedDurationNeedsAFreshTotal() {
+        let now = day("2026-12-13 12:00", .leash)
+        var draft = PlanDraft(plan: sample.plan, locale: english)
+        draft.startDate = day("2026-11-16", .leash)
+        draft.periodText = ""
+        draft.setUsedText("17", at: now)
+        draft.finishEditingDuration()
+        draft.periodText = "2"
+        draft.periodText = "28"
+        draft.finishEditingDuration()
+        #expect(!draft.usageNeedsReview(at: now))
+        draft.periodText = "7"
+        draft.finishEditingDuration()
+        #expect(draft.usageNeedsReview(at: now))
+        #expect(draft.newPlan(on: sample.network, at: now) == nil)
+        draft.periodText = "28"
+        #expect(!draft.usageNeedsReview(at: now))
+    }
+
+    @Test func fillingInThePeriodStillChecksWhenUsageWasEntered() throws {
+        let now = day("2026-12-13 23:59", .leash)
+        let renewal = day("2026-12-14 00:00", .leash)
+        var draft = PlanDraft(plan: sample.plan, locale: english)
+        draft.startDate = day("2026-11-16", .leash)
+        draft.periodText = ""
+        draft.setUsedText("17", at: now)
+        draft.periodText = "28"
+        #expect(!draft.usageNeedsReview(at: now))
+        #expect(draft.usageNeedsReview(at: renewal))
+        #expect(draft.newPlan(on: sample.network, at: renewal) == nil)
+        draft.startDate = day("2026-11-15", .leash)
+        #expect(draft.usageNeedsReview(at: now))
+        draft.setUsedText("0", at: renewal)
+        #expect(!draft.usageNeedsReview(at: renewal))
+        draft.periodText = ""
+        draft.setUsedText("", at: renewal)
+        draft.periodText = "28"
+        #expect(draft.usagePeriod == nil)
+        #expect(try #require(draft.newPlan(on: sample.network, at: renewal)).correction == nil)
+    }
+
     @Test func startingUsageFollowsTheBillingDatesWhileOtherFieldsChange() throws {
         let now = day("2026-12-15 12:00", .leash)
         var draft = PlanDraft(locale: english)

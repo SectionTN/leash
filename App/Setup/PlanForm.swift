@@ -10,6 +10,7 @@ struct PlanForm: View {
     /// Leash's own count, shown while Already used is empty.
     var usedPrompt: String?
     var usedNote: String?
+    @FocusState private var editingDuration: Bool
 
     var body: some View {
         Section {
@@ -17,6 +18,11 @@ struct PlanForm: View {
             TextField("Data in the plan (GB)", text: $draft.sizeText)
                 .accessibilityLabel("Data in the plan, in gigabytes")
             TextField("Renews every (days)", text: $draft.periodText)
+                .focused($editingDuration)
+                .onSubmit { draft.finishEditingDuration() }
+                .onChange(of: editingDuration) { _, editing in
+                    if !editing { draft.finishEditingDuration() }
+                }
             DatePicker("Started on", selection: $draft.startDate, displayedComponents: .date)
             TextField(
                 "Already used (GB)",

@@ -24,8 +24,25 @@ public struct PlanDraft: Equatable, Sendable {
     public var startDate = Date()
     /// Empty leaves Leash's count as it is.
     public var usedText = ""
-    /// The billing period shown when the user last changed Already used.
-    public var usagePeriod: PlanPeriod?
+    private enum UsageEntry: Equatable, Sendable {
+        case period(PlanPeriod)
+        case missingDuration(enteredAt: Date, startDay: CalendarDay)
+    }
+
+    private var usageEntry: UsageEntry?
+
+    /// Resolve a missing duration from the whole field, even when the first digit is valid on its own.
+    public var usagePeriod: PlanPeriod? {
+        get {
+            switch usageEntry {
+            case .period(let period): period
+            case .missingDuration(let date, let start):
+                proposedPlan(startingOn: start)?.period(containing: date, calendar: .leash)
+            case nil: nil
+            }
+        }
+        set { usageEntry = newValue.map(UsageEntry.period) }
+    }
     /// Figures are read and written the way this locale writes numbers.
     public let locale: Locale
 
@@ -56,10 +73,24 @@ public struct PlanDraft: Equatable, Sendable {
     /// Remember the dates when the user enters the figure, even if the other fields are still empty.
     public mutating func setUsedText(_ text: String, at now: Date) {
         usedText = text
-        usagePeriod = used() == nil ? nil : proposedPlan?.period(containing: now, calendar: .leash)
+        if used() == nil {
+            usageEntry = nil
+        } else if let proposedPlan {
+            usageEntry = .period(proposedPlan.period(containing: now, calendar: .leash))
+        } else {
+            usageEntry = .missingDuration(enteredAt: now, startDay: startDay)
+        }
     }
 
-    private var proposedPlan: Plan? {
+    /// Once editing ends, changing the duration again must not move the figure to another period.
+    public mutating func finishEditingDuration() {
+        guard case .missingDuration = usageEntry, let usagePeriod else { return }
+        usageEntry = .period(usagePeriod)
+    }
+
+    private var proposedPlan: Plan? { proposedPlan(startingOn: startDay) }
+
+    private func proposedPlan(startingOn startDay: CalendarDay) -> Plan? {
         guard let periodDays else { return nil }
         return Plan(name: trimmedName, size: size, periodDays: periodDays, startDay: startDay, newApps: newApps)
     }
