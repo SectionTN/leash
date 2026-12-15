@@ -9,11 +9,12 @@ public struct SetupCheck: Equatable, Sendable {
     /// A row with a problem offers its fix. A healthy row may offer a way to undo or redo it.
     public enum Action: Hashable, Sendable {
         case reinstall, install, installAgain, openSystemSettings, showInFinder, turnOn, turnOff
-        case retryCounting, retryConnection
+        case retryExtensionCheck, retryCounting, retryConnection
 
         public var accessibilityLabel: String {
             switch self {
             case .installAgain: "Try installing Leash again"
+            case .retryExtensionCheck: "Check the Leash extension again"
             case .retryCounting: "Try packet counting again"
             case .retryConnection: "Try connecting to Leash again"
             default: title
@@ -24,7 +25,7 @@ public struct SetupCheck: Equatable, Sendable {
             switch self {
             case .reinstall: "Reinstall"
             case .install: "Install"
-            case .installAgain, .retryCounting, .retryConnection: "Try Again"
+            case .installAgain, .retryExtensionCheck, .retryCounting, .retryConnection: "Try Again"
             case .openSystemSettings: "Open System Settings"
             case .showInFinder: "Show in Finder"
             case .turnOn: "Turn On Leash"
@@ -58,7 +59,7 @@ extension SetupCheck {
         let (detail, health, action): (String, Health, Action?) =
             switch phase {
             case .unknown: ("Checking…", .checking, nil)
-            case .checkFailed: ("Couldn't check the extension", .problem, .retryConnection)
+            case .checkFailed: ("Couldn't check the extension", .problem, .retryExtensionCheck)
             case .installing: ("Installing…", .checking, nil)
             case .active: (version.map { "On · version \($0.short)" } ?? "On", .ok, .reinstall)
             case .notInstalled: ("Not turned on", .problem, .install)

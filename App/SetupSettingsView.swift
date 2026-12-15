@@ -31,10 +31,10 @@ struct SetupSettingsView: View {
     private func disabled(_ action: SetupCheck.Action) -> Bool {
         switch action {
         case .openSystemSettings, .showInFinder: false
-        case .install, .reinstall, .installAgain: extensionRequestRunning || running.contains(.retryConnection)
+        case .install, .reinstall, .installAgain, .retryExtensionCheck, .retryConnection:
+            extensionRequestRunning || !running.isDisjoint(with: [.retryExtensionCheck, .retryConnection])
         case .turnOn, .retryCounting: running.contains(action) || control.removingExtension
         case .turnOff: running.contains(action)
-        case .retryConnection: running.contains(action) || extensionRequestRunning
         }
     }
 
@@ -170,7 +170,7 @@ struct SetupSettingsView: View {
                 await control.retryPacketCounting()
                 await control.refresh()
             }
-        case .retryConnection:
+        case .retryExtensionCheck, .retryConnection:
             run(action) { await control.retryConnection() }
         }
     }
