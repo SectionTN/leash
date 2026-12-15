@@ -35,8 +35,9 @@ struct SetupView: View {
         return savedSkip
     }
 
-    private var notifyByDefault: Bool {
-        notifier.authorized ? notifier.switches.notify : !finishedBefore && notifier.authorization == .notDetermined
+    private var notifications: SetupNotifications {
+        if notifier.authorized { return .allowed(enabled: notifier.switches.notify) }
+        return notifier.authorization == .notDetermined ? .undecided : .denied
     }
 
     private var done: [Bool] {
@@ -62,8 +63,9 @@ struct SetupView: View {
                         get: { loginChoice ?? (!finishedBefore || SMAppService.mainApp.status == .enabled) },
                         set: { loginChoice = $0 }),
                     wantsNotifications: Binding(
-                        get: { notificationChoice ?? notifyByDefault }, set: { notificationChoice = $0 }),
-                    permissionDenied: notifier.authorization == .denied, done: finish)
+                        get: { notifications.selection(notificationChoice, firstSetup: !finishedBefore) },
+                        set: { notificationChoice = $0 }),
+                    notifications: notifications, done: finish)
             } else if !started, !showsChecklist, !control.setup.isStarted, !done.contains(true) {
                 WelcomeView(notNow: postpone) { started = true }
             } else {
@@ -74,7 +76,6 @@ struct SetupView: View {
         .frame(width: 380)
         .fixedSize(horizontal: false, vertical: true)
         .onAppear { control.surface(.setup, visible: true) }
-        .onChange(of: notifyByDefault) { notificationChoice = nil }
         .onDisappear {
             control.surface(.setup, visible: false)
             choosingFor = nil
