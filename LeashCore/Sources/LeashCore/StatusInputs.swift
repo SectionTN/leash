@@ -2,7 +2,7 @@ import Foundation
 
 /// Everything the app knows that decides its status. A nil is a question not answered yet.
 public struct StatusInputs: Equatable, Sendable {
-    public var extensionActive: Bool?
+    public var extensionPhase: ExtensionPhase
     /// The filter has a saved configuration, so it was set up at least once. Nil until the filter settings are read.
     public var filterConfigured: Bool?
     public var filterEnabled: Bool
@@ -14,10 +14,10 @@ public struct StatusInputs: Equatable, Sendable {
     public var connected: Bool
 
     public init(
-        extensionActive: Bool?, filterConfigured: Bool?, filterEnabled: Bool, reachable: Bool?,
+        extensionPhase: ExtensionPhase, filterConfigured: Bool?, filterEnabled: Bool, reachable: Bool?,
         snapshot: FilterSnapshot?, configuration: FilterConfiguration, connected: Bool
     ) {
-        self.extensionActive = extensionActive
+        self.extensionPhase = extensionPhase
         self.filterConfigured = filterConfigured
         self.filterEnabled = filterEnabled
         self.reachable = reachable

@@ -18,9 +18,13 @@ public enum LeashStatus: Equatable, Sendable {
     public init(
         _ inputs: StatusInputs, now: Date, calendar: Calendar, name: (AppKey) -> String = { $0.shortName }
     ) {
-        if inputs.extensionActive == false || (inputs.filterConfigured == false && inputs.configuration.plans.isEmpty) {
+        if inputs.extensionPhase == .checkFailed, inputs.filterConfigured != nil {
+            self = inputs.filterEnabled ? .unreachable : .setupNeeded
+        } else if inputs.extensionPhase.isActive == false
+            || (inputs.filterConfigured == false && inputs.configuration.plans.isEmpty)
+        {
             self = .setupNeeded
-        } else if inputs.extensionActive == nil || inputs.filterConfigured == nil {
+        } else if inputs.extensionPhase.isActive == nil || inputs.filterConfigured == nil {
             self = .loading
         } else if !inputs.filterEnabled {
             self = .filterOff

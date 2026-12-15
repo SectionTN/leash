@@ -31,9 +31,10 @@ struct SetupSettingsView: View {
     private func disabled(_ action: SetupCheck.Action) -> Bool {
         switch action {
         case .openSystemSettings, .showInFinder: false
-        case .install, .reinstall, .installAgain: extensionRequestRunning
+        case .install, .reinstall, .installAgain: extensionRequestRunning || running.contains(.retryConnection)
         case .turnOn, .retryCounting: running.contains(action) || control.removingExtension
-        case .turnOff, .retryConnection: running.contains(action)
+        case .turnOff: running.contains(action)
+        case .retryConnection: running.contains(action) || extensionRequestRunning
         }
     }
 
@@ -81,7 +82,8 @@ struct SetupSettingsView: View {
     private func row(_ check: SetupCheck) -> some View {
         LabeledContent {
             HStack(spacing: 8) {
-                if let action = check.action {
+                let actions = [check.secondaryAction, check.action].compactMap { $0 }
+                ForEach(actions, id: \.self) { action in
                     if running.contains(action) { ProgressView().controlSize(.small) }
                     Button(action.title) { perform(action) }
                         .accessibilityLabel(action.accessibilityLabel)

@@ -18,12 +18,12 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
     private(set) var phase = Phase.unknown
     /// The version macOS runs. Nil until a check finds the extension on.
     private(set) var version: BundleVersion?
-    /// Nil until macOS has answered.
-    var isActive: Bool? { phase == .unknown ? nil : phase == .active }
+    var isActive: Bool? { phase.isActive }
     /// The user has asked for the extension once, so setup goes back to its checklist instead of the welcome.
     var isStarted: Bool { phase != .unknown && phase != .notInstalled }
     /// An install or a removal is under way, approval included, whichever window started it.
     private(set) var isChanging = false
+    @ObservationIgnored private(set) var needsRecheck = false
     @ObservationIgnored var log: (String) -> Void = { _ in }
     @ObservationIgnored var didInstall: (BundleVersion?, BundleVersion?) -> Void = { _, _ in }
     @ObservationIgnored private var replacing: BundleVersion?
@@ -99,7 +99,12 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
         }
     }
 
+    private func failedCheck(_ message: String, wrongFolder: Bool = false) {
+        finish(message, phase.afterCheckFailure(wrongFolder: wrongFolder), succeeded: false)
+    }
+
     private func finish(_ message: String?, _ next: Phase?, succeeded: Bool = true) {
+        if kind == .properties { needsRecheck = !succeeded }
         if let message { log(message) }
         if let next { phase = next }
         pending?.resume(returning: succeeded)
@@ -114,24 +119,12 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
         timeout = Task { [weak self] in
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled, let self, self.serial == request, self.pending != nil else { return }
-            self.finish("extension state check got no answer", nil, succeeded: false)
+            self.failedCheck("extension state check got no answer")
         }
     }
 
     private func isCurrent(_ id: ObjectIdentifier) -> Bool {
         current.map { ObjectIdentifier($0) == id } ?? false
-    }
-
-    /// A restart, a failure or a wrong folder stays on screen until the extension is really on.
-    private func found(active: BundleVersion?, service: String?, waiting: Bool) {
-        version = active
-        didFind(active, service)
-        if active != nil { return finish(nil, .active) }
-        switch phase {
-        case .waitingForApproval: finish(nil, nil)
-        case .needsRestart, .wrongFolder, .failed: finish(nil, nil)
-        default: finish(nil, waiting ? .waitingForApproval(since: Date()) : .notInstalled)
-        }
     }
 
     private static var embeddedVersion: BundleVersion? {
@@ -144,7 +137,8 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
         _ request: OSSystemExtensionRequest, foundProperties properties: [OSSystemExtensionProperties]
     ) {
         let enabled = properties.filter { $0.isEnabled && !$0.isUninstalling }
-        let installed = enabled.count == 1 ? enabled.first : nil
+        let count = enabled.count
+        let installed = count == 1 ? enabled.first : nil
         let active = installed.map { BundleVersion(short: $0.bundleShortVersion, build: $0.bundleVersion) }
         let service: String? = installed.flatMap { item in
             guard let info = Bundle(url: item.url)?.infoDictionary,
@@ -158,7 +152,12 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
         let id = ObjectIdentifier(request)
         MainActor.assumeIsolated {
             guard isCurrent(id) else { return }
-            found(active: active, service: service, waiting: waiting)
+            guard let next = phase.afterCheck(enabledCount: count, waiting: waiting, now: Date()) else {
+                return failedCheck("multiple extension builds are enabled")
+            }
+            version = active
+            didFind(active, service)
+            finish(nil, next)
         }
     }
 
@@ -195,7 +194,7 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
             guard isCurrent(id) else { return }
             switch (kind, result) {
             // A state check is answered by the properties it found, so finishing it changes no state.
-            case (.properties, _): finish(nil, nil)
+            case (.properties, _): failedCheck("no extension properties received")
             case (_, .willCompleteAfterReboot): finish("request completes after reboot", .needsRestart)
             case (.deactivation, _):
                 version = nil
@@ -216,7 +215,7 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
             guard isCurrent(id) else { return }
             switch kind {
             case .properties:
-                finish("extension state unknown: \(details)", phase == .unknown ? .notInstalled : nil, succeeded: false)
+                failedCheck("extension state unknown: \(details)", wrongFolder: wrongFolder)
             case .activation:
                 finish("request failed: \(details)", wrongFolder ? .wrongFolder : .failed(details), succeeded: false)
             case .deactivation: finish("request failed: \(details)", nil, succeeded: false)

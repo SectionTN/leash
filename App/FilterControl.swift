@@ -68,7 +68,7 @@ final class FilterControl {
     var status: LeashStatus {
         LeashStatus(
             StatusInputs(
-                extensionActive: setup.isActive, filterConfigured: filterConfigured, filterEnabled: filterEnabled,
+                extensionPhase: setup.phase, filterConfigured: filterConfigured, filterEnabled: filterEnabled,
                 reachable: reachable, snapshot: snapshot, configuration: configuration, connected: connected),
             now: now, calendar: .leash, name: { AppPresentation.of($0).name })
     }
@@ -447,15 +447,16 @@ final class FilterControl {
             } else {
                 verifiedService = nil
             }
-            if client.needsResync, storeProblem == nil { try await send() }
+            if client.needsResync, storeProblem == nil {
+                guard try await send() else { return }
+            }
             guard connection.isCurrent(check) else { return }
             var snapshot = try await client.snapshot()
             guard connection.isCurrent(check) else { return }
             if let verifiedService, verifiedService != client.generation { throw FilterClient.ClientError.noService }
             // An extension with no configuration has nothing to lose, even to an empty one.
             if !snapshot.configured {
-                try await send()
-                guard connection.isCurrent(check) else { return }
+                guard try await send(), connection.isCurrent(check) else { return }
                 snapshot = try await client.snapshot()
                 if let verifiedService, verifiedService != client.generation {
                     throw FilterClient.ClientError.noService
@@ -467,7 +468,7 @@ final class FilterControl {
             await applyPendingUsed()
             guard connection.isCurrent(check) else { return }
             // An approval made while Leash runs, or an update from elsewhere, shows once the extension answers.
-            if setup.isActive != true { checkExtension() }
+            if setup.isActive != true || setup.needsRecheck { checkExtension() }
             let wanted = snapshot.planID != nil
             if filterEnabled, packetFiltering != wanted, failedPacketSwitch != wanted {
                 await setPacketFiltering(wanted)
@@ -486,7 +487,7 @@ final class FilterControl {
         }
     }
 
-    private func send() async throws {
+    private func send() async throws -> Bool {
         try await client.setConfiguration(configuration)
     }
 
@@ -834,10 +835,9 @@ final class FilterControl {
                 }
                 return
             }
-            try await send()
-            say("configuration applied")
+            if try await send() { say("configuration applied") }
         } catch {
-            client.needsResync = true
+            client.invalidateWrites()
             say("configuration failed: \(error)")
         }
     }

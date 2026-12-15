@@ -14,29 +14,28 @@ import Synchronization
     private var verified = false
     private var verification: Task<UInt64, any Error>?
     private(set) var target: FilterServiceTarget?
-    private var latestWrite: UInt64 = 0
+    private let delivery = ConfigurationDelivery()
     /// Numbers each connection, so a late handler from an old one never drops a newer one at the same address.
     private(set) var generation: UInt64 = 0
     /// True until the configuration reaches a fresh connection, or after a send the extension may have missed.
-    var needsResync = true
+    var needsResync: Bool { delivery.needsResync }
 
     func ping() async throws -> String {
         try await call { service, reply in service.ping(reply: reply) }
     }
 
-    func setConfiguration(_ configuration: FilterConfiguration) async throws {
-        latestWrite &+= 1
-        let revision = latestWrite
-        let channel = try await verifiedConnection()
-        // A newer edit may have resumed first after both waited for the same ping.
-        guard revision == latestWrite else { return }
-        let json = try JSONEncoder.leash.encode(configuration)
-        let refusal: String? = try await request(on: channel) { service, reply in
-            service.setConfiguration(json, reply: reply)
+    func invalidateWrites() {
+        delivery.invalidate()
+    }
+
+    func setConfiguration(_ configuration: FilterConfiguration) async throws -> Bool {
+        try await delivery.send(connect: verifiedConnection) { channel in
+            let json = try JSONEncoder.leash.encode(configuration)
+            let refusal: String? = try await request(on: channel) { service, reply in
+                service.setConfiguration(json, reply: reply)
+            }
+            if let refusal { throw ClientError.refused(refusal) }
         }
-        guard revision == latestWrite else { return }
-        if let refusal { throw ClientError.refused(refusal) }
-        needsResync = false
     }
 
     func snapshot() async throws -> FilterSnapshot {
@@ -155,7 +154,7 @@ import Synchronization
         connection.invalidate()
         self.connection = nil
         verified = false
-        needsResync = true
+        delivery.requireResync()
     }
 
     func select(_ target: FilterServiceTarget?) {
@@ -167,7 +166,7 @@ import Synchronization
         verification?.cancel()
         verification = nil
         drop(generation)
-        needsResync = true
+        delivery.invalidate()
     }
 }
 
