@@ -11,7 +11,7 @@ struct SetupCheckTests {
         let failure = ExtensionPhase.unknown.afterCheckFailure(wrongFolder: false)
         #expect(failure == .checkFailed)
         #expect(failure.afterCheckFailure(wrongFolder: false) == failure)
-        #expect(SetupCheck.installation(failure, version: nil).action == .retryConnection)
+        #expect(SetupCheck.installation(failure, version: nil).action == .retryExtensionCheck)
         #expect(failure.afterCheckFailure(wrongFolder: true) == .wrongFolder)
         #expect(failure.afterCheck(enabledCount: 1, waiting: false, now: sample.now) == .active)
         for known in [ExtensionPhase.active, .waitingForApproval(since: sample.now), .needsRestart] {
@@ -19,11 +19,19 @@ struct SetupCheckTests {
         }
     }
 
+    @Test func extensionAndConnectionRetriesHaveDistinctSpokenLabels() throws {
+        let check = try #require(SetupCheck.installation(.checkFailed, version: nil).action)
+        let connect = try #require(SetupCheck.connection(reachable: false, extensionActive: true).action)
+        #expect(check.title == connect.title)
+        #expect(check.accessibilityLabel.localizedCaseInsensitiveContains("extension"))
+        #expect(check.accessibilityLabel != connect.accessibilityLabel)
+    }
+
     @Test func aRepeatedCheckFailureStillLetsTheUserRequestInstallation() {
         let first = ExtensionPhase.unknown.afterCheckFailure(wrongFolder: false)
         let phase = first.afterCheckFailure(wrongFolder: false)
         let check = SetupCheck.installation(phase, version: nil)
-        #expect(check.action == .retryConnection)
+        #expect(check.action == .retryExtensionCheck)
         #expect(check.secondaryAction == .install)
         #expect(phase.isActive == nil)
         let off = SetupCheck.filter(configured: true, enabled: false, extensionActive: phase.isActive, reachable: false)
@@ -201,7 +209,7 @@ struct SetupCheckTests {
             SetupCheck.counting(snapshot, reachable: true)
                 == SetupCheck(
                     title: "Counting", detail: "Some usage may be missing", health: .problem, action: .retryCounting))
-        let actions: [SetupCheck.Action] = [.installAgain, .retryCounting, .retryConnection]
+        let actions: [SetupCheck.Action] = [.installAgain, .retryExtensionCheck, .retryCounting, .retryConnection]
         #expect(Set(actions.map(\.accessibilityLabel)).count == actions.count)
     }
 
@@ -242,12 +250,12 @@ struct SetupCheckTests {
     @Test func actionsReadAsButtons() {
         let actions: [SetupCheck.Action] = [
             .reinstall, .install, .installAgain, .openSystemSettings, .showInFinder, .turnOn, .turnOff,
-            .retryCounting, .retryConnection,
+            .retryExtensionCheck, .retryCounting, .retryConnection,
         ]
         #expect(
             actions.map(\.title) == [
                 "Reinstall", "Install", "Try Again", "Open System Settings", "Show in Finder", "Turn On Leash",
-                "Turn Off Leash", "Try Again", "Try Again",
+                "Turn Off Leash", "Try Again", "Try Again", "Try Again",
             ])
     }
 }

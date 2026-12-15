@@ -1,4 +1,5 @@
 import AppKit
+import LeashCore
 import SwiftUI
 
 /// Step 1: installs the extension, then follows macOS through approval, a restart, the wrong folder or a failure.
@@ -21,13 +22,14 @@ struct ExtensionStep: View {
                     if checking { ProgressView().controlSize(.small) }
                     Button("Install") { Task { await setup.install() } }
                         .disabled(checking || setup.isChanging)
-                    Button("Try Again") {
+                    Button(SetupCheck.Action.retryExtensionCheck.title) {
                         checking = true
                         Task {
                             await setup.check()
                             checking = false
                         }
                     }
+                    .accessibilityLabel(SetupCheck.Action.retryExtensionCheck.accessibilityLabel)
                     .disabled(checking || setup.isChanging)
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
