@@ -80,6 +80,19 @@ struct LeashStatusTests {
         #expect(status(inputs) == .unreachable)
     }
 
+    @Test func anEnabledFilterStillNeedsAnOffSwitchWhenTheExtensionNeedsApproval() {
+        var inputs = ready
+        for phase: ExtensionPhase in [
+            .notInstalled, .waitingForApproval(since: sample.now), .needsRestart, .failed("Activation failed"),
+        ] {
+            inputs.extensionPhase = phase
+            inputs.filterEnabled = true
+            #expect(status(inputs) == .unreachable)
+            inputs.filterEnabled = false
+            #expect(status(inputs) == .setupNeeded)
+        }
+    }
+
     @Test func filterOffWinsOverUnreachable() {
         var inputs = ready
         inputs.filterEnabled = false

@@ -47,6 +47,15 @@ struct SetupView: View {
         ]
     }
 
+    private var needsFilterRecovery: Bool {
+        control.setup.phase.needsFilterRecovery(filterEnabled: control.filterEnabled)
+    }
+
+    private var filterTitle: String {
+        if needsFilterRecovery { return "The network filter is on" }
+        return control.filterEnabled ? "Connect to Leash" : "Allow Leash to filter network content"
+    }
+
     var body: some View {
         Group {
             if let choosingFor, control.policy(for: choosingFor) == .block,
@@ -66,7 +75,7 @@ struct SetupView: View {
                         get: { notifications.selection(notificationChoice, firstSetup: !finishedBefore) },
                         set: { notificationChoice = $0 }),
                     notifications: notifications, done: finish)
-            } else if !started, !showsChecklist, !control.setup.isStarted, !done.contains(true) {
+            } else if !started, !showsChecklist, !control.setup.isStarted, !needsFilterRecovery, !done.contains(true) {
                 WelcomeView(notNow: postpone) { started = true }
             } else {
                 checklist
@@ -93,16 +102,18 @@ struct SetupView: View {
     private var checklist: some View {
         VStack(alignment: .leading, spacing: 16) {
             StepRow(
-                number: 1, title: "Turn on Leash in System Settings", doneTitle: "The Leash extension is on",
+                number: 1,
+                title: control.setup.phase == .checkFailed
+                    ? "Check the Leash extension" : "Turn on Leash in System Settings",
+                doneTitle: "The Leash extension is on",
                 state: state(0)
             ) {
                 ExtensionStep(setup: control.setup, later: postpone)
             }
             Divider()
             StepRow(
-                number: 2, title: control.filterEnabled ? "Connect to Leash" : "Allow Leash to filter network content",
-                doneTitle: "The filter is on and responding",
-                state: state(1)
+                number: 2, title: filterTitle, doneTitle: "The filter is on and responding",
+                state: needsFilterRecovery ? .current : state(1)
             ) {
                 FilterStep(control: control, later: postpone)
             }
