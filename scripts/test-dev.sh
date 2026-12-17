@@ -4,11 +4,12 @@ set -euo pipefail
 cd "$(dirname "$0")"
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
-mkdir -p "$root"/{bin,scripts,build}
+mkdir -p "$root"/{bin,scripts,build,Config}
 fake_app="APP=\"\$PWD/Leash.app\""
 sed "s|^APP=.*|$fake_app|" dev.sh > "$root/scripts/dev.sh"
 grep -Fxq "$fake_app" "$root/scripts/dev.sh" || exit 1
-cp check-bundle-access.sh check-release.sh "$root/scripts/"
+cp check-bundle-access.sh check-release.sh signing.sh "$root/scripts/"
+cp ../Config/Leash.entitlements ../Config/LeashFilter.entitlements "$root/Config/"
 cd "$root"
 cat > bin/open <<'MOCK'
 #!/bin/bash
@@ -62,6 +63,7 @@ case $2 in
 esac
 MOCK
 printf '%s\n' '#!/bin/bash' 'echo signal >> calls' > bin/pkill
+printf '%s\n' '#!/bin/bash' 'echo "$*" >> codesign.calls' > bin/codesign
 cat > bin/pgrep <<'MOCK'
 #!/bin/bash
 case $RUNNING in
@@ -88,6 +90,11 @@ touch Leash.app/previous
   touch "$product/Contents/Info.plist" "$extension/Contents/Info.plist"
   touch "$product/Contents/MacOS/Leash" "$extension/Contents/MacOS/me.sectiontn.leash.filter"
   chmod 755 "$product/Contents/MacOS/Leash" "$extension/Contents/MacOS/me.sectiontn.leash.filter"
+  mkdir -p "$product/Contents/Resources/Base.lproj"
+  touch "$product/Contents/embedded.provisionprofile" "$extension/Contents/embedded.provisionprofile"
+  touch "$product/Contents/Resources/Base.lproj/Main.strings"
+  touch "$product/Contents/Resources/helper"
+  chmod 755 "$product/Contents/Resources/helper"
 )
 reject_permissions() {
   local path=$1 mode=$2 original
@@ -106,11 +113,32 @@ reject_permissions "$product/Contents/Library/SystemExtensions" 750
 reject_permissions "$extension/Contents/MacOS/me.sectiontn.leash.filter" 744
 reject_permissions "$product/Contents/MacOS/Leash" 700
 reject_permissions "$product/Contents/Info.plist" 640
+reject_permissions "$product/Contents/embedded.provisionprofile" 600
+reject_permissions "$extension/Contents/embedded.provisionprofile" 600
+reject_permissions "$product/Contents/Resources/Base.lproj" 700
+reject_permissions "$product/Contents/Resources/Base.lproj/Main.strings" 640
+reject_permissions "$product/Contents/Resources/helper" 744
 if CONFIG=Missing "$dev" install > install.log 2>&1; then fail "installed a missing build"; fi
 [[ -f Leash.app/previous ]] || fail "removed the installed app without a replacement"
 "$dev" install
 [[ ! -e Leash.app/previous && -f Leash.app/Contents/Info.plist ]] || fail "valid app was not installed"
 bash scripts/check-bundle-access.sh Leash.app
+
+(umask 077; echo profile > private.provisionprofile)
+xattr -w com.apple.quarantine '0081;00000000;Test;' private.provisionprofile
+# Archives have no embedded profile, so sign_bundles creates both copies.
+rm -f "${product:?}/Contents/embedded.provisionprofile" "${extension:?}/Contents/embedded.provisionprofile"
+(
+  # shellcheck source=scripts/signing.sh
+  source scripts/signing.sh
+  sign_bundles "$product" TESTID private.provisionprofile private.provisionprofile TEAM123456 build
+)
+for copy in "$product/Contents/embedded.provisionprofile" "$extension/Contents/embedded.provisionprofile"; do
+  [[ $(stat -f '%Lp' "$copy") == 644 ]] || fail "embedded $copy without read access for others"
+  if xattr -p com.apple.quarantine "$copy" > /dev/null 2>&1; then fail "kept quarantine on $copy"; fi
+done
+[[ $(grep -c -- '--sign TESTID' codesign.calls) == 2 ]] || fail "expected the filter and the app to be signed"
+grep -Fq TEAM123456.me.sectiontn.leash.filter build/LeashFilter.entitlements || fail "missing the filter application identifier"
 
 if "$dev" activate; then fail "activation without a reachable service"; fi
 PING=build-only
