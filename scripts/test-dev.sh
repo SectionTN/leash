@@ -88,6 +88,11 @@ touch Leash.app/previous
   touch "$product/Contents/Info.plist" "$extension/Contents/Info.plist"
   touch "$product/Contents/MacOS/Leash" "$extension/Contents/MacOS/me.sectiontn.leash.filter"
   chmod 755 "$product/Contents/MacOS/Leash" "$extension/Contents/MacOS/me.sectiontn.leash.filter"
+  mkdir -p "$product/Contents/Resources/Base.lproj"
+  touch "$product/Contents/embedded.provisionprofile" "$extension/Contents/embedded.provisionprofile"
+  touch "$product/Contents/Resources/Base.lproj/Main.strings"
+  touch "$product/Contents/Resources/helper"
+  chmod 755 "$product/Contents/Resources/helper"
 )
 reject_permissions() {
   local path=$1 mode=$2 original
@@ -106,6 +111,11 @@ reject_permissions "$product/Contents/Library/SystemExtensions" 750
 reject_permissions "$extension/Contents/MacOS/me.sectiontn.leash.filter" 744
 reject_permissions "$product/Contents/MacOS/Leash" 700
 reject_permissions "$product/Contents/Info.plist" 640
+reject_permissions "$product/Contents/embedded.provisionprofile" 600
+reject_permissions "$extension/Contents/embedded.provisionprofile" 600
+reject_permissions "$product/Contents/Resources/Base.lproj" 700
+reject_permissions "$product/Contents/Resources/Base.lproj/Main.strings" 640
+reject_permissions "$product/Contents/Resources/helper" 744
 if CONFIG=Missing "$dev" install > install.log 2>&1; then fail "installed a missing build"; fi
 [[ -f Leash.app/previous ]] || fail "removed the installed app without a replacement"
 "$dev" install

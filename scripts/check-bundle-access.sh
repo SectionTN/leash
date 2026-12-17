@@ -1,5 +1,5 @@
 #!/bin/bash
-# Check only the files and directories macOS needs inside the app.
+# Check that other users can read the whole app. The installed copy belongs to root.
 set -euo pipefail
 
 app=${1:?Pass the path to Leash.app}
@@ -34,3 +34,11 @@ check_bundle "$app" Leash
 check_access "$app/Contents/Library" directory
 check_access "$extensions" directory
 check_bundle "$extensions/$filter.systemextension" "$filter"
+
+# Every other directory, file and executable, such as the embedded profiles.
+restricted=$(find -H "$app" \( \( -type d ! -perm -0555 \) -o \( -type f ! -perm -0444 \) \
+  -o \( -type f -perm +0111 ! -perm -0555 \) \) -print -quit)
+if [[ -n $restricted ]]; then
+  echo "Access to $restricted is restricted (mode $(stat -f '%Lp' "$restricted")). Rebuild with umask 022 in a private build directory." >&2
+  exit 1
+fi
