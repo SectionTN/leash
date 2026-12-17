@@ -4,11 +4,12 @@ set -euo pipefail
 cd "$(dirname "$0")"
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
-mkdir -p "$root"/{bin,scripts,build}
+mkdir -p "$root"/{bin,scripts,build,Config}
 fake_app="APP=\"\$PWD/Leash.app\""
 sed "s|^APP=.*|$fake_app|" dev.sh > "$root/scripts/dev.sh"
 grep -Fxq "$fake_app" "$root/scripts/dev.sh" || exit 1
-cp check-bundle-access.sh check-release.sh "$root/scripts/"
+cp check-bundle-access.sh check-release.sh signing.sh "$root/scripts/"
+cp ../Config/Leash.entitlements ../Config/LeashFilter.entitlements "$root/Config/"
 cd "$root"
 cat > bin/open <<'MOCK'
 #!/bin/bash
@@ -62,6 +63,7 @@ case $2 in
 esac
 MOCK
 printf '%s\n' '#!/bin/bash' 'echo signal >> calls' > bin/pkill
+printf '%s\n' '#!/bin/bash' 'echo "$*" >> codesign.calls' > bin/codesign
 cat > bin/pgrep <<'MOCK'
 #!/bin/bash
 case $RUNNING in
@@ -121,6 +123,22 @@ if CONFIG=Missing "$dev" install > install.log 2>&1; then fail "installed a miss
 "$dev" install
 [[ ! -e Leash.app/previous && -f Leash.app/Contents/Info.plist ]] || fail "valid app was not installed"
 bash scripts/check-bundle-access.sh Leash.app
+
+(umask 077; echo profile > private.provisionprofile)
+xattr -w com.apple.quarantine '0081;00000000;Test;' private.provisionprofile
+# Archives have no embedded profile, so sign_bundles creates both copies.
+rm -f "${product:?}/Contents/embedded.provisionprofile" "${extension:?}/Contents/embedded.provisionprofile"
+(
+  # shellcheck source=scripts/signing.sh
+  source scripts/signing.sh
+  sign_bundles "$product" TESTID private.provisionprofile private.provisionprofile TEAM123456 build
+)
+for copy in "$product/Contents/embedded.provisionprofile" "$extension/Contents/embedded.provisionprofile"; do
+  [[ $(stat -f '%Lp' "$copy") == 644 ]] || fail "embedded $copy without read access for others"
+  if xattr -p com.apple.quarantine "$copy" > /dev/null 2>&1; then fail "kept quarantine on $copy"; fi
+done
+[[ $(grep -c -- '--sign TESTID' codesign.calls) == 2 ]] || fail "expected the filter and the app to be signed"
+grep -Fq TEAM123456.me.sectiontn.leash.filter build/LeashFilter.entitlements || fail "missing the filter application identifier"
 
 if "$dev" activate; then fail "activation without a reachable service"; fi
 PING=build-only

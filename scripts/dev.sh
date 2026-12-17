@@ -37,34 +37,15 @@ mkdir -p build
 
 has_profiles() { [ -f "$PROFILES/App.provisionprofile" ] && [ -f "$PROFILES/Filter.provisionprofile" ]; }
 
-decode_profile() { security cms -D -i "$PROFILES/$1.provisionprofile" > "build/$1.profile.plist" 2>/dev/null; }
-
-# SHA-1 of every certificate profile $1 allows, uppercase, one per line.
-profile_certs() {
-  local i=0 data
-  while data=$(plutil -extract "DeveloperCertificates.$i" raw -o - "build/$1.profile.plist" 2>/dev/null); do
-    printf '%s' "$data" | base64 -D | shasum -a 1 | awk '{ print toupper($1) }'
-    i=$((i + 1))
-  done
-}
-
-# The keychain identity both profiles allow, by SHA-1.
-profile_identity() {
-  local hash
-  for hash in $(security find-identity -v -p codesigning | awk '/\) [0-9A-F]{40} / { print $2 }'); do
-    if profile_certs App | grep -x "$hash" >/dev/null && profile_certs Filter | grep -x "$hash" >/dev/null; then
-      echo "$hash"
-      return
-    fi
-  done
-}
+# shellcheck source=scripts/signing.sh
+source scripts/signing.sh
 
 cmd_build() {
   has_profiles || { echo "Put App.provisionprofile and Filter.provisionprofile in $PROFILES" >&2; exit 1; }
-  decode_profile App
-  decode_profile Filter
-  local identity team app ext target name id
-  identity=$(profile_identity)
+  decode_profile "$PROFILES/App.provisionprofile" build/App.profile.plist
+  decode_profile "$PROFILES/Filter.provisionprofile" build/Filter.profile.plist
+  local identity team app
+  identity=$(profile_identity build/App.profile.plist build/Filter.profile.plist)
   [ -n "$identity" ] || { echo "No certificate in the keychain matches the profiles" >&2; exit 1; }
   team=$(plutil -extract TeamIdentifier.0 raw -o - build/App.profile.plist)
   xcodebuild -project Leash.xcodeproj -scheme Leash -configuration "$CONFIG" -arch arm64 -derivedDataPath build/dd \
@@ -72,19 +53,7 @@ cmd_build() {
     CODE_SIGNING_ALLOWED=NO build > build/xcodebuild.log 2>&1 \
     || { grep -E 'error:' build/xcodebuild.log | sort -u; exit 1; }
   app=build/dd/Build/Products/$CONFIG/Leash.app
-  ext=$app/Contents/Library/SystemExtensions/$EXT_ID.systemextension
-  for target in Leash:$SUBSYSTEM LeashFilter:$EXT_ID; do
-    IFS=: read -r name id <<< "$target"
-    sed "s/\$(TeamIdentifierPrefix)/$team./g" "Config/$name.entitlements" > "build/$name.entitlements"
-    /usr/libexec/PlistBuddy -c "Add :com.apple.application-identifier string $team.$id" \
-      -c "Add :com.apple.developer.team-identifier string $team" "build/$name.entitlements" > /dev/null
-  done
-  cp "$PROFILES/Filter.provisionprofile" "$ext/Contents/embedded.provisionprofile"
-  cp "$PROFILES/App.provisionprofile" "$app/Contents/embedded.provisionprofile"
-  codesign --force --sign "$identity" --options runtime --entitlements build/LeashFilter.entitlements "$ext"
-  codesign --force --sign "$identity" --options runtime --entitlements build/Leash.entitlements "$app"
-  codesign --verify --strict --deep "$app"
-  bash scripts/check-bundle-access.sh "$app"
+  sign_bundles "$app" "$identity" "$PROFILES/App.provisionprofile" "$PROFILES/Filter.provisionprofile" "$team" build
   echo "signed $CONFIG build, team $team"
 }
 
