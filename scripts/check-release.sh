@@ -8,6 +8,7 @@ fail() {
 }
 
 [[ $# == 1 && $1 == *.app ]] || fail "Pass the path to Leash.app inside the archive."
+bash "$(dirname "$0")/check-bundle-access.sh" "$1"
 app="$1/Contents"
 filter="$app/Library/SystemExtensions/me.sectiontn.leash.filter.systemextension/Contents"
 manifest="$app/Resources/PrivacyInfo.xcprivacy"
@@ -30,9 +31,10 @@ for bundle in "$app" "$filter"; do
   if LC_ALL=C grep -aFq -- '-LeashDemo' "$binary"; then
     fail "Found a demo launch option in $binary."
   fi
-  for arch in arm64 x86_64; do
-    lipo "$binary" -verify_arch "$arch" || fail "Missing the $arch executable in $bundle."
-  done
+  lipo "$binary" -verify_arch arm64 || fail "Missing the arm64 executable in $bundle."
+  if lipo "$binary" -verify_arch x86_64 2>/dev/null; then
+    fail "Found an x86_64 executable in $bundle. Leash ships for Apple silicon only."
+  fi
 done
 
 expect_value "$app" CFBundleIdentifier me.sectiontn.leash
