@@ -75,7 +75,7 @@ extension Moment {
                 body: "\(wording.appList(apps, appName: appName)) tried to use data on \(planName).")
         case .appLimit(_, let app, let limit, _):
             MomentText(
-                title: "\(appName(app)) used its \(wording.bytes(limit)) for today",
+                title: "\(appName(app)) used its \(wording.bytes(limit))",
                 body: "It's stopped until midnight.")
         case .renewed(_, let planName, let left, let days, let perDay):
             MomentText(

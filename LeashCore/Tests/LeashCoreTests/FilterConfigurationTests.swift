@@ -147,14 +147,14 @@ struct FilterConfigurationTests {
 
     @Test func theChoiceReadsInPlainWords() {
         #expect(NewAppPolicy.allCases.map(\.title) == ["Block Until I Choose", "Allow and Count"])
-        #expect(NewAppPolicy.block.caption == "A new app can't use data until you allow it.")
+        #expect(NewAppPolicy.block.caption == nil)
         let basics = " What your Mac needs to stay online keeps working."
         let blocked = "New apps are blocked on this network until you allow them."
         let counted = "New apps can use data on this network and are counted."
         #expect(NewAppPolicy.block.planNote == blocked + basics)
         #expect(NewAppPolicy.allowAndCount.planNote == counted + basics)
         let switchingBack = "When you switch back, you can keep apps that used data today."
-        #expect(NewAppPolicy.allowAndCount.caption.hasSuffix(switchingBack))
+        #expect(NewAppPolicy.allowAndCount.caption?.hasSuffix(switchingBack) == true)
     }
 
     @Test func anOldSnapshotAnswersNoHistory() throws {

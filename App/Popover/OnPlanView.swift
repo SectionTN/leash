@@ -17,14 +17,7 @@ struct OnPlanView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             PopoverHeader(title: digest.plan.name, subtitle: digest.headerLine(wording)) {
-                HStack(spacing: 4) {
-                    PauseMenu(control: control) { Image(systemName: "pause.circle") }
-                        .menuStyle(.borderlessButton)
-                        .menuIndicator(.hidden)
-                        .fixedSize()
-                        .accessibilityLabel("Pause Leash")
-                    MoreMenu(actions: actions)
-                }
+                MoreMenu(actions: actions)
             }
             GaugeView(digest: digest)
             if digest.countOnly { CountOnlyBox(control: control) }
@@ -39,7 +32,8 @@ struct OnPlanView: View {
             .scrollBounceBehavior(.basedOnSize)
             if digest.counting == .statistics { statisticsBox }
             Divider()
-            PopoverFooter(control: control, actions: actions)
+            // The used-up box has its own Add Data button.
+            PopoverFooter(control: control, actions: actions, offersTopUp: !digest.isOver || digest.countOnly)
         }
     }
 
@@ -64,9 +58,14 @@ struct OnPlanView: View {
         return .handled
     }
 
+    /// A notice or the used-up box already says why the app stopped, so its row doesn't say it again.
     private func appRow(_ line: AppLine) -> some View {
-        AppRow(line: line, over: digest.isOver, planName: digest.plan.name, control: control, focus: $focused)
-            .id(line.app)
+        let said = line.cut == .allowance || digest.notices.contains { $0.app == line.app }
+        return AppRow(
+            line: line, over: digest.isOver, showsStatus: !said, planName: digest.plan.name, control: control,
+            focus: $focused
+        )
+        .id(line.app)
     }
 
     private var lists: some View {
@@ -96,11 +95,11 @@ struct OnPlanView: View {
                     ForEach(digest.blocked) { appRow($0) }
                 }
             }
-            // The count names blocked apps the list leaves out, so the window opens on them.
-            Button(digest.moreBlocked > 0 ? "All Apps, \(digest.moreBlocked) More Blocked…" : "All Apps…") {
-                actions.openApps(digest.moreBlocked > 0 ? .blocked : .all)
+            // Open Leash already opens the window, so the link shows only to name the blocked apps the list leaves out.
+            if digest.moreBlocked > 0 {
+                Button("All Apps, \(digest.moreBlocked) More Blocked…") { actions.openApps(.blocked) }
+                    .buttonStyle(.link)
             }
-            .buttonStyle(.link)
         }
     }
 
@@ -115,10 +114,7 @@ struct OnPlanView: View {
     private var systemRow: some View {
         HStack(spacing: 10) {
             Image(nsImage: NSImage(named: NSImage.computerName) ?? NSImage()).resizable().frame(width: 24, height: 24)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("macOS")
-                Text("What your Mac needs to stay online").font(.caption).foregroundStyle(.secondary)
-            }
+            Text("macOS")
             Spacer(minLength: 8)
             Text(wording.bytes(digest.systemAndOther)).monospacedDigit().foregroundStyle(.secondary)
         }

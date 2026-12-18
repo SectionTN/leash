@@ -34,11 +34,18 @@ struct WordingTests {
     }
 
     @Test func headerLine() throws {
-        #expect(try #require(sample.digest()).headerLine(w) == "Data plan · Wi\u{2011}Fi · renews 14 Dec")
+        #expect(try #require(sample.digest()).headerLine(w) == "Wi\u{2011}Fi · renews 14 Dec")
         var configuration = sample.configuration
         configuration.pause = Pause(mode: .countOnly)
-        #expect(
-            try #require(sample.digest(nil, configuration)).headerLine(w) == "Data plan · Wi\u{2011}Fi · just counting")
+        // The count-only box says it, so the header stays the same.
+        #expect(try #require(sample.digest(nil, configuration)).headerLine(w) == "Wi\u{2011}Fi · renews 14 Dec")
+    }
+
+    @Test func leftLine() throws {
+        #expect(try #require(sample.digest()).leftLine(w) == "left of 1 GB")
+        var snapshot = sample.snapshot
+        snapshot.todayLimit = 1_200 * .megabyte
+        #expect(try #require(sample.digest(snapshot)).leftLine(w) == "left of 1.2 GB")
     }
 
     @Test func usedLine() throws {
@@ -89,57 +96,37 @@ struct WordingTests {
     @Test func noticeLines() {
         let new = Notice.newApp(sample.dropbox, triedAt: sample.at("14:31"))
         #expect(new.title(name: "Dropbox", wording: w) == "Dropbox is new here")
-        #expect(new.detail(w) == "Blocked · tried at 14:31")
-        let limit = Notice.limitReached(sample.xcode, limit: 200 * .megabyte, triedAt: sample.at("14:20"))
-        #expect(limit.title(name: "Xcode", wording: w) == "Xcode used its 200 MB for today")
-        #expect(limit.detail(w) == "Stopped until midnight · tried at 14:20")
-        #expect(
-            Notice.limitReached(sample.xcode, limit: 200 * .megabyte, triedAt: nil).detail(w)
-                == "Stopped until midnight")
+        #expect(new.detail(w) == "Blocked at 14:31")
+        let limit = Notice.limitReached(sample.xcode, limit: 200 * .megabyte)
+        #expect(limit.title(name: "Xcode", wording: w) == "Xcode used its 200 MB")
+        #expect(limit.detail(w) == "Stopped until midnight")
     }
 
-    @Test func rowNotes() {
+    @Test func rowStatuses() {
         func line(_ app: AppKey, _ rule: AppRule?, _ cut: DropReason?, _ time: String?) -> AppLine {
             AppLine(app: app, today: 0, rule: rule, limit: rule?.dailyLimit, cut: cut, triedAt: time.map(sample.at))
         }
         let allowed = AppRule(state: .allowed)
         #expect(
-            line(sample.dropbox, nil, .unknown, "14:31").note(over: false, wording: w)
-                == "Blocked: new app · tried at 14:31")
+            line(sample.dropbox, nil, .unknown, "14:31").status(over: false, wording: w)
+                == "Blocked at 14:31")
         #expect(
-            line(sample.slack, AppRule(state: .blocked), nil, "14:02").note(over: false, wording: w) == "Tried at 14:02"
-        )
+            line(sample.slack, AppRule(state: .blocked), nil, "14:02").status(over: false, wording: w)
+                == "Tried at 14:02")
         #expect(
             line(sample.xcode, AppRule(state: .allowed, dailyLimit: 200 * .megabyte), .appLimit, "14:20")
-                .note(over: false, wording: w) == "Stopped: used its 200 MB today")
+                .status(over: false, wording: w) == "Stopped until midnight")
         #expect(
-            line(sample.mail, allowed, .allowance, "16:12").note(over: true, wording: w)
+            line(sample.mail, allowed, .allowance, "16:12").status(over: true, wording: w)
                 == "Stopped: today's data is used up · tried at 16:12")
         #expect(
-            line(sample.dns, AppRule(state: .essential), nil, nil).note(over: true, wording: w)
+            line(sample.dns, AppRule(state: .essential), nil, nil).status(over: true, wording: w)
                 == "Always allowed · still working")
-        #expect(line(sample.node, allowed, nil, nil).note(over: false, wording: w) == "Runs without a window")
-        #expect(line(sample.safari, allowed, nil, nil).note(over: false, wording: w) == nil)
-    }
-
-    @Test func statusSaysWhatHappenedTodayAndNotWhatKindOfAppItIs() {
-        func line(_ app: AppKey, _ rule: AppRule?, _ cut: DropReason?, _ time: String?) -> AppLine {
-            AppLine(app: app, today: 0, rule: rule, limit: rule?.dailyLimit, cut: cut, triedAt: time.map(sample.at))
-        }
-        let node = line(sample.node, AppRule(state: .allowed), nil, nil)
-        #expect(node.status(over: false, wording: w) == nil)
-        #expect(node.note(over: false, wording: w) == "Runs without a window")
-        let dropbox = line(sample.dropbox, nil, .unknown, "14:31")
-        #expect(dropbox.status(over: false, wording: w) == "Blocked: new app · tried at 14:31")
-        #expect(dropbox.note(over: false, wording: w) == dropbox.status(over: false, wording: w))
-        let slack = line(sample.slack, AppRule(state: .blocked), nil, "14:02")
-        #expect(slack.status(over: false, wording: w) == "Tried at 14:02")
-        let basic = line(sample.dns, AppRule(state: .essential), nil, nil)
-        #expect(basic.status(over: true, wording: w) == "Always allowed · still working")
-        #expect(basic.status(over: false, wording: w) == nil)
-        let quietTool = line(sample.node, AppRule(state: .blocked), nil, nil)
-        #expect(quietTool.status(over: false, wording: w) == nil)
-        #expect(quietTool.note(over: false, wording: w) == nil)
+        // A quiet day says nothing, whatever kind of app it is.
+        #expect(line(sample.dns, AppRule(state: .essential), nil, nil).status(over: false, wording: w) == nil)
+        #expect(line(sample.node, AppRule(state: .blocked), nil, nil).status(over: false, wording: w) == nil)
+        #expect(line(sample.node, allowed, nil, nil).status(over: false, wording: w) == nil)
+        #expect(line(sample.safari, allowed, nil, nil).status(over: false, wording: w) == nil)
     }
 
     @Test func compactStatusesDistinguishTheAppLimitFromThePlanLimit() {
@@ -147,7 +134,7 @@ struct WordingTests {
             app: sample.xcode, today: 200 * .megabyte, rule: AppRule(state: .allowed),
             limit: 200 * .megabyte, cut: .appLimit, triedAt: sample.at("14:31"))
         #expect(line.status(over: false, wording: w, compact: true) == "App limit reached")
-        #expect(line.status(over: false, wording: w) == "Stopped: used its 200 MB today")
+        #expect(line.status(over: false, wording: w) == "Stopped until midnight")
         line.cut = .allowance
         #expect(line.status(over: true, wording: w, compact: true) == "No data left today")
         line.cut = .unknown
@@ -186,7 +173,7 @@ struct WordingTests {
     @Test func twelveHourClock() {
         let us = Wording(locale: Locale(identifier: "en_US"), timeZone: TimeZone(identifier: "UTC")!)
         #expect(
-            Notice.newApp(sample.dropbox, triedAt: sample.at("14:31")).detail(us) == "Blocked · tried at 2:31\u{202F}PM"
+            Notice.newApp(sample.dropbox, triedAt: sample.at("14:31")).detail(us) == "Blocked at 2:31\u{202F}PM"
         )
     }
 
@@ -197,17 +184,17 @@ struct WordingTests {
         let xcode = AppLine(
             app: .identifier("com.apple.dt.Xcode"), today: 200 * .megabyte, rule: AppRule(state: .allowed),
             limit: 200 * .megabyte, cut: .appLimit, triedAt: nil)
-        #expect(xcode.note(over: false, wording: voice) == "Stopped: used its 200 megabytes today")
+        #expect(xcode.status(over: false, wording: voice) == "Stopped until midnight")
         #expect(w.bytes(200 * .megabyte) == "200 MB")
     }
 
     @Test func noticesReadAsSentences() {
         #expect(
             Notice.newApp(sample.dropbox, triedAt: sample.at("14:31")).accessibilityLabel(name: "Dropbox", wording: w)
-                == "Dropbox is new here. Blocked. Tried at 14:31.")
-        let cut = Notice.limitReached(.identifier("x"), limit: 200 * .megabyte, triedAt: nil)
+                == "Dropbox is new here. Blocked at 14:31.")
+        let cut = Notice.limitReached(.identifier("x"), limit: 200 * .megabyte)
         let label = cut.accessibilityLabel(name: "Xcode", wording: w)
-        #expect(label == "Xcode used its 200 megabytes for today. Stopped until midnight.")
+        #expect(label == "Xcode used its 200 megabytes. Stopped until midnight.")
     }
 
     @Test func rowsReadNameUseStateAndNote() {
@@ -216,7 +203,7 @@ struct WordingTests {
             limit: 200 * .megabyte, cut: .appLimit, triedAt: nil)
         #expect(
             xcode.accessibilityLabel(name: "Xcode", over: false, wording: w)
-                == "Xcode, 200 megabytes today, allowed. Stopped: used its 200 megabytes today.")
+                == "Xcode, 200 megabytes today, allowed. Stopped until midnight.")
         let mail = AppLine(
             app: sample.dropbox, today: 0, rule: AppRule(state: .essential), limit: nil, cut: .allowance,
             triedAt: sample.at("16:12"))

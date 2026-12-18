@@ -20,7 +20,7 @@ struct SetupDoneView: View {
             Toggle(isOn: $openAtLogin) {
                 Text("Open Leash at login")
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Text("Leash keeps counting when the app is closed. Open it at login to see usage in the menu bar.")
+                Text("Limits stay on even when Leash is closed.")
             }
             .toggleStyle(.switch)
             Toggle(isOn: $wantsNotifications) {

@@ -115,7 +115,7 @@ public struct MomentTracker: Codable, Equatable, Sendable {
 
         // Nothing is stopped while just counting.
         if figuresAreToday && !digest.countOnly {
-            for case .limitReached(let app, let limit, _) in digest.notices where !day.appLimits.contains(app) {
+            for case .limitReached(let app, let limit) in digest.notices where !day.appLimits.contains(app) {
                 day.appLimits.insert(app)
                 due.append(.appLimit(plan: plan.id, app: app, limit: limit, day: today))
             }

@@ -15,9 +15,7 @@ struct GeneralSettingsView: View {
             Section {
                 Toggle(isOn: Binding(get: { openAtLogin }, set: { setOpenAtLogin($0) })) {
                     Text("Open Leash at login")
-                    Text(
-                        "Leash keeps limiting data when its app isn't open. Keeping it in the menu bar lets you change things."
-                    )
+                    Text("Limits stay on even when Leash is closed.")
                 }
                 Picker(
                     "Show in menu bar",
@@ -53,13 +51,12 @@ struct GeneralSettingsView: View {
                     ForEach(NewAppPolicy.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 .disabled(control.snapshot?.followsNewAppPolicy == false)
-                Text(
-                    control.snapshot?.followsNewAppPolicy == false
-                        ? "Reinstall Leash in Settings > Setup to use this." : control.newAppPolicy.caption
-                )
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+                if let note = newAppsNote {
+                    Text(note)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Picker("When I quit Leash", selection: $quitChoice) {
                     ForEach(QuitChoice.allCases) { Text($0.title).tag($0) }
                 }
@@ -86,6 +83,12 @@ struct GeneralSettingsView: View {
         }
         .scrollDisabled(true)
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// How to fix the New apps choice when the filter can't follow it, or what Allow and Count does.
+    private var newAppsNote: String? {
+        control.snapshot?.followsNewAppPolicy == false
+            ? "Reinstall Leash in Settings > Setup to use this." : control.newAppPolicy.caption
     }
 
     private var affectedPlans: [Plan] {

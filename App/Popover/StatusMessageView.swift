@@ -10,13 +10,13 @@ struct StatusMessageView: View {
     var body: some View {
         switch status {
         case .setupNeeded:
-            PopoverFrame(title: "Leash", subtitle: "Setup needed", actions: actions) {
+            PopoverFrame(title: "Leash", subtitle: "", actions: actions) {
                 setup
             } leading: {
                 EmptyView()
             }
         case .filterOff:
-            PopoverFrame(title: "Leash", subtitle: "Off", actions: actions) {
+            PopoverFrame(title: "Leash", subtitle: "", actions: actions) {
                 ContentUnavailableView {
                     Label {
                         Text("Leash is off")
@@ -37,7 +37,7 @@ struct StatusMessageView: View {
                 EmptyView()
             }
         case .notConnected:
-            PopoverFrame(title: "Leash", subtitle: "Not connected", actions: actions) {
+            PopoverFrame(title: "Leash", subtitle: "", actions: actions) {
                 ContentUnavailableView(
                     "You're not connected", systemImage: "wifi.slash",
                     description: Text("Join your hotspot or Wi‑Fi, and Leash checks it."))
@@ -45,11 +45,11 @@ struct StatusMessageView: View {
                 EmptyView()
             }
         default:
-            PopoverFrame(title: "Leash", subtitle: "Network not identified", actions: actions) {
+            PopoverFrame(title: "Leash", subtitle: "", actions: actions) {
                 ContentUnavailableView {
                     Label("Leash can't identify this network", systemImage: "questionmark.circle")
                 } description: {
-                    Text("Leash can't tell which network this is yet. Wait a moment or reconnect.")
+                    Text("Wait a moment or reconnect.")
                 } actions: {
                     Button("Try Again") { Task { await control.refresh() } }
                 }

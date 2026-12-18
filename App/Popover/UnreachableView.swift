@@ -12,16 +12,12 @@ struct UnreachableView: View {
         let time = control.snapshotTime.map(wording.time)
         // Only a plan has numbers to show below.
         let numbersTime = control.lastDigest == nil ? nil : time
-        PopoverFrame(
-            title: control.lastDigest?.plan.name ?? "Leash", subtitle: time.map { "Last update \($0)" } ?? "",
-            actions: actions
-        ) {
+        // The numbers below carry their own time, so the header doesn't repeat it.
+        PopoverFrame(title: control.lastDigest?.plan.name ?? "Leash", subtitle: "", actions: actions) {
             ContentUnavailableView {
                 Label("Leash stopped responding", systemImage: "exclamationmark.triangle")
             } description: {
-                Text(
-                    (numbersTime.map { "The numbers below are from \($0). " } ?? "")
-                        + "Blocking may still be on, using your last settings.")
+                Text("Blocking may still be on, using your last settings.")
             } actions: {
                 VStack(spacing: 8) {
                     let retry: SetupCheck.Action =
@@ -45,10 +41,7 @@ struct UnreachableView: View {
                 .foregroundStyle(.secondary)
                 .opacity(0.7)
             }
-            Text(
-                "If websites stop loading, Turn Off Leash gets your Mac back online. "
-                    + "This can happen after a macOS update, when Leash needs to be allowed again."
-            )
+            Text("If websites stop loading, Turn Off Leash gets your Mac back online.")
             .font(.caption)
             .foregroundStyle(.secondary)
         } leading: {

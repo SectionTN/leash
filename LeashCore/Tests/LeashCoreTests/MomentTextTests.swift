@@ -67,7 +67,7 @@ struct MomentTextTests {
             ),
             (
                 .appLimit(plan: sample.planID, app: sample.xcode, limit: 200 * .megabyte, day: firstOfDecember),
-                "Xcode used its 200 MB for today", "It's stopped until midnight.", ["Add 200 MB"]
+                "Xcode used its 200 MB", "It's stopped until midnight.", ["Add 200 MB"]
             ),
             (
                 .renewed(

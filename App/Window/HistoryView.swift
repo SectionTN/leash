@@ -14,7 +14,8 @@ struct HistoryView: View {
             HistoryTimeline(control: control, plan: plan)
                 .id(PeriodSchedule(id: plan.id, start: plan.startDay, days: plan.periodDays))
                 .navigationTitle("History")
-                .navigationSubtitle(plan.name)
+                // With more than one plan, the picker names the plan.
+                .navigationSubtitle(plans.count > 1 ? "" : plan.name)
                 .toolbar {
                     if plans.count > 1 {
                         ToolbarItem {

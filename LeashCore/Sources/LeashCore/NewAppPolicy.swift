@@ -20,10 +20,10 @@ public enum NewAppPolicy: String, CaseIterable, Codable, Sendable {
         }
     }
 
-    /// The line under the choice in Settings.
-    public var caption: String {
+    /// The line under the choice in Settings. Block Until I Choose says it all, so it has none.
+    public var caption: String? {
         switch self {
-        case .block: "A new app can't use data until you allow it."
+        case .block: nil
         case .allowAndCount:
             "A new app can use data and shows in the list with what it used, until today's data runs out. "
                 + "When you switch back, you can keep apps that used data today."

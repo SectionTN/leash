@@ -9,7 +9,7 @@ struct CountOnlyBox: View {
             Image(systemName: "eye").foregroundStyle(.secondary).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 6) {
                 Text("Just counting").bold()
-                Text("Leash counts every app and blocks none until you turn blocking back on.")
+                Text("No app is blocked.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Block Again") { Task { await control.pause(nil) } }
