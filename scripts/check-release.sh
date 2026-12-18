@@ -41,6 +41,7 @@ expect_value "$app" CFBundleIdentifier me.sectiontn.leash
 expect_value "$app" CFBundlePackageType APPL
 expect_value "$app" LSUIElement true
 expect_value "$app" LSApplicationCategoryType public.app-category.utilities
+expect_value "$app" ITSAppUsesNonExemptEncryption false
 expect_value "$app" CFBundleIconName AppIcon
 expect_value "$filter" CFBundleIdentifier me.sectiontn.leash.filter
 expect_value "$filter" CFBundlePackageType SYSX
