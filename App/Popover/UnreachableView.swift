@@ -42,8 +42,8 @@ struct UnreachableView: View {
                 .opacity(0.7)
             }
             Text("If websites stop loading, Turn Off Leash gets your Mac back online.")
-            .font(.caption)
-            .foregroundStyle(.secondary)
+                .font(.caption)
+                .foregroundStyle(.secondary)
         } leading: {
             EmptyView()
         }
