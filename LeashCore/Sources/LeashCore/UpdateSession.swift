@@ -53,6 +53,16 @@ public struct UpdateSession: Equatable, Sendable {
 
     public init() {}
 
+    /// Setup's Done screen switch for automatic checks: the user's flip, else the saved setting, else on.
+    public static func setupSwitch(choice: Bool?, saved: Bool?) -> Bool {
+        choice ?? saved ?? true
+    }
+
+    /// The popover and window ask about automatic checks while no choice is saved and setup can't ask instead.
+    public static func asksInBanner(saved: Bool?, status: LeashStatus, setupOpen: Bool) -> Bool {
+        saved == nil && status != .loading && status != .setupNeeded && !setupOpen
+    }
+
     /// Checks and downloads nobody asked for never use a data plan, a costly connection or Low Data Mode.
     /// While the filter can't say which network this is, they wait if any plan is set up.
     public static func mayRunUnasked(on network: UpdateNetwork) -> Bool {

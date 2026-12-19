@@ -107,6 +107,9 @@ else
   if [[ $(value "$app" SUAutomaticallyUpdate 2> /dev/null) == true ]]; then
     fail "SUAutomaticallyUpdate must stay off in the direct download build."
   fi
+  if value "$app" SUEnableAutomaticChecks > /dev/null 2>&1; then
+    fail "SUEnableAutomaticChecks must stay out of Info.plist. Setup's Done screen asks whether to check automatically."
+  fi
   key=$(value "$app" SUPublicEDKey 2> /dev/null) || key=""
   key_bytes=$(base64 -D <<< "$key" 2> /dev/null | wc -c | tr -d " ") || key_bytes=0
   [[ $key_bytes == 32 ]] \

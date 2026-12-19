@@ -207,4 +207,28 @@ struct UpdateSessionTests {
         #expect(costly.expensive && !costly.constrained)
         #expect(lowData.constrained && !lowData.expensive)
     }
+
+    @Test func theDoneScreenSwitchStartsOnUntilTheUserChooses() {
+        #expect(UpdateSession.setupSwitch(choice: nil, saved: nil))
+        #expect(UpdateSession.setupSwitch(choice: nil, saved: true))
+        #expect(!UpdateSession.setupSwitch(choice: nil, saved: false))
+    }
+
+    @Test func theDoneScreenSwitchKeepsTheUsersFlip() {
+        #expect(!UpdateSession.setupSwitch(choice: false, saved: true))
+        #expect(UpdateSession.setupSwitch(choice: true, saved: false))
+        #expect(!UpdateSession.setupSwitch(choice: false, saved: nil))
+    }
+
+    @Test func theBannerAsksOnlyWhileNoChoiceIsSaved() {
+        #expect(UpdateSession.asksInBanner(saved: nil, status: .notConnected, setupOpen: false))
+        #expect(!UpdateSession.asksInBanner(saved: false, status: .notConnected, setupOpen: false))
+        #expect(!UpdateSession.asksInBanner(saved: true, status: .notConnected, setupOpen: false))
+    }
+
+    @Test func theBannerLeavesTheQuestionToSetupWhileSetupCanStillAsk() {
+        #expect(!UpdateSession.asksInBanner(saved: nil, status: .setupNeeded, setupOpen: false))
+        #expect(!UpdateSession.asksInBanner(saved: nil, status: .loading, setupOpen: false))
+        #expect(!UpdateSession.asksInBanner(saved: nil, status: .notConnected, setupOpen: true))
+    }
 }

@@ -28,6 +28,9 @@ struct SetupView: View {
     @State private var chosenApps: Set<AppKey> = []
     @State private var loginChoice: Bool?
     @State private var notificationChoice: Bool?
+    #if DIRECT
+        @State private var updateChoice: Bool?
+    #endif
     #if DEBUG
         @State private var demoSkip = false
     #endif
@@ -74,7 +77,7 @@ struct SetupView: View {
                         wantsNotifications: Binding(
                             get: { notifications.selection(notificationChoice, firstSetup: !finishedBefore) },
                             set: { notificationChoice = $0 }),
-                        notifications: notifications, done: finish)
+                        notifications: notifications, checksForUpdates: updateSwitch, done: finish)
                 }
             } else if !started, !showsChecklist, !control.setup.isStarted, !needsFilterRecovery, !checklist.isUnderWay {
                 WelcomeView(notNow: postpone) { started = true }
@@ -91,6 +94,9 @@ struct SetupView: View {
             chosenApps = []
             loginChoice = nil
             notificationChoice = nil
+            #if DIRECT
+                updateChoice = nil
+            #endif
             #if DEBUG
                 demoSkip = false
             #endif
@@ -139,6 +145,21 @@ struct SetupView: View {
         }
     }
 
+    /// The Done screen's update switch, nil in the App Store build.
+    private var updateSwitch: Binding<Bool>? {
+        #if DIRECT
+            Binding(get: { checksForUpdates }, set: { updateChoice = $0 })
+        #else
+            nil
+        #endif
+    }
+
+    #if DIRECT
+        private var checksForUpdates: Bool {
+            UpdateSession.setupSwitch(choice: updateChoice, saved: Updates.shared.savedAutomaticChecks)
+        }
+    #endif
+
     private func postpone() {
         postponed = true
         dismissWindow(id: WindowID.setup.rawValue)
@@ -158,6 +179,9 @@ struct SetupView: View {
         } catch {
             FileHandle.standardError.write(Data("leash: open at login wasn't changed: \(error)\n".utf8))
         }
+        #if DIRECT
+            Updates.shared.setAutomaticallyChecks(checksForUpdates)
+        #endif
         finishedBefore = true
         postponed = false
         dismissWindow(id: WindowID.setup.rawValue)

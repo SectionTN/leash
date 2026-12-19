@@ -242,6 +242,8 @@ final class FilterControl {
         }
     }
 
+    func isShowing(_ surface: Surface) -> Bool { visible.contains(surface) }
+
     /// The first surface to appear gets fresh numbers at once.
     func surface(_ surface: Surface, visible isVisible: Bool) {
         if isVisible {

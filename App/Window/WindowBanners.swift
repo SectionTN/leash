@@ -23,9 +23,12 @@ struct WindowWarnings: View {
             .padding(.top, 12)
         }
         #if DIRECT
-            UpdateBanner()
-                .padding(.horizontal, 18)
-                .padding(.top, 12)
+            Group {
+                UpdateBanner()
+                AutomaticChecksBanner(control: control)
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 12)
         #endif
     }
 }

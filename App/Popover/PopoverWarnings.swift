@@ -10,6 +10,7 @@ struct PopoverWarnings: View {
             if control.saveProblem != nil { SaveFailedBanner() }
             #if DIRECT
                 UpdateBanner()
+                AutomaticChecksBanner(control: control)
             #endif
         }
         .padding(.top, 16)

@@ -1,13 +1,15 @@
 import LeashCore
 import SwiftUI
 
-/// The last screen: where to find Leash, and open at login, on by default the first time and applied when the user clicks Done.
+/// The last screen: where to find Leash and its switches, applied when the user clicks Done.
 struct SetupDoneView: View {
     /// The icon the menu bar shows right now, so the user looks for what is really there.
     let glyph: MenuBarGlyph
     @Binding var openAtLogin: Bool
     @Binding var wantsNotifications: Bool
     let notifications: SetupNotifications
+    /// The automatic update check switch, nil in the App Store build.
+    var checksForUpdates: Binding<Bool>?
     let done: (_ openAtLogin: Bool, _ notify: Bool) -> Void
 
     var body: some View {
@@ -59,6 +61,12 @@ struct SetupDoneView: View {
                 }
             }
             .disabled(notifications == .denied)
+            #if DIRECT
+                if let checksForUpdates {
+                    Divider()
+                    AutomaticChecksToggle(isOn: checksForUpdates)
+                }
+            #endif
         }
     }
 }

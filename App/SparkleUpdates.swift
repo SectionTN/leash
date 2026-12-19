@@ -13,6 +13,8 @@
         private(set) var canCheck = false
         private(set) var automaticallyChecks = false
         private(set) var automaticallyDownloads = false
+        /// The automatic check choice Sparkle saved, nil until the user made one.
+        private(set) var savedAutomaticChecks = Updates.readSavedChoice()
         private(set) var session = UpdateSession()
         @ObservationIgnored private var controller: SPUStandardUpdaterController?
         @ObservationIgnored private var watchers: Set<AnyCancellable> = []
@@ -32,9 +34,12 @@
             let updater = controller.updater
             updater.publisher(for: \.canCheckForUpdates).sink { [weak self] in self?.canCheck = $0 }
                 .store(in: &watchers)
-            updater.publisher(for: \.automaticallyChecksForUpdates).sink { [weak self] in self?.automaticallyChecks = $0
-            }
-            .store(in: &watchers)
+            updater.publisher(for: \.automaticallyChecksForUpdates)
+                .sink { [weak self] in
+                    self?.automaticallyChecks = $0
+                    self?.savedAutomaticChecks = Updates.readSavedChoice()
+                }
+                .store(in: &watchers)
             updater.publisher(for: \.automaticallyDownloadsUpdates)
                 .sink { [weak self] in self?.automaticallyDownloads = $0 }
                 .store(in: &watchers)
@@ -50,7 +55,11 @@
             updater.checkForUpdates()
         }
 
-        func setAutomaticallyChecks(_ on: Bool) { controller?.updater.automaticallyChecksForUpdates = on }
+        func setAutomaticallyChecks(_ on: Bool) {
+            guard let updater = controller?.updater else { return }
+            updater.automaticallyChecksForUpdates = on
+            savedAutomaticChecks = on
+        }
 
         func setAutomaticallyDownloads(_ on: Bool) { controller?.updater.automaticallyDownloadsUpdates = on }
 
@@ -102,10 +111,20 @@
 
         // MARK: Setup and quitting
 
-        /// Sparkle asks to check automatically only after setup, so its question never interrupts it.
-        func updaterShouldPromptForPermissionToCheck(forUpdates updater: SPUUpdater) -> Bool {
-            UserDefaults.standard.bool(forKey: SetupView.finishedKey)
+        /// Setup's Done screen asks about automatic checks, so Sparkle's own question never shows.
+        func updaterShouldPromptForPermissionToCheck(forUpdates updater: SPUUpdater) -> Bool { false }
+
+        /// Read as Sparkle reads it, which also accepts a string such as "NO".
+        private static func readSavedChoice() -> Bool? {
+            switch UserDefaults.standard.object(forKey: automaticChecksKey) {
+            case let value as NSNumber: value.boolValue
+            case let value as String: (value as NSString).boolValue
+            default: nil
+            }
         }
+
+        /// Sparkle's documented name for that setting, which its headers don't export.
+        private static let automaticChecksKey = "SUEnableAutomaticChecks"
 
         /// Sparkle's installer quits Leash next. That quit leaves the filter as it is, whatever the quit choice.
         func updaterWillRelaunchApplication(_ updater: SPUUpdater) { session.willRelaunch() }
@@ -191,6 +210,7 @@
             func showDemo() {
                 canCheck = true
                 automaticallyChecks = true
+                savedAutomaticChecks = true
                 guard CommandLine.arguments.contains("-LeashDemoUpdate") else { return }
                 session.willShowUpdate(version: "1.1", updaterShowsIt: false, userStarted: false)
             }
@@ -207,15 +227,26 @@
         }
     }
 
+    /// The automatic check switch, in General settings and on setup's Done screen.
+    struct AutomaticChecksToggle: View {
+        @Binding var isOn: Bool
+
+        var body: some View {
+            Toggle(isOn: $isOn) {
+                // Full width, so its switch lines up with the Done screen's other switches.
+                Text("Check for updates automatically").frame(maxWidth: .infinity, alignment: .leading)
+                Text("On a data plan, Leash checks only when you choose Check for Updates.")
+            }
+        }
+    }
+
     /// The two update switches in General settings. Sparkle saves them, so they only change when the user flips one.
     struct UpdatesSettings: View {
         private let updates = Updates.shared
 
         var body: some View {
-            Toggle(isOn: Binding(get: { updates.automaticallyChecks }, set: { updates.setAutomaticallyChecks($0) })) {
-                Text("Check for updates automatically")
-                Text("On a data plan, Leash checks only when you choose Check for Updates.")
-            }
+            AutomaticChecksToggle(
+                isOn: Binding(get: { updates.automaticallyChecks }, set: { updates.setAutomaticallyChecks($0) }))
             Toggle(
                 isOn: Binding(get: { updates.automaticallyDownloads }, set: { updates.setAutomaticallyDownloads($0) })
             ) {
@@ -241,6 +272,43 @@
                 }
                 .modifier(Boxed())
             }
+        }
+    }
+
+    /// Asks about automatic checks when setup's Done screen never got an answer, inside the user's own click.
+    struct AutomaticChecksBanner: View {
+        let control: FilterControl
+        private let updates = Updates.shared
+
+        var body: some View {
+            if UpdateSession.asksInBanner(
+                saved: updates.savedAutomaticChecks, status: control.status, setupOpen: control.isShowing(.setup))
+            {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(.tint).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Check for updates automatically?").bold()
+                        Text("On a data plan, Leash checks only when you choose Check for Updates.")
+                            .font(.callout).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        // Large text stacks the two buttons instead of cutting their titles.
+                        ViewThatFits(in: .horizontal) {
+                            HStack { buttons }
+                            VStack(alignment: .leading) { buttons }
+                        }
+                    }
+                }
+                .modifier(Boxed())
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Automatic update checks")
+            }
+        }
+    }
+
+    extension AutomaticChecksBanner {
+        @ViewBuilder fileprivate var buttons: some View {
+            Button("Check Automatically") { updates.setAutomaticallyChecks(true) }
+            Button("Don't Check") { updates.setAutomaticallyChecks(false) }
         }
     }
 
