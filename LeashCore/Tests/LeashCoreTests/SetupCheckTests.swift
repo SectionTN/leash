@@ -72,7 +72,8 @@ struct SetupCheckTests {
         #expect(
             SetupCheck.installation(.active, version: version)
                 == SetupCheck(
-                    title: "Leash in System Settings", detail: "On · version 1.0", health: .ok, action: .reinstall))
+                    title: "Leash in System Settings", detail: "On · version 1.0 (42)", health: .ok, action: .reinstall)
+        )
         #expect(SetupCheck.installation(.active, version: nil).detail == "On")
     }
 
@@ -244,7 +245,7 @@ struct SetupCheckTests {
     @Test func voiceOverReadsTheRowAsOneSentence() {
         #expect(
             SetupCheck.installation(.active, version: version).accessibilityLabel
-                == "Leash in System Settings: On, version 1.0")
+                == "Leash in System Settings: On, version 1.0 (42)")
     }
 
     @Test func actionsReadAsButtons() {

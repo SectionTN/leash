@@ -54,19 +54,29 @@ public struct SetupCheck: Equatable, Sendable {
 }
 
 extension SetupCheck {
-    /// Whether macOS runs Leash's extension, in the words of the setup window.
-    public static func installation(_ phase: ExtensionPhase, version: BundleVersion?) -> SetupCheck {
+    /// Whether macOS runs Leash's extension, in the words of the setup window. An update only shows while it is on.
+    public static func installation(
+        _ phase: ExtensionPhase, version: BundleVersion?, update: ExtensionUpdateState? = nil
+    ) -> SetupCheck {
+        let on = version.map { "On · version \($0)" } ?? "On"
         let (detail, health, action): (String, Health, Action?) =
-            switch phase {
-            case .unknown: ("Checking…", .checking, nil)
-            case .checkFailed: ("Couldn't check the extension", .problem, .retryExtensionCheck)
-            case .installing: ("Installing…", .checking, nil)
-            case .active: (version.map { "On · version \($0.short)" } ?? "On", .ok, .reinstall)
-            case .notInstalled: ("Not turned on", .problem, .install)
-            case .waitingForApproval: ("Waiting for you in System Settings", .problem, .openSystemSettings)
-            case .needsRestart: ("Restart to finish", .problem, nil)
-            case .wrongFolder: ("Move Leash to Applications", .problem, .showInFinder)
-            case .failed: ("macOS didn't turn Leash on", .problem, .installAgain)
+            switch (phase, update) {
+            case (.active, .updating(let next)?): ("Updating to version \(next)…", .checking, nil)
+            case (.active, .waitingForApproval?):
+                ("\(on) · update waiting in System Settings", .problem, .openSystemSettings)
+            case (.active, .needsRestart?): ("\(on) · restart to finish the update", .problem, nil)
+            case (.active, .failed?): ("\(on) · update didn't install", .problem, .installAgain)
+            case (.active, .wrongFolder?): ("\(on) · move this copy to Applications to update", .problem, .showInFinder)
+            case (.active, .newerInstalled?): ("\(on), newer than this copy of Leash", .ok, nil)
+            case (.active, nil): (on, .ok, .reinstall)
+            case (.unknown, _): ("Checking…", .checking, nil)
+            case (.checkFailed, _): ("Couldn't check the extension", .problem, .retryExtensionCheck)
+            case (.installing, _): ("Installing…", .checking, nil)
+            case (.notInstalled, _): ("Not turned on", .problem, .install)
+            case (.waitingForApproval, _): ("Waiting for you in System Settings", .problem, .openSystemSettings)
+            case (.needsRestart, _): ("Restart to finish", .problem, nil)
+            case (.wrongFolder, _): ("Move Leash to Applications", .problem, .showInFinder)
+            case (.failed, _): ("macOS didn't turn Leash on", .problem, .installAgain)
             }
         var row = SetupCheck(title: "Leash in System Settings", detail: detail, health: health, action: action)
         if phase == .checkFailed { row.secondaryAction = .install }

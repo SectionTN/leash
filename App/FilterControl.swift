@@ -18,7 +18,7 @@ final class FilterControl {
     var filterCheck: SetupCheck {
         .filter(
             configured: filterConfigured, enabled: filterEnabled,
-            extensionActive: setup.isChanging ? nil : setup.isActive, reachable: reachable)
+            extensionActive: setup.isChanging && !setup.replacesActive ? nil : setup.isActive, reachable: reachable)
     }
     private(set) var configuration: FilterConfiguration
     private(set) var filterEnabled = false
@@ -147,9 +147,10 @@ final class FilterControl {
                 await setup.check()
             }
             switch argument {
-            case "--activate":
+            case "--activate", "--activate-older":
+                setup.allowsOlder = argument == "--activate-older"
                 await setup.install()
-                guard setup.phase == .active else { break commands }
+                guard setup.phase == .active, setup.update == nil else { break commands }
             case "--deactivate":
                 guard await removeExtension() == nil, setup.phase == .notInstalled else { break commands }
             case "--enable": await setEnabled(true)
@@ -206,6 +207,7 @@ final class FilterControl {
         }
         poller = Task { [weak self] in
             if self?.usingDemo == false {
+                self?.setup.updatesAtLaunch = true
                 await self?.loadState()
                 await self?.setup.check()
             }
