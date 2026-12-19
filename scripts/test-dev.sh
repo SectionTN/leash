@@ -79,6 +79,15 @@ export DISABLE='leash: filter disable failed: denied'
 dev=scripts/dev.sh
 fail() { echo "Failed: $*" >&2; exit 1; }
 
+# Print each value of the array $2 in the property list $1, one per line.
+plist_values() {
+  local i=0 value
+  while value=$(/usr/libexec/PlistBuddy -c "Print :$2:$i" "$1" 2> /dev/null); do
+    echo "$value"
+    i=$((i + 1))
+  done
+}
+
 export CONFIG=Release
 product=build/dd/Build/Products/$CONFIG/Leash.app
 extension=$product/Contents/Library/SystemExtensions/me.sectiontn.leash.filter.systemextension
@@ -139,6 +148,53 @@ for copy in "$product/Contents/embedded.provisionprofile" "$extension/Contents/e
 done
 [[ $(grep -c -- '--sign TESTID' codesign.calls) == 2 ]] || fail "expected the filter and the app to be signed"
 grep -Fq TEAM123456.me.sectiontn.leash.filter build/LeashFilter.entitlements || fail "missing the filter application identifier"
+if grep -q 'spks\|temporary-exception' build/Leash.entitlements; then fail "an app without Sparkle got its exception"; fi
+for target in Leash LeashFilter; do
+  [[ $(plist_values "build/$target.entitlements" com.apple.developer.networking.networkextension) == content-filter-provider ]] \
+    || fail "changed the store content filter value of $target"
+done
+if grep -q -- '--timestamp' codesign.calls; then fail "a store or development build asked for a secure timestamp"; fi
+
+# A Developer ID build with Sparkle signs Sparkle's parts first and lets the app reach Sparkle's installer.
+direct=build/direct/Leash.app
+(
+  umask 022
+  mkdir -p build/direct
+  ditto "$product" "$direct"
+  sparkle="$direct/Contents/Frameworks/Sparkle.framework/Versions/B"
+  mkdir -p "$sparkle/XPCServices/Installer.xpc" "$sparkle/XPCServices/Downloader.xpc" "$sparkle/Updater.app"
+  touch "$sparkle/Autoupdate"
+  chmod 755 "$sparkle/Autoupdate"
+)
+: > codesign.calls
+(
+  # shellcheck source=scripts/signing.sh
+  source scripts/signing.sh
+  sign_bundles "$direct" TESTID private.provisionprofile private.provisionprofile TEAM123456 build/direct developer-id
+)
+signed=$(grep -- '--sign TESTID' codesign.calls)
+order='Installer.xpc Downloader.xpc Autoupdate Updater.app Sparkle.framework me.sectiontn.leash.filter.systemextension Leash.app '
+[[ $(sed -E 's|.*/||' <<< "$signed" | tr '\n' ' ') == "$order" ]] || fail "the parts were not signed inside out"
+[[ $(grep -c -- '--timestamp' <<< "$signed") == 7 ]] || fail "a Developer ID part was signed without a secure timestamp"
+[[ $(grep -c -- '--options runtime' <<< "$signed") == 7 ]] || fail "a part was signed without the hardened runtime"
+[[ $(grep -- '--preserve-metadata=entitlements' <<< "$signed" | sed -E 's|.*/||') == Downloader.xpc ]] \
+  || fail "a part other than the Downloader kept Sparkle's entitlements"
+exception=com.apple.security.temporary-exception.mach-lookup.global-name
+[[ $(plist_values build/direct/Leash.entitlements "$exception" | tr '\n' ' ') == 'me.sectiontn.leash-spks me.sectiontn.leash-spki ' ]] \
+  || fail "the app can't reach Sparkle's installer"
+if grep -q 'temporary-exception' build/direct/LeashFilter.entitlements; then fail "the filter got Sparkle's exception"; fi
+for target in Leash LeashFilter; do
+  [[ $(plist_values "build/direct/$target.entitlements" com.apple.developer.networking.networkextension) \
+    == content-filter-provider-systemextension ]] || fail "$target does not hold only the Developer ID content filter value"
+done
+: > codesign.calls
+if (
+  # shellcheck source=scripts/signing.sh
+  source scripts/signing.sh
+  sign_bundles "$direct" TESTID private.provisionprofile private.provisionprofile TEAM123456 build/direct developer_id
+) 2> channel.log; then fail "signed with an unknown channel"; fi
+[[ ! -s codesign.calls ]] || fail "an unknown channel still signed a part"
+grep -Fq "unknown signing channel 'developer_id'" channel.log || fail "an unknown channel failed without saying why"
 
 if "$dev" activate; then fail "activation without a reachable service"; fi
 PING=build-only
