@@ -18,6 +18,7 @@ Usage: scripts/dev.sh <command>
   build        Build and sign with the certificate both profiles allow (CONFIG=Debug or Release)
   install      Copy the app to /Applications
   activate     Install or replace the extension and verify its release and build
+  activate-older   Same, but also replace a newer installed extension (to go back to an older build)
   enable       Turn the filter on
   disable      Turn the filter off
   deactivate   Remove the system extension
@@ -35,6 +36,14 @@ EOF
 
 mkdir -p build
 
+# Development builds sort after the store build they follow and before the next one.
+project_build() {
+  local builds
+  builds=$(sed -n 's/.*CURRENT_PROJECT_VERSION = \([0-9][0-9]*\);.*/\1/p' Leash.xcodeproj/project.pbxproj | sort -u)
+  [[ $builds =~ ^[0-9]+$ ]] || { echo "Expected one CURRENT_PROJECT_VERSION in the project, found: $builds" >&2; return 1; }
+  echo "$builds"
+}
+
 has_profiles() { [ -f "$PROFILES/App.provisionprofile" ] && [ -f "$PROFILES/Filter.provisionprofile" ]; }
 
 # shellcheck source=scripts/signing.sh
@@ -48,8 +57,10 @@ cmd_build() {
   identity=$(profile_identity build/App.profile.plist build/Filter.profile.plist)
   [ -n "$identity" ] || { echo "No certificate in the keychain matches the profiles" >&2; exit 1; }
   team=$(plutil -extract TeamIdentifier.0 raw -o - build/App.profile.plist)
+  local base
+  base=$(project_build) || exit 1
   xcodebuild -project Leash.xcodeproj -scheme Leash -configuration "$CONFIG" -arch arm64 -derivedDataPath build/dd \
-    CURRENT_PROJECT_VERSION="$(date +%s)" DEVELOPMENT_TEAM="$team" TeamIdentifierPrefix="$team." \
+    CURRENT_PROJECT_VERSION="$base.$(date +%s)" DEVELOPMENT_TEAM="$team" TeamIdentifierPrefix="$team." \
     CODE_SIGNING_ALLOWED=NO build > build/xcodebuild.log 2>&1 \
     || { grep -E 'error:' build/xcodebuild.log | sort -u; exit 1; }
   app=build/dd/Build/Products/$CONFIG/Leash.app
@@ -96,7 +107,14 @@ cmd_activate() {
     echo "The embedded filter is missing its release or build number." >&2
     return 1
   fi
-  expect_reply --activate "request completed" || return 1
+  if ! reply=$(expect_reply "${1:---activate}" "request completed" 2>&1); then
+    printf '%s\n' "$reply" >&2
+    if grep -q '^leash: kept build ' <<< "$reply"; then
+      echo "The installed extension is newer than this build. Run scripts/dev.sh activate-older to replace it." >&2
+    fi
+    return 1
+  fi
+  printf '%s\n' "$reply"
   # macOS can finish replacing the extension before its service answers.
   for delay in 0 1 2; do
     sleep "$delay"
@@ -148,6 +166,7 @@ case "${1:-}" in
   build) cmd_build ;;
   install) cmd_install ;;
   activate) cmd_activate ;;
+  activate-older) cmd_activate --activate-older ;;
   enable) expect_reply --enable "filter enabled" ;;
   disable) expect_reply --disable "filter disabled" ;;
   deactivate) expect_reply --deactivate "request completed" ;;
