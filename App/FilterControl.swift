@@ -35,6 +35,11 @@ final class FilterControl {
     /// The user clicked Don't Allow on Apple's prompt the last time the filter was turned on.
     private(set) var filterDeclined = false
     private(set) var connected = true
+    #if DIRECT
+        /// macOS marks the connection as costly or in Low Data Mode, so update checks nobody asked for wait.
+        private(set) var pathExpensive = false
+        private(set) var pathConstrained = false
+    #endif
     /// Moves on every refresh, so a pause shows as over when its time comes.
     private(set) var now = Date()
     /// Set when the saved configuration couldn't be read. The extension keeps its plan until the user edits one.
@@ -264,7 +269,17 @@ final class FilterControl {
         let monitor = NWPathMonitor()
         monitor.pathUpdateHandler = { [weak self] path in
             let satisfied = path.status == .satisfied
-            MainActor.assumeIsolated { self?.connected = satisfied }
+            #if DIRECT
+                let expensive = path.isExpensive
+                let constrained = path.isConstrained
+            #endif
+            MainActor.assumeIsolated {
+                self?.connected = satisfied
+                #if DIRECT
+                    self?.pathExpensive = expensive
+                    self?.pathConstrained = constrained
+                #endif
+            }
         }
         monitor.start(queue: .main)
         pathMonitor = monitor

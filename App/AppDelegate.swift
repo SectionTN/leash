@@ -52,8 +52,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             WindowPresenter.followWindowCloses()
             statusItem = StatusItemController(control: control) { [weak self] in self?.requestQuit() }
             control.start()
+            #if DIRECT
+                startUpdates()
+            #endif
         }
     }
+
+    #if DIRECT
+        /// The demo shows the updater's controls without starting it, so the preview never reaches the network.
+        private func startUpdates() {
+            #if DEBUG
+                if Demo.isOn { return Updates.shared.showDemo() }
+            #endif
+            Updates.shared.start(control: control)
+        }
+    #endif
 
     /// Leash lives in the menu bar, so closing its last window leaves it running.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -75,6 +88,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var needsQuitDecision: Bool {
         #if DEBUG
             if Demo.isOn { return false }
+        #endif
+        #if DIRECT
+            if Updates.shared.session.relaunching { return false }
         #endif
         return !(quitDecided || control.scripted || !control.filterEnabled || QuitChoice.current == .keepFiltering)
     }

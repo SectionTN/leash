@@ -101,6 +101,9 @@ else
     expect_value "$app" "$key" true
   done
   expect_value "$app" SUAllowsPackageUpdates false
+  for notice in SparklePrivacy.txt SparkleLicense.txt; do
+    [[ -s "$app/Resources/$notice" ]] || fail "Missing $notice, which the direct download build must show."
+  done
   if [[ $(value "$app" SUAutomaticallyUpdate 2> /dev/null) == true ]]; then
     fail "SUAutomaticallyUpdate must stay off in the direct download build."
   fi

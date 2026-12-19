@@ -8,6 +8,9 @@ struct MoreMenu: View {
         Menu {
             Button("Open Leash", action: actions.openMain).keyboardShortcut("o")
             Button("Settings…", action: actions.openSettings).keyboardShortcut(",")
+            #if DIRECT
+                CheckForUpdatesButton()
+            #endif
             Divider()
             Button("Quit Leash", action: actions.quit).keyboardShortcut("q")
         } label: {

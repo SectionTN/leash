@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// What stands above the window's content when Leash couldn't read or save its settings.
+/// What stands above the window's content when Leash couldn't read or save its settings, or an update waits.
 struct WindowWarnings: View {
     let control: FilterControl
 
@@ -22,6 +22,11 @@ struct WindowWarnings: View {
             .padding(.horizontal, 18)
             .padding(.top, 12)
         }
+        #if DIRECT
+            UpdateBanner()
+                .padding(.horizontal, 18)
+                .padding(.top, 12)
+        #endif
     }
 }
 

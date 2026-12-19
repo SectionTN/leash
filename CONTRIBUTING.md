@@ -82,6 +82,17 @@ Check for an incomplete usage warning beside the app count at the bottom of the 
 
 On each pull request, CI opens every screen of the preview on macOS 15 and macOS 26. The job fails when Leash quits by itself. The pictures stay on the page of the run for a week, as `screens-macos-15` and `screens-macos-26`. [The script](scripts/open-preview.sh) saves pictures of the whole screen, so run it only on a Mac that shows nothing private.
 
+## Check the update controls
+
+Build the preview from the direct download build, then launch it with a waiting update:
+
+```sh
+scripts/build-preview.sh --direct
+"build/Leash Preview.app/Contents/MacOS/Leash" -LeashDemoScreen settings -LeashDemoUpdate
+```
+
+Check the two update switches in General settings, **Acknowledgments…** below the privacy policy, and **Check for Updates…** in the app menu. Open Leash Preview from the menu bar to see the **Leash 1.1 is available** banner and the menu item under the More button. The preview never starts the updater, so it doesn't make network requests. To go back to the App Store build, run `scripts/build-preview.sh` without `--direct`.
+
 ## Check signing settings
 
 ```sh

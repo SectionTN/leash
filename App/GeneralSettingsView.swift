@@ -53,11 +53,17 @@ struct GeneralSettingsView: View {
                     ForEach(QuitChoice.allCases) { Text($0.title).tag($0) }
                 }
             }
+            #if DIRECT
+                Section { UpdatesSettings() }
+            #endif
             Section {
                 LabeledContent(Wording.current.unitsNote) {
                     Button("Privacy Policy…") { privacy = true }
                         .sheet(isPresented: $privacy) { PrivacyPolicyView() }
                 }
+                #if DIRECT
+                    AcknowledgmentsButton()
+                #endif
             }
         }
         .formStyle(.grouped)

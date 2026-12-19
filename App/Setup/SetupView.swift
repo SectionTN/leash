@@ -6,6 +6,7 @@ import UserNotifications
 /// The Set Up Leash window: a welcome, then a three-step checklist read from the live state, then Done.
 struct SetupView: View {
     static let postponedKey = "setupPostponed"
+    static let finishedKey = "setupFinished"
     /// Set by Run Setup Again… in Settings, so the window skips the welcome until it closes.
     static let checklistKey = "setupShowsChecklist"
     /// A skipped plan counts as added, so step 3 stays done at the next launch.
@@ -19,7 +20,7 @@ struct SetupView: View {
     @AppStorage(Self.checklistKey) private var showsChecklist = false
     @AppStorage(Self.skippedPlanKey) private var savedSkip = false
     /// After the first Done, the login switch shows the real setting instead of turning it back on.
-    @AppStorage("setupFinished") private var finishedBefore = false
+    @AppStorage(Self.finishedKey) private var finishedBefore = false
     @Environment(\.dismissWindow) private var dismissWindow
     @State private var started = false
     @State private var choosingFor: UUID?

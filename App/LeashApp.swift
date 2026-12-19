@@ -36,6 +36,9 @@ struct LeashApp: App {
         }
         .commands {
             CommandGroup(replacing: .appSettings) { SettingsCommand() }
+            #if DIRECT
+                CommandGroup(after: .appInfo) { CheckForUpdatesButton() }
+            #endif
             CommandGroup(replacing: .appTermination) { QuitCommand(quit: delegate.requestQuit) }
             AppsCommands()
         }
