@@ -101,7 +101,7 @@ public struct PlanDigest: Equatable, Sendable {
             : []
         let limitCuts = snapshot.apps.filter { $0.cut == .appLimit }.sorted { byName($0.app, $1.app) }
             .compactMap { app -> Notice? in
-                line(app.app).limit.map { .limitReached(app.app, limit: $0, triedAt: attempts[app.app]) }
+                line(app.app).limit.map { .limitReached(app.app, limit: $0) }
             }
 
         newAppsUsingData =
@@ -123,18 +123,22 @@ public struct PlanDigest: Equatable, Sendable {
         systemAndOther = snapshot.apps.filter { system.contains($0.app) }.reduce(0) { $0.saturatingAdd($1.today.total) }
     }
 
-    /// "Data plan · Wi‑Fi · renews 14 Dec"
+    /// "Wi‑Fi · renews 14 Dec". The popover's own box says when Leash is just counting.
     public func headerLine(_ wording: Wording) -> String {
-        let head = "Data plan · \(network.interfaceType.displayName)"
-        if countOnly { return head + " · just counting" }
+        let head = network.interfaceType.displayName
         return period.map { head + " · renews \(wording.day($0.end))" } ?? head
+    }
+
+    /// "left of 1 GB", beside the big figure of what's left today.
+    public func leftLine(_ wording: Wording) -> String {
+        "left of \(wording.bytes(limit))"
     }
 
     public func usedLine(_ wording: Wording) -> String {
         "\(wording.used(used, of: limit)) used"
     }
 
-    /// How the day's allowance was worked out. Nil without the period figures.
+    /// How the day's allowance was worked out, for the gauge's help tag. Nil without the period figures.
     public func sumLine(_ wording: Wording) -> String? {
         guard let period, let leftThisMorning else { return nil }
         let left = wording.bytes(leftThisMorning, rounding: .down)

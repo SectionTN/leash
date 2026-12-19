@@ -13,7 +13,7 @@ struct NotPlanView: View {
     private var wording: Wording { .current }
 
     var body: some View {
-        PopoverFrame(title: network.interfaceType.networkTitle, subtitle: "No data plan", actions: actions) {
+        PopoverFrame(title: network.interfaceType.networkTitle, subtitle: "", actions: actions) {
             if marking {
                 MarkPlanView(control: control, network: network, draft: $draft, cancelTitle: "Cancel", marked: marked) {
                     marking = false
@@ -26,7 +26,7 @@ struct NotPlanView: View {
                         GlyphIcon(glyph: .idle)
                     }
                 } description: {
-                    Text("Leash isn't counting or blocking here. If this network has a data limit, add its data plan.")
+                    Text("Leash isn't counting or blocking here.")
                 } actions: {
                     Button("Add Data Plan…") {
                         draft = PlanDraft()

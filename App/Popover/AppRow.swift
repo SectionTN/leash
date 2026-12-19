@@ -1,11 +1,13 @@
 import LeashCore
 import SwiftUI
 
-/// One app: its icon and name, why it is cut or what kind of app it is, today's bytes, and its state pop-up.
+/// One app: its icon and name, today's bytes, its state as an icon pop-up, and why it is cut.
 struct AppRow: View {
     let line: AppLine
     /// Today's allowance is used up, so Essential apps say they still work.
     let over: Bool
+    /// False when a notice or the used-up box above already says why the app stopped.
+    var showsStatus = true
     let planName: String
     let control: FilterControl
     let focus: FocusState<AppKey?>.Binding
@@ -25,13 +27,14 @@ struct AppRow: View {
                 Text(wording.bytes(line.today)).monospacedDigit().foregroundStyle(.secondary)
                 StateMenu(
                     line: line, newApps: newApps, onChange: set,
-                    onLimit: { editingLimit = true }, onTopUp: addTopUp
+                    onLimit: { editingLimit = true }, onTopUp: addTopUp, iconOnly: true
                 )
+                .help(StateMenu.title(of: line.rule?.state))
                 .focused(focus, equals: line.app)
             }
-            // The note runs under the figure and the menu too, so a reason is read whole.
-            if let note = line.note(over: over, wording: wording) {
-                Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            // The status runs under the figure and the menu too, so a reason is read whole.
+            if showsStatus, let status = line.status(over: over, wording: wording) {
+                Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.leading, Self.iconSize + 10)
             }

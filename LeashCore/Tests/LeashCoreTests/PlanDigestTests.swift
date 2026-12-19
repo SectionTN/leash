@@ -18,7 +18,7 @@ struct PlanDigestTests {
         #expect(
             digest.notices == [
                 .newApp(sample.dropbox, triedAt: sample.at("14:31")),
-                .limitReached(sample.xcode, limit: 200 * .megabyte, triedAt: sample.at("14:20")),
+                .limitReached(sample.xcode, limit: 200 * .megabyte),
             ])
         #expect(!digest.isOver)
         #expect(!digest.countOnly)
@@ -198,7 +198,7 @@ struct PlanDigestTests {
         ]
         let digest = try #require(sample.digest(nil, configuration))
         #expect(
-            digest.notices.contains(.limitReached(sample.xcode, limit: 400 * .megabyte, triedAt: sample.at("14:20"))))
+            digest.notices.contains(.limitReached(sample.xcode, limit: 400 * .megabyte)))
         #expect(digest.apps.first { $0.app == sample.xcode }?.limit == 400 * .megabyte)
     }
 

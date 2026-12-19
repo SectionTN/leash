@@ -10,6 +10,8 @@ struct StateMenu: View {
     let onLimit: () -> Void
     /// Adds today's extra data to the app's own limit. Nil where today's data can't be added.
     var onTopUp: (() -> Void)?
+    /// The popover's rows show the state's shape alone.
+    var iconOnly = false
 
     private var wording: Wording { .current }
 
@@ -35,13 +37,21 @@ struct StateMenu: View {
             Divider()
             Button(newApps.resetRuleTitle) { onChange(nil) }
         } label: {
-            Label {
-                Text(Self.title(of: line.rule?.state))
-            } icon: {
-                Image(systemName: Self.symbol(of: line.rule?.state)).foregroundStyle(Self.tint(of: line.rule?.state))
+            if iconOnly {
+                icon
+            } else {
+                Label {
+                    Text(Self.title(of: line.rule?.state))
+                } icon: {
+                    icon
+                }
             }
         }
         .fixedSize()
+    }
+
+    private var icon: some View {
+        Image(systemName: Self.symbol(of: line.rule?.state)).foregroundStyle(Self.tint(of: line.rule?.state))
     }
 
     static func title(of state: AppState?) -> String {

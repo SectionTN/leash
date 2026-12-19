@@ -5,11 +5,14 @@ import SwiftUI
 struct PopoverFooter: View {
     let control: FilterControl
     let actions: PopoverActions
+    var offersTopUp = true
 
     var body: some View {
         HStack {
-            Button(AddDataAmount.title) { Task { await control.addTopUp() } }
-                .accessibilityLabel(AddDataAmount.accessibilityTitle)
+            if offersTopUp {
+                Button(AddDataAmount.title) { Task { await control.addTopUp() } }
+                    .accessibilityLabel(AddDataAmount.accessibilityTitle)
+            }
             PauseMenu(control: control) { Text("Pause…") }.fixedSize()
             Spacer()
             Button("Open Leash", action: actions.openMain).keyboardShortcut("o")
