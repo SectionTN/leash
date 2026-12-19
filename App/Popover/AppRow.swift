@@ -24,6 +24,7 @@ struct AppRow: View {
     var body: some View {
         let presentation = AppPresentation.of(line.app)
         let newApps = control.policy(for: control.currentPlanID)
+        let fixed = line.app == control.leash
         let status = showsStatus ? line.status(over: over, wording: wording) : nil
         HStack(spacing: 10) {
             Image(nsImage: presentation.icon).resizable().frame(width: 24, height: 24)
@@ -43,7 +44,7 @@ struct AppRow: View {
             }
             StateMenu(
                 line: line, newApps: newApps, onChange: set,
-                onLimit: { editingLimit = true }, onTopUp: addTopUp, isCompact: true
+                onLimit: { editingLimit = true }, onTopUp: addTopUp, isCompact: true, fixed: fixed
             )
             .frame(width: menuWidth, alignment: .trailing)
             .padding(.trailing, -Self.menuOverhang)
@@ -62,15 +63,18 @@ struct AppRow: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(line.accessibilityLabel(name: presentation.name, over: over, wording: wording))
+        .accessibilityHint(fixed ? "\(StateMenu.leashNote)." : "")
         .accessibilityActions {
-            Button("Allow") { set(.allowed) }
-            Button("Always Allow") { set(.essential) }
-            Button("Block") { set(.blocked) }
-            Button("Set Daily Limit") { editingLimit = true }
-            if line.rule?.dailyLimit != nil {
-                Button("\(wording.forVoiceOver.addData(AddDataAmount.current)) Today", action: addTopUp)
+            if !fixed {
+                Button("Allow") { set(.allowed) }
+                Button("Always Allow") { set(.essential) }
+                Button("Block") { set(.blocked) }
+                Button("Set Daily Limit") { editingLimit = true }
+                if line.rule?.dailyLimit != nil {
+                    Button("\(wording.forVoiceOver.addData(AddDataAmount.current)) Today", action: addTopUp)
+                }
+                Button(newApps.resetRuleTitle) { set(nil) }
             }
-            Button(newApps.resetRuleTitle) { set(nil) }
         }
     }
 

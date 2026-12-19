@@ -94,7 +94,8 @@ struct OpenAppsTests {
         let safari = OpenApp(key: .signed(team: "apple", identifier: "com.apple.Safari"), name: "Safari")
         let leash = OpenApp(key: .signed(team: "ABCDE12345", identifier: "me.sectiontn.leash"), name: "Leash")
         let shown = OpenApps.candidates(
-            [mail, safari, dia, mail, leash], rules: [safari.key: AppRule(state: .allowed)], excluding: [leash.key])
+            [mail, safari, dia, mail, leash], rules: [safari.key: AppRule(state: .allowed)], excluding: [leash.key],
+            leash: nil)
         #expect(shown == [dia, mail])
     }
 
@@ -103,15 +104,15 @@ struct OpenAppsTests {
         let other = OpenApp(key: .other, name: "Other")
         let simulator = OpenApp(key: .simulator, name: "iOS Simulator")
         let tool = OpenApp(key: .named("Tool"), name: "Tool")
-        #expect(OpenApps.candidates([dns, other, simulator, tool], rules: [:], excluding: []) == [tool])
+        #expect(OpenApps.candidates([dns, other, simulator, tool], rules: [:], excluding: [], leash: nil) == [tool])
     }
 
     @Test func candidatesSharingANameKeepOneOrder() {
         let named = OpenApp(key: .named("Notes"), name: "Notes")
         let signed = OpenApp(key: .signed(team: "apple", identifier: "com.apple.Notes"), name: "Notes")
         let twin = OpenApp(key: .signed(team: "apple", identifier: "com.apple.Notes"), name: "Apple Notes")
-        #expect(OpenApps.candidates([signed, named, twin], rules: [:], excluding: []) == [named, signed])
-        #expect(OpenApps.candidates([named, signed], rules: [:], excluding: []) == [named, signed])
+        #expect(OpenApps.candidates([signed, named, twin], rules: [:], excluding: [], leash: nil) == [named, signed])
+        #expect(OpenApps.candidates([named, signed], rules: [:], excluding: [], leash: nil) == [named, signed])
     }
 
     @Test func setupLeavesRulesChangedInAnotherWindowAlone() {
@@ -121,9 +122,16 @@ struct OpenAppsTests {
         let second = AppKey.named("Player")
         let picked: Set<AppKey> = [first, second]
         configuration.setState(.blocked, for: [second], plan: sample.planID)
-        #expect(configuration.newlyChosen(picked, plan: sample.planID) == [first])
+        #expect(configuration.newlyChosen(picked, plan: sample.planID, leash: nil) == [first])
         configuration.removePlan(sample.planID)
-        #expect(configuration.newlyChosen(picked, plan: sample.planID).isEmpty)
+        #expect(configuration.newlyChosen(picked, plan: sample.planID, leash: nil).isEmpty)
+    }
+
+    @Test func setupNeverOffersOrAllowsLeash() {
+        let sample = SampleDay()
+        let leash = OpenApp(key: sample.leash, name: "Leash")
+        #expect(OpenApps.candidates([leash], rules: [:], excluding: [], leash: sample.leash).isEmpty)
+        #expect(sample.configuration.newlyChosen([sample.leash], plan: sample.planID, leash: sample.leash).isEmpty)
     }
 
     @Test func theButtonCountsTheChosenApps() {

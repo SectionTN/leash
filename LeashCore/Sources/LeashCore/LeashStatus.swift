@@ -60,7 +60,8 @@ public enum LeashStatus: Equatable, Sendable {
         guard snapshot.planID != nil else { return .notPlan(network) }
         guard
             let digest = PlanDigest(
-                snapshot: snapshot, configuration: inputs.configuration, now: now, calendar: calendar, name: name)
+                snapshot: snapshot, configuration: inputs.configuration, now: now, calendar: calendar,
+                leash: inputs.leash, name: name)
         else { return .loading }
         return .onPlan(digest)
     }

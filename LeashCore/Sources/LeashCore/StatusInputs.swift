@@ -12,10 +12,12 @@ public struct StatusInputs: Equatable, Sendable {
     public var configuration: FilterConfiguration
     /// The Mac has a usable network path.
     public var connected: Bool
+    /// Leash's own key, from `LeashItself.key(team:)`.
+    public var leash: AppKey?
 
     public init(
         extensionPhase: ExtensionPhase, filterConfigured: Bool?, filterEnabled: Bool, reachable: Bool?,
-        snapshot: FilterSnapshot?, configuration: FilterConfiguration, connected: Bool
+        snapshot: FilterSnapshot?, configuration: FilterConfiguration, connected: Bool, leash: AppKey?
     ) {
         self.extensionPhase = extensionPhase
         self.filterConfigured = filterConfigured
@@ -24,5 +26,6 @@ public struct StatusInputs: Equatable, Sendable {
         self.snapshot = snapshot
         self.configuration = configuration
         self.connected = connected
+        self.leash = leash
     }
 }

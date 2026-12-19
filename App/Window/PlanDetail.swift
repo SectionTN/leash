@@ -17,7 +17,8 @@ struct PlanDetail: View {
     var body: some View {
         let apps = PlanApps(
             plan: plan, configuration: control.configuration,
-            snapshot: control.reachable == true ? control.snapshot : nil, now: control.now, calendar: .leash)
+            snapshot: control.reachable == true ? control.snapshot : nil, now: control.now, calendar: .leash,
+            leash: control.leash)
         let digest = isCurrent ? control.lastDigest : nil
         VStack(alignment: .leading, spacing: 0) {
             if let note = digest?.newAppsLine {

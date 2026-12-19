@@ -36,6 +36,8 @@ final class Engine: @unchecked Sendable {
     private let reader: UsageReader
     private let configurationFile: ConfigurationFile?
     private let configurationSaveFailed = Atomic<Bool>(false)
+    /// Leash itself, as signed by this extension's team. Its traffic is never cut.
+    private let leash = LeashItself.key(team: CodeSigning.ownTeamIdentifier())
     private var timer: DispatchSourceTimer?
     private var flushTimer: DispatchSourceTimer?
     private var configuration = FilterConfiguration.empty
@@ -115,7 +117,7 @@ final class Engine: @unchecked Sendable {
     func verdict(for app: AppKey) -> Verdict {
         locked {
             guard let active else { return .pass }
-            let rule = effectiveRule(for: app, in: configuration.rules[active.plan.id] ?? [:])
+            let rule = effectiveRule(for: app, in: configuration.rules[active.plan.id] ?? [:], leash: leash)
             let usage = UsageContext(
                 todayBytes: active.today.total.total,
                 todayLimit: active.todayLimit(topUps: configuration.topUps, calendar: calendar),
@@ -195,7 +197,8 @@ final class Engine: @unchecked Sendable {
             let perApp = active?.today.perApp ?? [:]
             let apps = Set(perApp.keys).union(rules.keys).map { app in
                 AppSnapshot(
-                    app: app, today: perApp[app] ?? .zero, rule: effectiveRule(for: app, in: rules), cut: cuts[app])
+                    app: app, today: perApp[app] ?? .zero, rule: effectiveRule(for: app, in: rules, leash: leash),
+                    cut: cuts[app])
             }
             return FilterSnapshot(
                 configured: configured, network: network.network, planID: active?.plan.id,
@@ -238,7 +241,7 @@ final class Engine: @unchecked Sendable {
                     appTopUps: appTopUps(configuration.topUps, planID: day.plan.id, day: day.today.day),
                     todayBytes: day.today.total.total,
                     todayLimit: day.todayLimit(topUps: configuration.topUps, calendar: calendar),
-                    newApps: day.plan.newApps ?? configuration.newApps)
+                    newApps: day.plan.newApps ?? configuration.newApps, leash: leash)
             flows += cuts.keys.flatMap { registry.takeUncut(for: $0) }
             return (flows, unidentified, self.cut)
         }

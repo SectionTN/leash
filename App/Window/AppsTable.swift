@@ -16,7 +16,7 @@ struct AppRowItem: Identifiable {
     let detail: String
     let icon: NSImage
     let today: Bytes
-    /// The user can give the app a state and a limit. What macOS needs takes neither.
+    /// The user can give the app a state and a limit. What macOS needs and Leash itself take neither.
     let editable: Bool
 
     @MainActor static func app(_ line: AppLine, editable: Bool) -> AppRowItem {
@@ -135,7 +135,7 @@ struct AppsTable: View {
         Table(of: AppRowItem.self, selection: $selection, sortOrder: sortOrder) {
             columns(compact: compact)
         } rows: {
-            ForEach(lines.map { AppRowItem.app($0, editable: true) }) { TableRow($0) }
+            ForEach(lines.map { AppRowItem.app($0, editable: $0.app != control.leash) }) { TableRow($0) }
             // An empty group has no row, so a search or a filter that keeps none of it hides it.
             ForEach(system.isEmpty ? [] : [AppRowItem.macOS(apps.system)]) { group in
                 DisclosureTableRow(group, isExpanded: expansion) {
@@ -227,10 +227,11 @@ struct AppsTable: View {
                 )
                 .accessibilityLabel(line.stateAccessibilityLabel(name: item.name))
             } else if line.app != .other, let state = line.rule?.state {
-                // What macOS needs shows its state and offers no way to change it.
+                // What macOS needs and Leash itself show their state and offer no way to change it.
                 Label(state.title, systemImage: StateMenu.symbol(of: state))
                     .font(.callout)
                     .foregroundStyle(.secondary)
+                    .accessibilityHint(line.app == control.leash ? "\(StateMenu.leashNote)." : "")
             }
         }
     }
@@ -320,7 +321,7 @@ struct AppsTable: View {
 
     /// The apps among these rows that are on screen and take a state.
     private func editable(_ rows: Set<AppRowItem.ID>, among lines: [AppLine]) -> Set<AppKey> {
-        Set(lines.map(\.app).filter { rows.contains(.app($0)) })
+        Set(lines.map(\.app).filter { rows.contains(.app($0)) && $0 != control.leash })
     }
 
     private func commands(for targets: Set<AppKey>) -> AppsSelection {

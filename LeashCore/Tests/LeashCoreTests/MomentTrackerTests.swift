@@ -27,7 +27,8 @@ struct MomentTrackerTests {
             AppSnapshot(app: $0.app, today: $0.today, rule: $0.rule, cut: cuts[$0.app])
         }
         snapshot.period = period(of: configuration.plans[0], on: reportedOn ?? date, usedBeforeToday: usedBeforeToday)
-        return .onPlan(PlanDigest(snapshot: snapshot, configuration: configuration, now: date, calendar: sample.utc)!)
+        return .onPlan(
+            PlanDigest(snapshot: snapshot, configuration: configuration, now: date, calendar: sample.utc, leash: nil)!)
     }
 
     /// The period the extension reports for `plan` on `date`.

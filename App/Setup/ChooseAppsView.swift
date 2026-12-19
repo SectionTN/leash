@@ -71,7 +71,8 @@ struct ChooseAppsView: View {
         .task {
             let open = await RunningApps.open()
             guard !Task.isCancelled else { return }
-            apps = OpenApps.candidates(open, rules: control.configuration.rules[planID] ?? [:], excluding: [])
+            apps = OpenApps.candidates(
+                open, rules: control.configuration.rules[planID] ?? [:], excluding: [], leash: control.leash)
             chosen.formIntersection(apps.map(\.key))
             if apps.isEmpty { done() } else { selected = apps.first?.key }
         }
@@ -93,10 +94,10 @@ struct ChooseAppsView: View {
         saving = true
         Task {
             defer { saving = false }
-            let keys = control.configuration.newlyChosen(chosen, plan: planID)
+            let keys = control.configuration.newlyChosen(chosen, plan: planID, leash: control.leash)
             guard !keys.isEmpty else { return done() }
             await control.setState(.allowed, for: keys, plan: planID)
-            saveFailed = !control.configuration.newlyChosen(keys, plan: planID).isEmpty
+            saveFailed = !control.configuration.newlyChosen(keys, plan: planID, leash: control.leash).isEmpty
             if !saveFailed { done() }
         }
     }

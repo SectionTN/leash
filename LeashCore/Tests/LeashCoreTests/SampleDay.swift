@@ -17,6 +17,7 @@ struct SampleDay {
     let trustd = AppKey.signed(team: "apple", identifier: "com.apple.trustd")
     let apsd = AppKey.signed(team: "apple", identifier: "com.apple.apsd")
     let timed = AppKey.signed(team: "apple", identifier: "com.apple.timed")
+    let leash = AppKey.signed(team: "ABCDE12345", identifier: "me.sectiontn.leash")
 
     var now: Date { at("14:36") }
 
@@ -57,14 +58,14 @@ struct SampleDay {
     func line(_ app: AppKey, _ megabytes: Bytes, cut: DropReason? = nil) -> AppSnapshot {
         AppSnapshot(
             app: app, today: UsageTotals(bytesIn: megabytes * .megabyte, bytesOut: 0),
-            rule: effectiveRule(for: app, in: rules), cut: cut)
+            rule: effectiveRule(for: app, in: rules, leash: nil), cut: cut)
     }
 
     func digest(
-        _ snapshot: FilterSnapshot? = nil, _ configuration: FilterConfiguration? = nil
+        _ snapshot: FilterSnapshot? = nil, _ configuration: FilterConfiguration? = nil, leash: AppKey? = nil
     ) -> PlanDigest? {
         PlanDigest(
             snapshot: snapshot ?? self.snapshot, configuration: configuration ?? self.configuration, now: now,
-            calendar: utc)
+            calendar: utc, leash: leash)
     }
 }

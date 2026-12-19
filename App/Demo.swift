@@ -353,7 +353,7 @@
             let extra = appTopUps(configuration.topUps, planID: plan.id, day: today)
 
             func drop(_ app: AppKey) -> DropReason? {
-                let rule = effectiveRule(for: app, in: rules)
+                let rule = effectiveRule(for: app, in: rules, leash: nil)
                 let context = UsageContext(
                     todayBytes: total.total, todayLimit: limit, appTodayBytes: usage[app]?.total ?? 0,
                     appLimit: rule?.dailyLimit.map { $0.saturatingAdd(extra[app] ?? 0) })
@@ -370,7 +370,8 @@
             let apps = entries.map { entry -> AppSnapshot in
                 let reason = drop(entry.app)
                 return AppSnapshot(
-                    app: entry.app, today: entry.totals, rule: effectiveRule(for: entry.app, in: rules),
+                    app: entry.app, today: entry.totals,
+                    rule: effectiveRule(for: entry.app, in: rules, leash: nil),
                     cut: reason == .appLimit || reason == .allowance ? reason : nil)
             }
             let tried = attempts.filter { drop($0.app) != nil }.map {

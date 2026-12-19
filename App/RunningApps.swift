@@ -48,9 +48,7 @@ enum RunningApps {
         }
         keys.remove(.identifier(LeashIDs.appBundleID))
         keys.remove(.named("Leash"))
-        if let team = CodeSigning.ownTeamIdentifier() {
-            keys.remove(.signed(team: team, identifier: LeashIDs.appBundleID))
-        }
+        if let leash = FilterControl.ownKey { keys.remove(leash) }
         return keys
     }
 }

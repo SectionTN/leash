@@ -10,7 +10,7 @@ struct LeashStatusTests {
     var ready: StatusInputs {
         StatusInputs(
             extensionPhase: .active, filterConfigured: true, filterEnabled: true, reachable: true,
-            snapshot: sample.snapshot, configuration: sample.configuration, connected: true)
+            snapshot: sample.snapshot, configuration: sample.configuration, connected: true, leash: nil)
     }
 
     @Test func onlyAStateWithAWayOutStopsTheCounting() {
@@ -239,4 +239,22 @@ struct LeashStatusTests {
         #expect(LeashStatus.notConnected.accessibilityLabel(locale: us) == "Leash, not connected")
         #expect(LeashStatus.loading.accessibilityLabel(locale: us) == "Leash")
     }
+
+    @Test func theMenuBarNeverSaysLeashIsNewHere() throws {
+        var inputs = counting
+        inputs.leash = sample.leash
+        inputs.snapshot?.blockedAttempts[sample.leash] = sample.at("14:30")
+        guard case .onPlan(let digest) = status(inputs) else { throw StatusError.notOnPlan }
+        #expect(!digest.notices.map(\.app).contains(sample.leash))
+    }
+
+    @Test func onlyAnExtensionThatNeverCutsLeashMakesItAlwaysAllowed() {
+        var snapshot = sample.snapshot
+        #expect(snapshot.alwaysAllowed(sample.leash) == sample.leash)
+        snapshot.serviceVersion = 3
+        #expect(snapshot.alwaysAllowed(sample.leash) == nil)
+        #expect(snapshot.alwaysAllowed(nil) == nil)
+    }
+
+    private enum StatusError: Error { case notOnPlan }
 }

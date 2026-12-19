@@ -72,9 +72,13 @@ extension OpenAppSignature {
 
 public enum OpenApps {
     /// The open apps setup offers: one per key, none with a rule on the plan or excluded, in name order.
-    public static func candidates(_ apps: [OpenApp], rules: [AppKey: AppRule], excluding: Set<AppKey>) -> [OpenApp] {
+    public static func candidates(
+        _ apps: [OpenApp], rules: [AppKey: AppRule], excluding: Set<AppKey>, leash: AppKey?
+    ) -> [OpenApp] {
         var seen = excluding.union([.other, .simulator])
-        let offered = apps.filter { effectiveRule(for: $0.key, in: rules) == nil && seen.insert($0.key).inserted }
+        let offered = apps.filter {
+            effectiveRule(for: $0.key, in: rules, leash: leash) == nil && seen.insert($0.key).inserted
+        }
         return offered.sorted { first, second in
             switch first.name.localizedStandardCompare(second.name) {
             case .orderedAscending: true

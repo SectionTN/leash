@@ -138,7 +138,7 @@ struct PlanDigestTests {
         let names: [AppKey: String] = [sample.dropbox: "Zip Drop", sample.safari: "Browser"]
         let digest = try #require(
             PlanDigest(
-                snapshot: snapshot, configuration: configuration, now: sample.now, calendar: sample.utc,
+                snapshot: snapshot, configuration: configuration, now: sample.now, calendar: sample.utc, leash: nil,
                 name: { names[$0] ?? $0.shortName }))
         #expect(digest.notices.prefix(2).map(\.app) == [sample.safari, sample.dropbox])
     }
@@ -151,6 +151,7 @@ struct PlanDigestTests {
         let digest = try #require(
             PlanDigest(
                 snapshot: snapshot, configuration: sample.configuration, now: sample.now, calendar: sample.utc,
+                leash: nil,
                 name: { _ in "Node" }))
         #expect(digest.notices.map(\.app).filter(keys.contains) == expected)
     }
@@ -210,6 +211,7 @@ struct PlanDigestTests {
         _ = try #require(
             PlanDigest(
                 snapshot: snapshot, configuration: sample.configuration, now: sample.now, calendar: sample.utc,
+                leash: nil,
                 name: {
                     reads[$0, default: 0] += 1
                     return $0.shortName
@@ -241,5 +243,23 @@ struct PlanDigestTests {
         let digest = try #require(sample.digest(snapshot, configuration))
         #expect(digest.blocked.count == 3)
         #expect(digest.moreBlocked == 0)
+    }
+
+    @Test func leashIsNeverNewHere() throws {
+        var snapshot = sample.snapshot
+        snapshot.apps.append(sample.line(sample.leash, 300))
+        snapshot.blockedAttempts[sample.leash] = sample.at("14:30")
+        let digest = try #require(sample.digest(snapshot, leash: sample.leash))
+        #expect(!digest.notices.map(\.app).contains(sample.leash))
+        #expect(digest.apps.first { $0.app == sample.leash }?.rule == AppRule(state: .essential))
+    }
+
+    @Test func leashIsNeverANewAppUsingData() throws {
+        var configuration = sample.configuration
+        configuration.newApps = .allowAndCount
+        var snapshot = sample.snapshot
+        snapshot.apps.append(sample.line(sample.leash, 30))
+        #expect(try #require(sample.digest(snapshot, configuration)).newAppsUsingData == 1)
+        #expect(try #require(sample.digest(snapshot, configuration, leash: sample.leash)).newAppsUsingData == 0)
     }
 }

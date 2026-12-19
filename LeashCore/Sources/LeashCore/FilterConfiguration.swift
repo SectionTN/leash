@@ -126,9 +126,15 @@ public struct FilterSnapshot: Codable, Equatable, Sendable {
     /// Which calls and choices the extension knows. A snapshot without it comes from the first release.
     public var serviceVersion: Int
 
+    /// The fourth version never cuts Leash's own traffic.
+    public static let currentServiceVersion = 4
     /// The third version understands a separate new-app choice on each plan.
-    public static let currentServiceVersion = 3
     public var followsPlanPolicy: Bool { serviceVersion >= 3 }
+
+    /// Leash's own key while this extension never cuts it. Nil otherwise, so Leash shows and can be allowed like any app.
+    public func alwaysAllowed(_ leash: AppKey?) -> AppKey? {
+        serviceVersion >= 4 ? leash : nil
+    }
 
     public var answersHistory: Bool { serviceVersion >= 2 }
     public var followsNewAppPolicy: Bool { serviceVersion >= 2 }
