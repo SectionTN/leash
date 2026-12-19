@@ -10,6 +10,7 @@
 		4C45A5000000000000000040 /* me.sectiontn.leash.filter.systemextension in Embed System Extensions */ = {isa = PBXBuildFile; fileRef = 4C45A5000000000000000011 /* me.sectiontn.leash.filter.systemextension */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		4C45A5000000000000000043 /* LeashCore in Frameworks */ = {isa = PBXBuildFile; productRef = 4C45A5000000000000000071 /* LeashCore */; };
 		4C45A5000000000000000044 /* LeashCore in Frameworks */ = {isa = PBXBuildFile; productRef = 4C45A5000000000000000072 /* LeashCore */; };
+		4C45A5000000000000000045 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 4C45A5000000000000000074 /* Sparkle */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -38,6 +39,10 @@
 
 /* Begin PBXFileReference section */
 		4C45A5000000000000000005 /* Leash.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Leash.xcconfig; sourceTree = "<group>"; };
+		4C45A5000000000000000006 /* Leash-App.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Leash-App.xcconfig"; sourceTree = "<group>"; };
+		4C45A5000000000000000007 /* Leash-Filter.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Leash-Filter.xcconfig"; sourceTree = "<group>"; };
+		4C45A5000000000000000008 /* Leash-Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Leash-Debug.xcconfig"; sourceTree = "<group>"; };
+		4C45A5000000000000000009 /* Leash-Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Leash-Release.xcconfig"; sourceTree = "<group>"; };
 		4C45A5000000000000000010 /* Leash.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Leash.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		4C45A5000000000000000011 /* me.sectiontn.leash.filter.systemextension */ = {isa = PBXFileReference; explicitFileType = "wrapper.system-extension"; includeInIndex = 0; path = me.sectiontn.leash.filter.systemextension; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -66,6 +71,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				4C45A5000000000000000043 /* LeashCore in Frameworks */,
+				4C45A5000000000000000045 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -104,6 +110,10 @@
 			isa = PBXGroup;
 			children = (
 				4C45A5000000000000000005 /* Leash.xcconfig */,
+				4C45A5000000000000000006 /* Leash-App.xcconfig */,
+				4C45A5000000000000000007 /* Leash-Filter.xcconfig */,
+				4C45A5000000000000000008 /* Leash-Debug.xcconfig */,
+				4C45A5000000000000000009 /* Leash-Release.xcconfig */,
 			);
 			path = Config;
 			sourceTree = "<group>";
@@ -132,6 +142,7 @@
 			name = Leash;
 			packageProductDependencies = (
 				4C45A5000000000000000071 /* LeashCore */,
+				4C45A5000000000000000074 /* Sparkle */,
 			);
 			productName = Leash;
 			productReference = 4C45A5000000000000000010 /* Leash.app */;
@@ -181,6 +192,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				4C45A5000000000000000070 /* XCLocalSwiftPackageReference "LeashCore" */,
+				4C45A5000000000000000073 /* XCRemoteSwiftPackageReference "Sparkle" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 4C45A5000000000000000003 /* Products */;
@@ -231,134 +243,93 @@
 /* Begin XCBuildConfiguration section */
 		4C45A5000000000000000060 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 4C45A5000000000000000005 /* Leash.xcconfig */;
+			baseConfigurationReference = 4C45A5000000000000000008 /* Leash-Debug.xcconfig */;
 			buildSettings = {
-				ALWAYS_SEARCH_USER_PATHS = NO;
-				CLANG_ENABLE_MODULES = YES;
-				CLANG_ENABLE_OBJC_ARC = YES;
-				COPY_PHASE_STRIP = NO;
-				DEBUG_INFORMATION_FORMAT = dwarf;
-				ENABLE_STRICT_OBJC_MSGSEND = YES;
-				ENABLE_DEBUG_DYLIB = NO;
-				ENABLE_TESTABILITY = YES;
-				GCC_OPTIMIZATION_LEVEL = 0;
-				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				ONLY_ACTIVE_ARCH = YES;
-				SDKROOT = macosx;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
-				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
-				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
+		};
+		4C45A5000000000000000066 /* Debug-Direct */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 4C45A5000000000000000008 /* Leash-Debug.xcconfig */;
+			buildSettings = {
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DIRECT $(inherited)";
+			};
+			name = "Debug-Direct";
 		};
 		4C45A5000000000000000061 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 4C45A5000000000000000005 /* Leash.xcconfig */;
+			baseConfigurationReference = 4C45A5000000000000000009 /* Leash-Release.xcconfig */;
 			buildSettings = {
-				ALWAYS_SEARCH_USER_PATHS = NO;
-				CLANG_ENABLE_MODULES = YES;
-				CLANG_ENABLE_OBJC_ARC = YES;
-				COPY_PHASE_STRIP = NO;
-				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				ENABLE_NS_ASSERTIONS = NO;
-				ENABLE_STRICT_OBJC_MSGSEND = YES;
-				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				SDKROOT = macosx;
-				SWIFT_COMPILATION_MODE = wholemodule;
-				SWIFT_OPTIMIZATION_LEVEL = "-O";
-				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
+		};
+		4C45A5000000000000000067 /* Release-Direct */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 4C45A5000000000000000009 /* Leash-Release.xcconfig */;
+			buildSettings = {
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DIRECT $(inherited)";
+			};
+			name = "Release-Direct";
 		};
 		4C45A5000000000000000062 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 4C45A5000000000000000006 /* Leash-App.xcconfig */;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = Config/Leash.entitlements;
-				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 7;
-				ENABLE_HARDENED_RUNTIME = YES;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = Leash;
-				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_LSUIElement = YES;
-				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
-				INFOPLIST_KEY_NSSystemExtensionUsageDescription = "Leash counts and limits data use by app on networks you add to a data plan.";
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/../Frameworks",
-				);
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = me.sectiontn.leash;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				EXCLUDED_SOURCE_FILE_NAMES = "Sparkle*";
 			};
 			name = Debug;
+		};
+		4C45A5000000000000000068 /* Debug-Direct */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 4C45A5000000000000000006 /* Leash-App.xcconfig */;
+			buildSettings = {
+				INFOPLIST_FILE = "Config/Leash-Direct-Info.plist";
+			};
+			name = "Debug-Direct";
 		};
 		4C45A5000000000000000063 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 4C45A5000000000000000006 /* Leash-App.xcconfig */;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = Config/Leash.entitlements;
-				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 7;
-				ENABLE_HARDENED_RUNTIME = YES;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = Leash;
-				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_LSUIElement = YES;
-				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
-				INFOPLIST_KEY_NSSystemExtensionUsageDescription = "Leash counts and limits data use by app on networks you add to a data plan.";
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/../Frameworks",
-				);
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = me.sectiontn.leash;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				EXCLUDED_SOURCE_FILE_NAMES = "Sparkle*";
 			};
 			name = Release;
+		};
+		4C45A5000000000000000069 /* Release-Direct */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 4C45A5000000000000000006 /* Leash-App.xcconfig */;
+			buildSettings = {
+				INFOPLIST_FILE = "Config/Leash-Direct-Info.plist";
+			};
+			name = "Release-Direct";
 		};
 		4C45A5000000000000000064 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 4C45A5000000000000000007 /* Leash-Filter.xcconfig */;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = Config/LeashFilter.entitlements;
-				CURRENT_PROJECT_VERSION = 7;
-				ENABLE_HARDENED_RUNTIME = YES;
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = "Config/LeashFilter-Info.plist";
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/../Frameworks",
-					"@executable_path/../../../../Frameworks",
-				);
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = me.sectiontn.leash.filter;
-				PRODUCT_NAME = "$(PRODUCT_BUNDLE_IDENTIFIER)";
-				SKIP_INSTALL = YES;
 			};
 			name = Debug;
 		};
+		4C45A500000000000000006A /* Debug-Direct */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 4C45A5000000000000000007 /* Leash-Filter.xcconfig */;
+			buildSettings = {
+			};
+			name = "Debug-Direct";
+		};
 		4C45A5000000000000000065 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 4C45A5000000000000000007 /* Leash-Filter.xcconfig */;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = Config/LeashFilter.entitlements;
-				CURRENT_PROJECT_VERSION = 7;
-				ENABLE_HARDENED_RUNTIME = YES;
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = "Config/LeashFilter-Info.plist";
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/../Frameworks",
-					"@executable_path/../../../../Frameworks",
-				);
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = me.sectiontn.leash.filter;
-				PRODUCT_NAME = "$(PRODUCT_BUNDLE_IDENTIFIER)";
-				SKIP_INSTALL = YES;
 			};
 			name = Release;
+		};
+		4C45A500000000000000006B /* Release-Direct */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 4C45A5000000000000000007 /* Leash-Filter.xcconfig */;
+			buildSettings = {
+			};
+			name = "Release-Direct";
 		};
 /* End XCBuildConfiguration section */
 
@@ -368,6 +339,8 @@
 			buildConfigurations = (
 				4C45A5000000000000000060 /* Debug */,
 				4C45A5000000000000000061 /* Release */,
+				4C45A5000000000000000066 /* Debug-Direct */,
+				4C45A5000000000000000067 /* Release-Direct */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -377,6 +350,8 @@
 			buildConfigurations = (
 				4C45A5000000000000000062 /* Debug */,
 				4C45A5000000000000000063 /* Release */,
+				4C45A5000000000000000068 /* Debug-Direct */,
+				4C45A5000000000000000069 /* Release-Direct */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -386,6 +361,8 @@
 			buildConfigurations = (
 				4C45A5000000000000000064 /* Debug */,
 				4C45A5000000000000000065 /* Release */,
+				4C45A500000000000000006A /* Debug-Direct */,
+				4C45A500000000000000006B /* Release-Direct */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -399,6 +376,17 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		4C45A5000000000000000073 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = exactVersion;
+				version = 2.11.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
 		4C45A5000000000000000071 /* LeashCore */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -407,6 +395,11 @@
 		4C45A5000000000000000072 /* LeashCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LeashCore;
+		};
+		4C45A5000000000000000074 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 4C45A5000000000000000073 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -217,4 +217,16 @@ if "$dev" arm invalid; then fail "accepted an invalid delay"; fi
 sleep 2
 [[ $(cat calls) == --disable ]] || fail "expected one disable after rearming"
 grep -q 'reverted, filter off' build/revert.log || fail "missing timer result"
+
+# The build number is read from the shared settings file in every form Xcode accepts.
+eval "$(sed -n '/^project_build()/,/^}/p' scripts/dev.sh)"
+for line in 'CURRENT_PROJECT_VERSION = 5' 'CURRENT_PROJECT_VERSION=5' 'CURRENT_PROJECT_VERSION = 5 // store build' \
+  '  CURRENT_PROJECT_VERSION = 5 '; do
+  printf 'ARCHS = arm64\n%s\n' "$line" > Config/Leash.xcconfig
+  [[ $(project_build) == 5 ]] || fail "could not read the build from: $line"
+done
+printf 'CURRENT_PROJECT_VERSION = 5\nCURRENT_PROJECT_VERSION = 6\n' > Config/Leash.xcconfig
+if project_build 2> /dev/null; then fail "accepted two build numbers"; fi
+printf '// CURRENT_PROJECT_VERSION = 5\n' > Config/Leash.xcconfig
+if project_build 2> /dev/null; then fail "read a build number from a comment"; fi
 echo "Development command checks passed."

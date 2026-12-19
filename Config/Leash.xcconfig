@@ -1,4 +1,15 @@
 // Shared settings. Signing.xcconfig is untracked: copy Signing.xcconfig.example to set your team.
 // Leash ships for Apple silicon only.
 ARCHS = arm64
+MACOSX_DEPLOYMENT_TARGET = 15.0
+SDKROOT = macosx
+SWIFT_VERSION = 6.0
+ALWAYS_SEARCH_USER_PATHS = NO
+CLANG_ENABLE_MODULES = YES
+CLANG_ENABLE_OBJC_ARC = YES
+COPY_PHASE_STRIP = NO
+ENABLE_STRICT_OBJC_MSGSEND = YES
+// The app and its extension always carry the same version and build.
+MARKETING_VERSION = 1.0
+CURRENT_PROJECT_VERSION = 7
 #include? "Signing.xcconfig"

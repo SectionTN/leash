@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 xcodebuild -quiet -project Leash.xcodeproj -scheme Leash -configuration Debug \
-  -arch "$(uname -m)" -derivedDataPath build/preview-dd CODE_SIGNING_ALLOWED=NO build
+  -arch "$(uname -m)" -derivedDataPath build/preview-dd -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build
 
 products=build/preview-dd/Build/Products/Debug
 swiftc -D DEBUG -I "$products" App/Demo.swift scripts/check-demo.swift "$products/LeashCore.o" \

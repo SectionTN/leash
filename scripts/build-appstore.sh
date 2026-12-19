@@ -44,7 +44,7 @@ installer=$(security find-identity -v | sed -nE "s/.*\"((3rd Party Mac Developer
 [[ -n $installer ]] || fail "No Mac Installer Distribution identity for team $team in the keychain."
 
 xcodebuild -project Leash.xcodeproj -scheme Leash -configuration Release -destination 'generic/platform=macOS' \
-  -derivedDataPath build/appstore-dd -archivePath "$work/Leash.xcarchive" \
+  -derivedDataPath build/appstore-dd -onlyUsePackageVersionsFromResolvedFile -archivePath "$work/Leash.xcarchive" \
   DEVELOPMENT_TEAM="$team" TeamIdentifierPrefix="$team." CODE_SIGNING_ALLOWED=NO archive > "$work/xcodebuild.log" 2>&1 \
   || { grep -E 'error:' "$work/xcodebuild.log" | sort -u >&2 || true; fail "The archive failed. See $work/xcodebuild.log."; }
 
@@ -57,7 +57,13 @@ service=$(/usr/libexec/PlistBuddy -c 'Print :NetworkExtension:NEMachServiceName'
   "$app/Contents/Library/SystemExtensions/$LEASH_FILTER_ID.systemextension/Contents/Info.plist")
 [[ $service == "$team.$LEASH_FILTER_ID".* ]] || fail "The filter service $service does not start with the team $team."
 if grep -q com.apple.quarantine < <(xattr -lr "$app"); then fail "A file in $app is quarantined. Clear it with xattr -c."; fi
-bash scripts/check-release.sh "$app" > /dev/null
+for bundle in "$app" "$app/Contents/Library/SystemExtensions/$LEASH_FILTER_ID.systemextension"; do
+  entitlements=$(codesign -d --entitlements - --xml "$bundle" 2> /dev/null) || fail "Could not read the signature of $bundle."
+  if grep -q temporary-exception <<< "$entitlements"; then
+    fail "$bundle is signed with a temporary exception entitlement, which the App Store does not allow."
+  fi
+done
+bash scripts/check-release.sh --store "$app" > /dev/null
 
 release=$(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist")
 build=$(plutil -extract CFBundleVersion raw -o - "$app/Contents/Info.plist")

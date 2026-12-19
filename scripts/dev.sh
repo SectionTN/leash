@@ -39,8 +39,8 @@ mkdir -p build
 # Development builds sort after the store build they follow and before the next one.
 project_build() {
   local builds
-  builds=$(sed -n 's/.*CURRENT_PROJECT_VERSION = \([0-9][0-9]*\);.*/\1/p' Leash.xcodeproj/project.pbxproj | sort -u)
-  [[ $builds =~ ^[0-9]+$ ]] || { echo "Expected one CURRENT_PROJECT_VERSION in the project, found: $builds" >&2; return 1; }
+  builds=$(sed -nE 's|^[[:space:]]*CURRENT_PROJECT_VERSION[[:space:]]*=[[:space:]]*([0-9]+)[[:space:]]*(//.*)?$|\1|p' Config/Leash.xcconfig)
+  [[ $builds =~ ^[0-9]+$ ]] || { echo "Expected one CURRENT_PROJECT_VERSION in Config/Leash.xcconfig, found: $builds" >&2; return 1; }
   echo "$builds"
 }
 
@@ -59,7 +59,7 @@ cmd_build() {
   team=$(plutil -extract TeamIdentifier.0 raw -o - build/App.profile.plist)
   local base
   base=$(project_build) || exit 1
-  xcodebuild -project Leash.xcodeproj -scheme Leash -configuration "$CONFIG" -arch arm64 -derivedDataPath build/dd \
+  xcodebuild -project Leash.xcodeproj -scheme Leash -configuration "$CONFIG" -arch arm64 -derivedDataPath build/dd -onlyUsePackageVersionsFromResolvedFile \
     CURRENT_PROJECT_VERSION="$base.$(date +%s)" DEVELOPMENT_TEAM="$team" TeamIdentifierPrefix="$team." \
     CODE_SIGNING_ALLOWED=NO build > build/xcodebuild.log 2>&1 \
     || { grep -E 'error:' build/xcodebuild.log | sort -u; exit 1; }

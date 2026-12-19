@@ -88,7 +88,7 @@ On each pull request, CI opens every screen of the preview on macOS 15 and macOS
 swift scripts/check-signing.swift
 ```
 
-The [settings check](scripts/check-signing.swift) reads the Debug and Release settings for both targets. It checks bundle IDs, entitlement files, the sandbox, app group, Mach service name and permissions. It reports when the project has no development team.
+The [settings check](scripts/check-signing.swift) reads the Debug, Release, Debug-Direct and Release-Direct settings for both targets. It checks bundle IDs, entitlement files, the sandbox, app group, Mach service name and permissions. It reports when the project has no development team.
 
 If you have development profiles, put `App.provisionprofile` and `Filter.provisionprofile` in the ignored `Config/profiles` directory. Run the check with that directory to compare the teams, app IDs, expiration dates, capabilities and allowed signing certificates.
 
@@ -100,11 +100,32 @@ The check leaves the keychain and signing settings alone. A shared certificate i
 
 ## Inspect an unsigned archive
 
+Archive the App Store build and check it:
+
 ```sh
 xcodebuild -project Leash.xcodeproj -scheme Leash -configuration Release \
-  -destination 'generic/platform=macOS' -derivedDataPath build/dd \
+  -destination 'generic/platform=macOS' -derivedDataPath build/dd -onlyUsePackageVersionsFromResolvedFile \
   -archivePath build/Leash.xcarchive CODE_SIGNING_ALLOWED=NO archive
-scripts/check-release.sh build/Leash.xcarchive/Products/Applications/Leash.app
+scripts/check-release.sh --store build/Leash.xcarchive/Products/Applications/Leash.app
 ```
 
-The [archive check](scripts/check-release.sh) inspects both executables, versions, extension providers, the Mach service name, icon and privacy files. It runs without opening the app. A signed build still needs signature checks and a separate test of the installed extension.
+The [archive check](scripts/check-release.sh) inspects both executables, versions, extension providers, the Mach service name, icon and privacy files. It runs without opening the app. With `--store`, the default, it also fails when the app contains or links Sparkle or has updater settings. A signed build still needs signature checks and a separate test of the installed extension.
+
+The direct download build uses the `Release-Direct` configuration. Its check requires Sparkle's two update services, the feed address and a public signing key:
+
+```sh
+xcodebuild -project Leash.xcodeproj -scheme Leash -configuration Release-Direct \
+  -destination 'generic/platform=macOS' -derivedDataPath build/dd -onlyUsePackageVersionsFromResolvedFile \
+  -archivePath build/Leash-Direct.xcarchive CODE_SIGNING_ALLOWED=NO archive
+scripts/check-release.sh --direct build/Leash-Direct.xcarchive/Products/Applications/Leash.app
+```
+
+`-onlyUsePackageVersionsFromResolvedFile` builds with the Sparkle version pinned in `Package.resolved`.
+
+## Build settings and updater files
+
+Change build settings in the `Config` xcconfig files. Set the version and build in `Config/Leash.xcconfig`, which every configuration reads. Xcode's General tab and build settings editor write into the project file instead, and the [project check](scripts/check-project.sh) then fails. Put updater code in files named `App/Sparkle*.swift`, inside `#if DIRECT`, because the App Store configurations leave out only those files. Run the check before you commit:
+
+```sh
+scripts/check-project.sh
+```

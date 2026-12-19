@@ -1,0 +1,9 @@
+// Project settings of the Debug and Debug-Direct configurations.
+#include "Leash.xcconfig"
+DEBUG_INFORMATION_FORMAT = dwarf
+ENABLE_DEBUG_DYLIB = NO
+ENABLE_TESTABILITY = YES
+GCC_OPTIMIZATION_LEVEL = 0
+ONLY_ACTIVE_ARCH = YES
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG $(inherited)
+SWIFT_OPTIMIZATION_LEVEL = -Onone

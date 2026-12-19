@@ -40,7 +40,7 @@ let appKey = "com.apple.application-identifier"
 
 func checkSource() throws -> String {
     var teams = Set<String>()
-    for configuration in ["Debug", "Release"] {
+    for configuration in ["Debug", "Release", "Debug-Direct", "Release-Direct"] {
         let data = try output(
             "/usr/bin/xcodebuild",
             [
@@ -119,7 +119,7 @@ guard args.count == 1 || (args.count == 3 && args[1] == "--profiles") else {
 }
 do {
     let team = try checkSource()
-    print("Both targets passed the Debug and Release settings and entitlements checks.")
+    print("Both targets passed the settings and entitlements checks in all four configurations.")
     if team.isEmpty { print("No development team is set in this checkout.") }
     if args.count == 3 {
         try checkProfiles(in: URL(fileURLWithPath: args[2], isDirectory: true), configuredTeam: team)
