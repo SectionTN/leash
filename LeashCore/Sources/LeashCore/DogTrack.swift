@@ -19,7 +19,7 @@ public struct DogTrack: Equatable, Sendable {
         self.width = width
     }
 
-    public func x(for day: DayPicture) -> Double {
+    func x(for day: DayPicture) -> Double {
         if day.isTied { return start + min(1, max(0, day.used)) * (end - start) }
         return day.pose == .sit ? sit : stand
     }

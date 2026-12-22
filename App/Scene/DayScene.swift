@@ -124,7 +124,7 @@ private final class DogPlayer {
     }
 }
 
-/// Draws the day while something moves. In between it stands still, until a timer calls the dog's next blink or breath.
+/// Draws every frame of a quick move. A timer calls the slow moves and the dog's next blink or breath.
 private struct MovingDay: View {
     let day: DayPicture
     let style: DayStage.Style

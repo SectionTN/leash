@@ -33,7 +33,7 @@ public struct DayPicture: Equatable, Sendable {
     /// The leash ties a dog that walks the day, or sleeps on it.
     public var isTied: Bool { face != nil && (pose == .walk || pose == .nap) }
     /// The sun says the time, so it leaves when the day isn't counted or known.
-    public var hasSun: Bool {
+    var hasSun: Bool {
         switch mood {
         case .room, .low, .spent, .noPlan: true
         case .paused, .off, .offline, .attention: false

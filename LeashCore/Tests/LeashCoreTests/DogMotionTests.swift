@@ -206,7 +206,10 @@ struct DogMotionTests {
         let day = Self.day(.room, used: 0.8)
         motion.advance(by: 1.0 / 60, on: day, track: Self.window)
         #expect(motion.next == 1.0 / 60)
-        while motion.frame.swing != 0 { motion.advance(by: 1.0 / 60, on: day, track: Self.window) }
+        for _ in 0..<1_200 where motion.frame.swing != 0 {
+            motion.advance(by: 1.0 / 60, on: day, track: Self.window)
+        }
+        #expect(motion.frame.swing == 0)
         // Only the sway is left.
         #expect(motion.next == 1.0 / 20)
     }
@@ -219,6 +222,24 @@ struct DogMotionTests {
         #expect(motion.isSettled)
         #expect(motion.frame.parts == day.parts)
         #expect(motion.frame.x == Self.popover.x(for: day))
+    }
+
+    /// Each app grows by less than a point, but the end of the path moves by more than four.
+    @Test func smallChangesOfSeveralAppsAddUp() {
+        func day(_ points: Double) -> DayPicture {
+            let parts = Array(repeating: Self.part(0.1 + points / Self.popover.width), count: 5)
+            return DayPicture(parts: parts, used: 0.5, clock: 0.6, mood: .room)
+        }
+        func end(_ motion: DogMotion) -> Double {
+            motion.frame.parts.reduce(0) { $0 + $1.share } * Self.popover.width
+        }
+        var motion = Self.opened(day(0))
+        let start = end(motion)
+        motion.advance(by: 1.0 / 60, on: day(0.9), track: Self.popover)
+        #expect(end(motion) - start < 1.5)
+        #expect(motion.next == 1.0 / 60)
+        settle(&motion, on: day(0.9))
+        #expect(motion.frame.parts == day(0.9).parts)
     }
 
     @Test func aShortWayIsWalkedWithoutSteppingOrSwaying() {
@@ -281,7 +302,14 @@ struct DogMotionTests {
         for _ in 0..<12 { motion.advance(by: 1.0 / 60, on: day, track: Self.popover) }
         #expect(!motion.frame.blinks)
         #expect(motion.frame.wag == 0)
-        #expect(try #require(motion.next) <= DogHabit.wag.wait - wait)
+        // The night counts as the one rest that was due, so the tail still waits for the rest of its own.
+        var rested = 0.0
+        while motion.frame.wag == 0, rested < 60 {
+            let gap = try #require(motion.next)
+            motion.advance(by: gap, on: day, track: Self.popover)
+            rested += gap
+        }
+        #expect(abs(rested - (DogHabit.wag.wait - wait)) < 0.5)
     }
 
     @Test func theUsedUpDayHoldsStill() {

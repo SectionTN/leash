@@ -6,7 +6,7 @@ public struct DogMotion: Sendable {
     /// How soon the scene needs another frame, nil when it needs none until the day changes.
     public private(set) var next: TimeInterval?
     /// Everything has arrived. Only a blink or another habit can move now.
-    public var isSettled: Bool { pace == .still }
+    var isSettled: Bool { pace == .still }
 
     /// Slow moves look the same at 20 frames a second. A timer can call those, which costs far less than every frame.
     private enum Pace: Comparable {
@@ -120,7 +120,12 @@ public struct DogMotion: Sendable {
                 to: index < target.count ? target[index].share : 0
             )
         }
-        let farthest = shares.reduce(0) { max($0, abs($1.to - $1.from) * width) }
+        // Every part moves the ones after it, so the end of a part moves by the sum up to it.
+        var moved = 0.0
+        let farthest = shares.reduce(0) { farthest, share in
+            moved += share.to - share.from
+            return max(farthest, abs(moved) * width)
+        }
         grows = grows || farthest >= Self.point
         guard grows else {
             frame.parts = target
@@ -129,10 +134,10 @@ public struct DogMotion: Sendable {
         for (index, share) in shares.enumerated() {
             let left = share.to - share.from
             let eased = abs(left) * (1 - exp(-step / 0.26))
-            let moved = min(abs(left), max(eased, Self.slowest * step / width))
+            let grown = min(abs(left), max(eased, Self.slowest * step / width))
             if index >= frame.parts.count { frame.parts.append(target[index]) }
             if index < target.count { frame.parts[index] = target[index] }
-            frame.parts[index].share = moved == abs(left) ? share.to : share.from + (left < 0 ? -moved : moved)
+            frame.parts[index].share = grown == abs(left) ? share.to : share.from + (left < 0 ? -grown : grown)
         }
         while frame.parts.count > target.count, frame.parts.last?.share == 0 { frame.parts.removeLast() }
         grows = frame.parts != target
