@@ -140,28 +140,46 @@ struct DayScene: View {
     }
 }
 
-/// Draws the day at 60 frames a second until everything has arrived, then stops.
+/// Draws the day while something moves. In between it stands still, until a timer calls the dog's next blink or breath.
 private struct MovingDay: View {
     let day: DayPicture
     let style: DayStage.Style
     let playing: Bool
 
     @State private var player = DogPlayer()
-    @State private var resting = true
+    /// A running timeline costs the same at any frame rate, so it only runs for motion that needs every frame.
+    @State private var runs = false
+    @State private var calls = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private static let everyFrame = 1.0 / 60
+
     private var still: Bool { reduceMotion || !playing || !DogSettings.shared.walks }
+
+    private struct Beat: Equatable {
+        let date: Date
+        let runs: Bool
+    }
 
     var body: some View {
         let showsDog = DogSettings.shared.shows
         GeometryReader { card in
             let stage = DayStage(size: card.size, style: style)
-            TimelineView(.animation(minimumInterval: 1 / 60, paused: still || resting)) { frame in
-                let motion = player.motion(at: frame.date, on: day, stage: stage, still: still)
+            TimelineView(.animation(minimumInterval: Self.everyFrame, paused: still || !runs)) { frame in
+                let motion = player.motion(
+                    at: runs ? frame.date : .now, on: day, stage: stage, still: still, showsDog: showsDog)
+                let next = motion.next ?? .infinity
                 Canvas { context, _ in
                     DayPainter(stage: stage, day: day, motion: motion, showsDog: showsDog).paint(context)
                 }
-                .onChange(of: motion.isSettled, initial: true) { resting = motion.isSettled }
+                .onChange(of: Beat(date: frame.date, runs: next <= Self.everyFrame), initial: true) { _, beat in
+                    runs = beat.runs
+                }
+                .task(id: runs || next == .infinity ? nil : calls) {
+                    guard !runs, next < .infinity else { return }
+                    try? await Task.sleep(for: .seconds(next))
+                    if !Task.isCancelled { calls += 1 }
+                }
             }
         }
     }

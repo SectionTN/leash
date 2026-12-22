@@ -22,12 +22,12 @@
 
         /// How the day and Leash stand.
         enum State: String {
-            case room, low, spent, paused, countOnly, over, noPlan, offline, off, unreachable, setupNeeded, firstUse
+            case room, low, spent, paused, countOnly, over, firstUse, noPlan, offline, off, unreachable, setupNeeded
 
             /// The day is nearly over, so every request is answered and no app has a limit of its own.
             fileprivate var isLate: Bool { self == .low || self == .spent || self == .over }
             /// The filter has its permission.
-            var isSetUp: Bool { self != .setupNeeded && self != .firstUse }
+            var isSetUp: Bool { self != .setupNeeded }
         }
 
         static let state: State =
@@ -74,20 +74,21 @@
             [OpenApp(key: mail, name: "Mail"), OpenApp(key: safari, name: "Safari")]
         }
 
-        /// Megabytes used today: 860 when low, 1,000 when spent, 1,300 when over, else 600.
+        /// Megabytes used today: 860 when low, 1,000 when spent, 1,300 when over, none on the first use, else 600.
         private static let megabytes: [(app: AppKey, used: Bytes)] = {
             let used: [Bytes] =
                 switch state {
                 case .low: [390, 200, 150, 40, 30, 20, 15, 9, 5, 1, 0]
                 case .spent: [530, 200, 140, 50, 40, 17, 12, 6, 4, 1, 0]
                 case .over: [530, 200, 440, 50, 40, 17, 12, 6, 4, 1, 0]
+                case .firstUse: Array(repeating: 0, count: 11)
                 default: [254, 200, 74, 22, 20, 12, 9, 5, 3, 1, 0]
                 }
             return Array(zip([safari, xcode, mail, node, music, .other, dns, trustd, apsd, timed, tv], used))
         }()
         /// Apps that tried to connect, and how many minutes before launch.
         private static let attempts: [(app: AppKey, minutesAgo: Double)] =
-            state.isLate ? [] : [(podcasts, 5), (xcode, 16), (tv, 34)]
+            state.isLate || state == .firstUse ? [] : [(podcasts, 5), (xcode, 16), (tv, 34)]
         private static let homeDays = 5
 
         /// A 30 GB plan 17 days in, so today's allowance is 1 GB, and a second plan the Mac isn't on.

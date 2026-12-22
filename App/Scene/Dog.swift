@@ -137,29 +137,40 @@ struct DogMotion {
     private(set) var sunlight = 0.0
     private(set) var parts: [DayPart] = []
     private(set) var isSettled = true
+    /// How soon the scene needs another frame, nil when it needs none until the day changes.
+    private(set) var next: TimeInterval?
 
     private var shown: (day: DayPicture, stage: DayStage)?
     private var time = 0.0
-    /// How much the dog moves on its own, such as a blink. It fades once everything has arrived.
+    /// How much the dog sways. It fades once everything has arrived.
     private var life = 0.0
     private var gait = 0.0
     private var stride = 0.0
     private var alert = 0.0
     private var asked = 0.0
-    private var wag = 0.0
+    private var eager = 0.0
     private var joy = 0.0
     private var pull = 0.0
     private var pulls = false
     private var tug = 0.0
 
-    /// A new app gets three rounds of waves, then the dog holds the last one.
+    private var blink = DogHabit.blink
+    private var wag = DogHabit.wag
+    private var waving = DogHabit.waves
+    private var breath = DogHabit.breath
+
+    /// A new app gets three rounds of waves at once.
     private static let askingTime = 3.3
     private static let round = 1.1
 
     /// The first day shows as it is, and so does every one while `still`.
-    mutating func advance(by gap: TimeInterval, on day: DayPicture, stage: DayStage, still: Bool) {
+    mutating func advance(by gap: TimeInterval, on day: DayPicture, stage: DayStage, still: Bool, showsDog: Bool) {
         defer { shown = (day, stage) }
-        guard !still, let shown else { return settle(on: day, stage: stage) }
+        guard !still, let shown else {
+            settle(on: day, stage: stage)
+            if !still, showsDog { live(by: 0, on: day) }
+            return
+        }
         let step = DogWalk.step(after: gap)
         if shown.stage != stage { carry(from: shown.stage, to: stage, on: shown.day) }
         if shown.day != day { cheer(for: day, after: shown.day) }
@@ -193,7 +204,7 @@ struct DogMotion {
         alert = ease(alert, to: day.isAlert ? 1 : 0, in: 0.15)
         asked = day.asks ? min(Self.askingTime, asked + step) : 0
         let asking = day.asks && asked < Self.askingTime
-        wag = ease(wag, to: asking ? 0.55 : 0, in: 0.15)
+        eager = ease(eager, to: asking ? 0.55 : 0, in: 0.15)
         joy = max(0, joy - step / 1.6)
 
         sleep = ease(sleep, to: day.asleep ? 1 : 0, in: 0.13)
@@ -205,7 +216,23 @@ struct DogMotion {
         arrived = arrived && walk.isSettled && tug == 0 && joy == 0 && !asking
         life = ease(life, to: arrived ? 0 : 1, in: 0.25, within: 0.01)
         isSettled = arrived && life == 0
+        next = isSettled ? nil : 1 / 60
+        if showsDog { live(by: gap, on: day) }
         hold(day)
+    }
+
+    /// Habits start only at rest. A dog that pulls neither blinks nor wags, since it holds its eye and its tail.
+    private mutating func live(by gap: TimeInterval, on day: DayPicture) {
+        let resting = isSettled
+        if !day.asks { waving = .waves }
+        func step(_ habit: inout DogHabit, when wanted: Bool) {
+            habit.advance(by: gap, resting: resting && wanted)
+            if wanted || habit.elapsed != nil { next = min(next ?? habit.next, habit.next) }
+        }
+        step(&blink, when: !day.asleep && !day.pulls)
+        step(&wag, when: !day.asleep && !day.pulls)
+        step(&waving, when: !day.asleep && day.asks)
+        step(&breath, when: day.asleep)
     }
 
     /// Everything at its end, with nothing playing.
@@ -256,26 +283,29 @@ struct DogMotion {
         pose.lean = DogPose.pulledLean * pull
         pose.bob = -2.4 * abs(swing) + idle * 0.5
         pose.legs = (leg(1, -30), leg(-1, -20), leg(-1, -20), leg(1, -30))
-        let blinks = life > 0.5 && time.truncatingRemainder(dividingBy: 4.3) > 4.17
+        let blinks = blink.elapsed != nil
+        let wagging = wag.elapsed.map { sin($0 / 0.085) * 15 * sin(.pi * $0 / wag.length) } ?? 0
         if pose.sits {
             pose.head = -6 + idle * 2.5
             pose.ear = 0
-            pose.tail = 0
+            pose.tail = wagging
             pose.eye = blinks ? .shut : .open
             pose.waves = 0
             return
         }
         pose.head = -16 * alert - 2 * pull + sin(stride * 2) * 1.6 * gait + idle * 1.2
         pose.ear = 18 * alert + 30 * pull + sin(stride * 2 - 0.9) * 7 * gait
-        pose.tail = 22 * alert + 34 * pull + sin(time / 0.085) * 15 * max(joy, wag) + swing * 6 + idle * 2
+        pose.tail =
+            22 * alert + 34 * pull + sin(time / 0.085) * 15 * max(joy, eager) + swing * 6 + idle * 2 + wagging
         pose.eye = pull > 0.5 ? .strain : blinks ? .shut : alert > 0.5 ? .wide : .open
-        pose.breath = 1 + sin(time / 0.62) * 0.02 * life
+        pose.breath = 1 + 0.04 * pow(sin(.pi * (breath.progress ?? 0)), 2)
         pose.waves = day.asks && alert > 0.5 ? waves : 0
     }
 
+    /// Both waves stay drawn between two rounds.
     private var waves: Int {
-        guard asked < Self.askingTime else { return 2 }
-        let beat = asked.truncatingRemainder(dividingBy: Self.round)
+        guard let played = asked < Self.askingTime ? asked : waving.elapsed else { return 2 }
+        let beat = played.truncatingRemainder(dividingBy: Self.round)
         return beat > 0.38 ? 2 : beat > 0.12 ? 1 : 0
     }
 
@@ -302,8 +332,9 @@ final class DogPlayer {
     private var motion = DogMotion()
     private var last: Date?
 
-    func motion(at date: Date, on day: DayPicture, stage: DayStage, still: Bool) -> DogMotion {
-        motion.advance(by: last.map(date.timeIntervalSince) ?? 0, on: day, stage: stage, still: still)
+    func motion(at date: Date, on day: DayPicture, stage: DayStage, still: Bool, showsDog: Bool) -> DogMotion {
+        let gap = last.map(date.timeIntervalSince) ?? 0
+        motion.advance(by: gap, on: day, stage: stage, still: still, showsDog: showsDog)
         last = date
         return motion
     }

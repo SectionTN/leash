@@ -10,7 +10,8 @@ extension LeashStatus {
         case .filterOff: .off
         case .notPlan: .noPlan
         case .loading, .checkingNetwork, .notConnected, .unidentified: .offline
-        case .setupNeeded, .unreachable: .attention
+        case .setupNeeded: .room
+        case .unreachable: .attention
         case .onPlan(let digest): digest.mood
         }
     }

@@ -48,8 +48,8 @@ struct DayMoodTests {
         for status: LeashStatus in [.notConnected, .loading, .checkingNetwork, .unidentified] {
             #expect(status.mood == .offline)
         }
-        for status: LeashStatus in [.unreachable, .setupNeeded] {
-            #expect(status.mood == .attention)
-        }
+        #expect(LeashStatus.unreachable.mood == .attention)
+        // Nothing is wrong before setup is done, so it looks like a fresh day.
+        #expect(LeashStatus.setupNeeded.mood == .room)
     }
 }
