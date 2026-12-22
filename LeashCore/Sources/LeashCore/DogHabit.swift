@@ -33,8 +33,8 @@ public struct DogHabit: Equatable, Sendable {
     /// How soon the habit needs a frame: the next one of its burst, or the first one after its rest.
     public var next: TimeInterval { elapsed.map { min(frame, length - $0) } ?? wait }
 
-    /// Only a dog at rest starts a burst. One that began finishes, whatever the dog does next.
-    public mutating func advance(by gap: TimeInterval, resting: Bool) {
+    /// `rested` is how long the dog had nothing to do. Only a free dog starts a burst, and one that began finishes.
+    public mutating func advance(by gap: TimeInterval, rested: TimeInterval, free: Bool) {
         if let elapsed {
             let next = elapsed + DogWalk.step(after: gap)
             // Adding frames up can end a hair under the length.
@@ -45,10 +45,10 @@ public struct DogHabit: Equatable, Sendable {
             self.elapsed = nil
             turn = (turn + 1) % gaps.count
             wait = gaps[turn] - length
-        } else if resting {
-            wait = max(0, wait - max(0, gap))
+        } else {
+            wait = max(0, wait - max(0, rested))
             // A late frame starts the burst from its beginning.
-            if wait == 0 { elapsed = 0 }
+            if free, wait == 0 { elapsed = 0 }
         }
     }
 }

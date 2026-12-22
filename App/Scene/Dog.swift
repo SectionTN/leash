@@ -19,12 +19,35 @@ struct DogPose {
     var eye = Eye.open
     /// How many waves stand over the nose, 0 to 2.
     var waves = 0
+    /// The height of the sleeping back, where 1 is at rest.
     var breath = 1.0
 
     /// The collar's ring on a standing dog, from its back legs.
     static func ring(lean: Double, bob: Double = 0) -> CGPoint {
         let turn = lean * .pi / 180
         return CGPoint(x: cos(turn) * 95 + sin(turn) * 74, y: -20 + sin(turn) * 95 - cos(turn) * 74 + bob)
+    }
+}
+
+extension DogPose {
+    init(_ frame: DogFrame) {
+        breath = 1 + 0.04 * frame.breath
+        guard !frame.sits else {
+            sits = true
+            head = -6 + frame.sway * 2.5
+            tail = frame.wag * 15
+            eye = frame.blinks ? .shut : .open
+            return
+        }
+        func leg(_ side: Double, _ hold: Double) -> Double { side * 24 * frame.swing + hold * frame.pull }
+        legs = (leg(1, -30), leg(-1, -20), leg(-1, -20), leg(1, -30))
+        lean = Self.pulledLean * frame.pull
+        bob = -2.4 * abs(frame.swing) + frame.sway * 0.5
+        head = -16 * frame.alert - 2 * frame.pull + frame.nod * 1.6 + frame.sway * 1.2
+        ear = 18 * frame.alert + 30 * frame.pull + frame.flap * 7
+        tail = 22 * frame.alert + 34 * frame.pull + frame.wag * 15 + frame.swing * 6 + frame.sway * 2
+        eye = frame.pull > 0.5 ? .strain : frame.blinks ? .shut : frame.alert > 0.5 ? .wide : .open
+        waves = frame.waves
     }
 }
 
@@ -120,222 +143,5 @@ enum DogPainter {
     private static func oval(_ context: GraphicsContext, _ rx: Double, _ ry: Double) {
         let eye = CGRect(x: 22 - rx, y: -7 - ry, width: rx * 2, height: ry * 2)
         context.turned(-20, around: 22, -7).fill(Path(ellipseIn: eye), with: .color(.white))
-    }
-}
-
-/// One moment of the scene, stepped towards the day it shows. Every value ends on its target, then nothing moves.
-struct DogMotion {
-    /// The dog's back legs.
-    private(set) var walk = DogWalk()
-    private(set) var facesLeft = false
-    /// How far the leash pulls the dog back when it reaches the limit.
-    private(set) var tugX = 0.0
-    private(set) var pose = DogPose()
-    /// 0 awake, 1 asleep.
-    private(set) var sleep = 0.0
-    private(set) var sun = 0.0
-    private(set) var sunlight = 0.0
-    private(set) var parts: [DayPart] = []
-    private(set) var isSettled = true
-    /// How soon the scene needs another frame, nil when it needs none until the day changes.
-    private(set) var next: TimeInterval?
-
-    private var shown: (day: DayPicture, stage: DayStage)?
-    private var time = 0.0
-    /// How much the dog sways. It fades once everything has arrived.
-    private var life = 0.0
-    private var gait = 0.0
-    private var stride = 0.0
-    private var alert = 0.0
-    private var asked = 0.0
-    private var eager = 0.0
-    private var joy = 0.0
-    private var pull = 0.0
-    private var pulls = false
-    private var tug = 0.0
-
-    private var blink = DogHabit.blink
-    private var wag = DogHabit.wag
-    private var waving = DogHabit.waves
-    private var breath = DogHabit.breath
-
-    /// A new app gets three rounds of waves at once.
-    private static let askingTime = 3.3
-    private static let round = 1.1
-
-    /// The first day shows as it is, and so does every one while `still`.
-    mutating func advance(by gap: TimeInterval, on day: DayPicture, stage: DayStage, still: Bool, showsDog: Bool) {
-        defer { shown = (day, stage) }
-        guard !still, let shown else {
-            settle(on: day, stage: stage)
-            if !still, showsDog { live(by: 0, on: day) }
-            return
-        }
-        let step = DogWalk.step(after: gap)
-        if shown.stage != stage { carry(from: shown.stage, to: stage, on: shown.day) }
-        if shown.day != day { cheer(for: day, after: shown.day) }
-
-        var arrived = true
-        /// `1 - exp(-step / seconds)` gives the same curve at 60 and 120 frames a second.
-        func ease(_ value: Double, to target: Double, in seconds: Double, within close: Double = 0.002) -> Double {
-            let next = value + (target - value) * (1 - exp(-step / seconds))
-            guard abs(target - next) >= close else { return target }
-            arrived = false
-            return next
-        }
-
-        time += step
-        let goal = day.asleep ? walk.position : stage.dogX(day)
-        walk.advance(by: gap, toward: goal)
-        let left = goal - walk.position
-        if !day.asleep {
-            if left < -40 { facesLeft = true } else if left > -3 { facesLeft = false }
-        }
-        gait = ease(gait, to: min(1, walk.pace * 0.022), in: 0.09)
-        stride += step * (6 + walk.pace * 0.108)
-        pose.sits = day.pose == .sit && abs(left) < 5
-
-        let atLimit = day.pulls && abs(left) < 3
-        if atLimit, !pulls { tug = 1 }
-        pulls = atLimit
-        tug = max(0, tug - step / 0.52)
-        pull = ease(pull, to: pulls ? 1 : 0, in: 0.11)
-
-        alert = ease(alert, to: day.isAlert ? 1 : 0, in: 0.15)
-        asked = day.asks ? min(Self.askingTime, asked + step) : 0
-        let asking = day.asks && asked < Self.askingTime
-        eager = ease(eager, to: asking ? 0.55 : 0, in: 0.15)
-        joy = max(0, joy - step / 1.6)
-
-        sleep = ease(sleep, to: day.asleep ? 1 : 0, in: 0.13)
-        sunlight = ease(sunlight, to: day.hasSun ? 1 : 0, in: 0.13)
-        // The sun only goes back at midnight, and then it starts over. A minute is one step, too small to play.
-        sun = day.clock < sun - 0.5 ? day.clock : ease(sun, to: day.clock, in: 0.12, within: 0.001)
-        grow(to: day.parts) { ease($0, to: $1, in: 0.26, within: 0.000_2) }
-
-        arrived = arrived && walk.isSettled && tug == 0 && joy == 0 && !asking
-        life = ease(life, to: arrived ? 0 : 1, in: 0.25, within: 0.01)
-        isSettled = arrived && life == 0
-        next = isSettled ? nil : 1 / 60
-        if showsDog { live(by: gap, on: day) }
-        hold(day)
-    }
-
-    /// Habits start only at rest. A dog that pulls neither blinks nor wags, since it holds its eye and its tail.
-    private mutating func live(by gap: TimeInterval, on day: DayPicture) {
-        let resting = isSettled
-        if !day.asks { waving = .waves }
-        func step(_ habit: inout DogHabit, when wanted: Bool) {
-            habit.advance(by: gap, resting: resting && wanted)
-            if wanted || habit.elapsed != nil { next = min(next ?? habit.next, habit.next) }
-        }
-        step(&blink, when: !day.asleep && !day.pulls)
-        step(&wag, when: !day.asleep && !day.pulls)
-        step(&waving, when: !day.asleep && day.asks)
-        step(&breath, when: day.asleep)
-    }
-
-    /// Everything at its end, with nothing playing.
-    private mutating func settle(on day: DayPicture, stage: DayStage) {
-        self = DogMotion()
-        walk.place(at: stage.dogX(day))
-        pulls = day.pulls
-        pull = pulls ? 1 : 0
-        alert = day.isAlert ? 1 : 0
-        asked = day.asks ? Self.askingTime : 0
-        sleep = day.asleep ? 1 : 0
-        sunlight = day.hasSun ? 1 : 0
-        sun = day.clock
-        parts = day.parts
-        pose.sits = day.pose == .sit
-        hold(day)
-    }
-
-    /// A resized window takes the dog along with its path.
-    private mutating func carry(from old: DayStage, to stage: DayStage, on day: DayPicture) {
-        let ratio = old.end > old.start ? (stage.end - stage.start) / (old.end - old.start) : 0
-        walk.place(at: stage.dogX(day) + (walk.position - old.dogX(day)) * ratio)
-    }
-
-    /// The tail says when a new app got its answer, and when there is more data again.
-    private mutating func cheer(for day: DayPicture, after old: DayPicture) {
-        guard day.pose == .walk, old.pose == .walk else { return }
-        if old.asks && !day.asks || day.used < old.used - 0.02 { joy = 1 }
-    }
-
-    /// Parts that are no longer in the day shrink away before they go.
-    private mutating func grow(to target: [DayPart], ease: (Double, Double) -> Double) {
-        for index in 0..<max(parts.count, target.count) {
-            let share = ease(
-                index < parts.count ? parts[index].share : 0, index < target.count ? target[index].share : 0)
-            if index >= parts.count { parts.append(target[index]) }
-            if index < target.count { parts[index] = target[index] }
-            parts[index].share = share
-        }
-        while parts.count > target.count, parts.last?.share == 0 { parts.removeLast() }
-    }
-
-    private mutating func hold(_ day: DayPicture) {
-        let idle = sin(time / 0.9) * life
-        let swing = sin(stride) * gait
-        func leg(_ side: Double, _ hold: Double) -> Double { side * 24 * swing + hold * pull }
-        tugX = tug * sin(tug * 13) * 5
-        pose.lean = DogPose.pulledLean * pull
-        pose.bob = -2.4 * abs(swing) + idle * 0.5
-        pose.legs = (leg(1, -30), leg(-1, -20), leg(-1, -20), leg(1, -30))
-        let blinks = blink.elapsed != nil
-        let wagging = wag.elapsed.map { sin($0 / 0.085) * 15 * sin(.pi * $0 / wag.length) } ?? 0
-        if pose.sits {
-            pose.head = -6 + idle * 2.5
-            pose.ear = 0
-            pose.tail = wagging
-            pose.eye = blinks ? .shut : .open
-            pose.waves = 0
-            return
-        }
-        pose.head = -16 * alert - 2 * pull + sin(stride * 2) * 1.6 * gait + idle * 1.2
-        pose.ear = 18 * alert + 30 * pull + sin(stride * 2 - 0.9) * 7 * gait
-        pose.tail =
-            22 * alert + 34 * pull + sin(time / 0.085) * 15 * max(joy, eager) + swing * 6 + idle * 2 + wagging
-        pose.eye = pull > 0.5 ? .strain : blinks ? .shut : alert > 0.5 ? .wide : .open
-        pose.breath = 1 + 0.04 * pow(sin(.pi * (breath.progress ?? 0)), 2)
-        pose.waves = day.asks && alert > 0.5 ? waves : 0
-    }
-
-    /// Both waves stay drawn between two rounds.
-    private var waves: Int {
-        guard let played = asked < Self.askingTime ? asked : waving.elapsed else { return 2 }
-        let beat = played.truncatingRemainder(dividingBy: Self.round)
-        return beat > 0.38 ? 2 : beat > 0.12 ? 1 : 0
-    }
-
-    /// Where the leash ends: on the ring of the collar, awake or asleep.
-    func collar(on stage: DayStage) -> CGPoint {
-        let awake = DogPose.ring(lean: pose.lean, bob: pose.bob)
-        let x = awake.x * (1 - sleep) + 91 * sleep
-        let y = awake.y * (1 - sleep) - 11 * sleep
-        let along = facesLeft ? DogPainter.length - x : x
-        return CGPoint(x: walk.position + tugX + along * stage.style.scale, y: stage.ground + y * stage.style.scale)
-    }
-}
-
-extension DayPicture {
-    /// Today's data is used up, so the dog pulls on its leash.
-    fileprivate var pulls: Bool { mood == .spent && pose == .walk }
-    /// The dog looks up when a new app asks, and when it waits by the meter.
-    fileprivate var isAlert: Bool { asks || pose == .stand }
-}
-
-/// Keeps a scene's motion from one frame to the next.
-@MainActor
-final class DogPlayer {
-    private var motion = DogMotion()
-    private var last: Date?
-
-    func motion(at date: Date, on day: DayPicture, stage: DayStage, still: Bool, showsDog: Bool) -> DogMotion {
-        let gap = last.map(date.timeIntervalSince) ?? 0
-        motion.advance(by: gap, on: day, stage: stage, still: still, showsDog: showsDog)
-        last = date
-        return motion
     }
 }

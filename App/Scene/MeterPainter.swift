@@ -1,8 +1,9 @@
+import LeashCore
 import SwiftUI
 
 /// A parking meter for the network, with its foot at (0, 0).
 enum MeterPainter {
-    enum Face { case wifi, offline, unknown }
+    typealias Face = DayPicture.Face
 
     static func paint(_ context: GraphicsContext, face: Face) {
         let ink = DayColour.ink

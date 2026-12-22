@@ -1,35 +1,6 @@
 import LeashCore
 import SwiftUI
 
-/// What the scene shows of a day.
-struct DayPicture: Equatable {
-    enum Pose { case walk, sit, nap, stand }
-
-    /// Today's data by app, the same parts and order as the list under the scene.
-    var parts: [DayPart] = []
-    /// Today's data as a part of the allowance. The dog stops at 1.
-    var used = 0.0
-    /// 0 at midnight, 1 at the next one.
-    var clock: Double
-    var mood: DayMood
-    /// A new app waits for an answer.
-    var asks = false
-    var pose = Pose.walk
-    /// Nil leaves the meter out.
-    var face: MeterPainter.Face? = .wifi
-
-    /// The leash ties a dog that walks the day, or sleeps on it.
-    var isTied: Bool { face != nil && (pose == .walk || pose == .nap) }
-    var asleep: Bool { pose == .nap }
-    /// The sun says the time, so it leaves when the day isn't counted or known.
-    var hasSun: Bool {
-        switch mood {
-        case .room, .low, .spent, .noPlan: true
-        case .paused, .off, .offline, .attention: false
-        }
-    }
-}
-
 /// Where things stand in a scene of one size.
 struct DayStage: Equatable {
     /// The measures of a scene. The defaults are the popover's.
@@ -66,12 +37,11 @@ struct DayStage: Equatable {
     /// The dog's back legs at the limit, where the leash is taut.
     var end: Double { max(start, size.width - 236 * style.scale) }
 
-    /// The dog's back legs for a day.
-    func dogX(_ day: DayPicture) -> Double {
-        if day.isTied { return start + min(1, max(0, day.used)) * (end - start) }
-        // The middle of the dog, from its back legs.
-        let middle = day.pose == .sit ? 55.0 : 90
-        return (meterX + size.width) / 2 - middle * style.scale
+    var track: DogTrack {
+        // The middle of the room beside the meter, less the way from the back legs to the middle of the dog.
+        let middle = (meterX + size.width) / 2
+        return DogTrack(
+            start: start, end: end, sit: middle - 55 * style.scale, stand: middle - 90 * style.scale, width: width)
     }
 
     var leashLength: Double {
@@ -140,6 +110,20 @@ struct DayScene: View {
     }
 }
 
+/// Keeps a scene's motion from one frame to the next.
+@MainActor
+private final class DogPlayer {
+    private var motion = DogMotion()
+    private var last: Date?
+
+    func motion(at date: Date, on day: DayPicture, track: DogTrack, still: Bool, showsDog: Bool) -> DogMotion {
+        let gap = last.map(date.timeIntervalSince) ?? 0
+        motion.advance(by: gap, on: day, track: track, still: still, showsDog: showsDog)
+        last = date
+        return motion
+    }
+}
+
 /// Draws the day while something moves. In between it stands still, until a timer calls the dog's next blink or breath.
 private struct MovingDay: View {
     let day: DayPicture
@@ -167,10 +151,10 @@ private struct MovingDay: View {
             let stage = DayStage(size: card.size, style: style)
             TimelineView(.animation(minimumInterval: Self.everyFrame, paused: still || !runs)) { frame in
                 let motion = player.motion(
-                    at: runs ? frame.date : .now, on: day, stage: stage, still: still, showsDog: showsDog)
+                    at: runs ? frame.date : .now, on: day, track: stage.track, still: still, showsDog: showsDog)
                 let next = motion.next ?? .infinity
                 Canvas { context, _ in
-                    DayPainter(stage: stage, day: day, motion: motion, showsDog: showsDog).paint(context)
+                    DayPainter(stage: stage, day: day, frame: motion.frame, showsDog: showsDog).paint(context)
                 }
                 .onChange(of: Beat(date: frame.date, runs: next <= Self.everyFrame), initial: true) { _, beat in
                     runs = beat.runs

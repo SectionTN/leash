@@ -6,10 +6,11 @@ import SwiftUI
 struct DayPainter {
     let stage: DayStage
     let day: DayPicture
-    let motion: DogMotion
+    let frame: DogFrame
     let showsDog: Bool
 
     private var style: DayStage.Style { stage.style }
+    private var pose: DogPose { DogPose(frame) }
 
     func paint(_ context: GraphicsContext) {
         paintSun(context)
@@ -27,9 +28,9 @@ struct DayPainter {
 
     private func paintSun(_ context: GraphicsContext) {
         var sky = context
-        sky.opacity = motion.sunlight
+        sky.opacity = frame.sunlight
         let centre = CGPoint(
-            x: style.leading + stage.width * motion.sun, y: stage.ground - style.sunRise * sin(.pi * motion.sun))
+            x: style.leading + stage.width * frame.sun, y: stage.ground - style.sunRise * sin(.pi * frame.sun))
         let glow = style.sunRadius * 2.3
         sky.fill(
             Path.circle(centre, radius: glow),
@@ -64,7 +65,7 @@ struct DayPainter {
 
     /// A part with room shows its app's icon, which is why neither the path nor the list needs a colour key.
     private func paintPath(_ context: GraphicsContext) {
-        let segments = DayPath.segments(motion.parts, width: stage.width, smallest: style.icon + 8)
+        let segments = DayPath.segments(frame.parts, width: stage.width, smallest: style.icon + 8)
         for (index, segment) in segments.enumerated() {
             // The gap stands between two parts, so a full path reaches the edge.
             let gap = index < segments.count - 1 ? 2.0 : 0
@@ -111,9 +112,9 @@ struct DayPainter {
     /// The leash hangs by what is left of its length, and lies on the ground where it is too long.
     private func paintLeash(_ context: GraphicsContext) {
         let knot = CGPoint(x: stage.meterX, y: stage.knotY)
-        let collar = motion.collar(on: stage)
-        let across = collar.x - knot.x
-        let down = collar.y - knot.y
+        let ring = leashEnd
+        let across = ring.x - knot.x
+        let down = ring.y - knot.y
         let distance = max(1, hypot(across, down))
         let slack = stage.leashLength / distance - 1
         let sag = slack > 0 ? (slack * 0.375).squareRoot() * distance : 0
@@ -131,6 +132,15 @@ struct DayPainter {
         context.stroke(rope, with: .color(.white), style: .round(8 * style.scale))
     }
 
+    /// Where the leash ends: on the ring of the collar, awake or asleep.
+    private var leashEnd: CGPoint {
+        let awake = DogPose.ring(lean: pose.lean, bob: pose.bob)
+        let x = awake.x * (1 - frame.sleep) + 91 * frame.sleep
+        let y = awake.y * (1 - frame.sleep) - 11 * frame.sleep
+        let along = frame.facesLeft ? DogPainter.length - x : x
+        return CGPoint(x: frame.x + along * style.scale, y: stage.ground + y * style.scale)
+    }
+
     private func paintMeter(_ context: GraphicsContext, face: MeterPainter.Face) {
         var meter = context.moved(stage.meterX, stage.ground)
         meter.scaleBy(x: style.scale * 1.13, y: style.scale * 1.13)
@@ -139,20 +149,20 @@ struct DayPainter {
     }
 
     private func paintDog(_ context: GraphicsContext) {
-        let turn = motion.facesLeft ? DogPainter.length * style.scale : 0
-        var dog = context.moved(motion.walk.position + motion.tugX + turn, stage.ground)
-        dog.scaleBy(x: motion.facesLeft ? -style.scale : style.scale, y: style.scale)
+        let turn = frame.facesLeft ? DogPainter.length * style.scale : 0
+        var dog = context.moved(frame.x + turn, stage.ground)
+        dog.scaleBy(x: frame.facesLeft ? -style.scale : style.scale, y: style.scale)
         dog.fill(
             Path(ellipseIn: CGRect(x: -32, y: -5, width: 168, height: 10)), with: .color(DayColour.ink.opacity(0.14)))
-        let pose = motion.pose
-        if motion.sleep < 1 {
-            var awake = dog.moved(0, motion.sleep * 26)
-            awake.opacity = 1 - motion.sleep
+        let pose = pose
+        if frame.sleep < 1 {
+            var awake = dog.moved(0, frame.sleep * 26)
+            awake.opacity = 1 - frame.sleep
             awake.drawLayer { DogPainter.upright($0, pose: pose) }
         }
-        if motion.sleep > 0 {
+        if frame.sleep > 0 {
             var asleep = dog
-            asleep.opacity = motion.sleep
+            asleep.opacity = frame.sleep
             asleep.drawLayer { DogPainter.nap($0, breath: pose.breath) }
         }
     }
