@@ -59,7 +59,8 @@ final class FilterControl {
     @ObservationIgnored private var lastExtensionCheck: Date?
     #if DEBUG
         @ObservationIgnored private var demoUnreachable =
-            Demo.isOn && CommandLine.arguments.contains("-LeashDemoUnreachable")
+            Demo.isOn
+            && (Demo.state == .unreachable || CommandLine.arguments.contains("-LeashDemoUnreachable"))
         @ObservationIgnored private var demoStatistics =
             Demo.isOn && CommandLine.arguments.contains("-LeashDemoStatistics")
     #endif
@@ -197,8 +198,13 @@ final class FilterControl {
         #if DEBUG
             if Demo.isOn {
                 setup.showDemo()
-                filterEnabled = Demo.screen != .off
-                filterConfigured = true
+                filterEnabled = Demo.state != .off && Demo.state.isSetUp
+                filterConfigured = Demo.state.isSetUp
+                connected = Demo.state != .offline
+                if Demo.state == .unreachable {
+                    snapshot = Demo.snapshot(for: configuration, at: now)
+                    snapshotTime = now
+                }
             }
         #endif
         if !usingDemo {
@@ -307,6 +313,7 @@ final class FilterControl {
         #if DEBUG
             if Demo.isOn {
                 filterEnabled = enabled
+                if enabled { filterConfigured = true }
                 turnedOffByLeash = !enabled
                 return
             }

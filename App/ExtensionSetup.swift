@@ -113,8 +113,12 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
     }
 
     #if DEBUG
-        /// The demo shows the extension as on. `submit` then sends macOS nothing.
+        /// The demo shows the extension as on, except on a first launch. `submit` then sends macOS nothing.
         func showDemo() {
+            guard Demo.state != .firstUse else {
+                phase = .notInstalled
+                return
+            }
             phase = .active
             version = BundleVersion(info: Bundle.main.infoDictionary)
         }
