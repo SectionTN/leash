@@ -19,7 +19,7 @@ out=$2
 [[ $3 == "$PWD/Leash.app" && $4 == --args ]] || exit 2
 echo "$5" >> calls
 case "$5" in
-  --activate) echo "leash: $ACTIVATION" > "$out" ;;
+  --activate | --activate-older) echo "leash: $ACTIVATION" > "$out" ;;
   --deactivate) echo "leash: $REMOVAL" > "$out" ;;
   --ping)
     case $PING in
@@ -155,6 +155,11 @@ if BUILD='' "$dev" activate; then fail "activation without a build"; fi
 PING=retry
 "$dev" activate
 [[ $(grep -cx -- '--ping' calls) == 2 ]] || fail "expected one retry after the wrong release answered"
+: > calls
+"$dev" activate-older
+grep -qx -- --activate-older calls || fail "activate-older did not pass --activate-older to the app"
+if ACTIVATION="kept build 1797375160 instead of 4.1" "$dev" activate 2> kept.log; then fail "activation accepted a kept build"; fi
+grep -Fq "dev.sh activate-older" kept.log || fail "a kept build did not point to activate-older"
 ACTIVATION='request completes after reboot'
 if "$dev" activate; then fail "activation still waiting on a reboot"; fi
 export REMOVAL='request failed: denied'

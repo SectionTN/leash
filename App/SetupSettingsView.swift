@@ -16,7 +16,7 @@ struct SetupSettingsView: View {
     private var checks: [SetupCheck] {
         let active = control.setup.isActive
         return [
-            .installation(control.setup.phase, version: control.setup.version),
+            .installation(control.setup.phase, version: control.setup.version, update: control.setup.update),
             control.filterCheck,
             .counting(control.snapshot, reachable: control.reachable),
             .connection(reachable: control.reachable, extensionActive: active),
@@ -117,9 +117,12 @@ struct SetupSettingsView: View {
             Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
             Button("Remove", role: .destructive) { remove() }
         } message: {
-            Text(
+            let removal =
                 "Leash stops counting and blocking on every network until you set it up again. Your data plans and rules stay."
-            )
+            // An update still waiting there would put the extension back once approved.
+            Text(
+                control.setup.update == .waitingForApproval
+                    ? "\(removal) Leave the waiting Leash update off in System Settings." : removal)
         }
     }
 

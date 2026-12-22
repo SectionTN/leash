@@ -18,6 +18,32 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
     private(set) var phase = Phase.unknown
     /// The version macOS runs. Nil until a check finds the extension on.
     private(set) var version: BundleVersion?
+    /// How replacing a working extension went. The phase stays active, since the old build keeps filtering.
+    private(set) var update: ExtensionUpdateState?
+    /// The request replaces an extension that works, so the filter's own status stays readable meanwhile.
+    private(set) var replacesActive = false
+    /// Lets a script put an older build over a newer one. The menu bar app never sets it.
+    @ObservationIgnored var allowsOlder = false
+    /// Set by the menu bar app: the first successful check may replace an older extension, once.
+    @ObservationIgnored var updatesAtLaunch = false
+    @ObservationIgnored private var found: (enabled: [BundleVersion], waiting: Bool) = ([], false)
+    /// Nobody asked for this request, so the replacement callback only accepts a newer build.
+    @ObservationIgnored private var isLaunchUpdate = false
+    @ObservationIgnored private var refusedReplacement: BundleVersion?
+    /// An update Leash stopped waiting for. macOS may still finish it, so its late answer is applied.
+    @ObservationIgnored private var released: Released?
+
+    /// Holding the request keeps its address from going to a later request.
+    private struct Released {
+        let request: OSSystemExtensionRequest
+        let replacing: BundleVersion?
+        let userStarted: Bool
+        /// macOS asked for approval, as opposed to never answering.
+        var awaitingApproval: Bool
+
+        func matches(_ id: ObjectIdentifier) -> Bool { ObjectIdentifier(request) == id }
+    }
+    private static let updateTimeout = Duration.seconds(60)
     var isActive: Bool? { phase.isActive }
     /// The user has asked for the extension once, so setup goes back to its checklist instead of the welcome.
     var isStarted: Bool { phase != .unknown && phase != .notInstalled }
@@ -45,11 +71,32 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
 
     /// Waits for a state check in flight instead of being refused by it.
     func install() async {
+        await install(atLaunch: false)
+    }
+
+    /// Replaces an approved older extension with this app's build. A first install stays in setup.
+    private func updateAtLaunch() async {
+        let embedded = Self.embeddedVersion
+        guard phase == .active,
+            ExtensionUpdate.atLaunch(enabled: found.enabled, waiting: found.waiting, embedded: embedded)
+        else { return }
+        log("updating the extension from \(version.map(\.description) ?? "?") to \(embedded?.description ?? "?")")
+        await install(atLaunch: true)
+    }
+
+    private func install(atLaunch: Bool) async {
         guard !isChanging else { return log("a request is already running") }
         isChanging = true
-        defer { isChanging = false }
+        replacesActive = phase == .active
+        defer {
+            isChanging = false
+            isLaunchUpdate = false
+            replacesActive = false
+        }
         while pending != nil, kind == .properties { try? await Task.sleep(for: .milliseconds(100)) }
+        if atLaunch, phase != .active { return log("skipped the update: the extension is no longer on") }
         replacing = version
+        isLaunchUpdate = atLaunch
         await submit(.activationRequest(forExtensionWithIdentifier: LeashIDs.filterBundleID, queue: .main), .activation)
     }
 
@@ -87,10 +134,16 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
         }
         self.kind = kind
         // An update keeps the running extension, so it stays active while macOS replaces it.
+        replacesActive = kind == .activation && phase == .active
+        refusedReplacement = nil
+        // A new activation supersedes one Leash stopped waiting for.
+        if kind == .activation { released = nil }
+        if replacesActive, let next = Self.embeddedVersion { update = .updating(next) }
         if kind == .activation, phase != .active { phase = .installing }
         current = request
         serial += 1
         if kind == .properties { giveUp(on: serial, after: Self.checkTimeout) }
+        if replacesActive { stopWaiting(on: serial, after: Self.updateTimeout) }
         return await withCheckedContinuation { continuation in
             pending = continuation
             request.delegate = self
@@ -123,6 +176,45 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
         }
     }
 
+    /// The old build keeps filtering, so an update macOS never answers stops holding setup after a while.
+    private func stopWaiting(on request: Int, after delay: Duration) {
+        timeout = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self, self.serial == request, self.pending != nil else { return }
+            self.release(.failed("no answer", wrongFolder: false), "the update got no answer", awaitingApproval: false)
+        }
+    }
+
+    /// Lets go of an update that replaces a working extension. Its late answer still lands in `finishReleased`.
+    private func release(_ outcome: ActivationOutcome, _ message: String, awaitingApproval: Bool) {
+        if let current {
+            released = Released(
+                request: current, replacing: replacing, userStarted: !isLaunchUpdate, awaitingApproval: awaitingApproval
+            )
+        }
+        conclude(outcome, message, succeeded: false)
+    }
+
+    /// macOS finished an update after Leash stopped waiting: after an approval, or past the timeout.
+    private func finishReleased(_ id: ObjectIdentifier, _ outcome: ActivationOutcome) {
+        guard let released, released.matches(id) else { return }
+        self.released = nil
+        needsRecheck = true
+        switch outcome {
+        case .completed:
+            version = Self.embeddedVersion
+            update = nil
+            phase = .active
+            didInstall(version, released.replacing)
+            log("the update finished after Leash stopped waiting")
+        case .afterReboot:
+            update = .needsRestart
+            log("the update completes after reboot")
+        default:
+            log("the update Leash stopped waiting for ended without installing")
+        }
+    }
+
     private func isCurrent(_ id: ObjectIdentifier) -> Bool {
         current.map { ObjectIdentifier($0) == id } ?? false
     }
@@ -149,16 +241,40 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
             return provider["NEMachServiceName"] as? String
         }
         let waiting = properties.contains { $0.isAwaitingUserApproval }
+        let versions = enabled.map { BundleVersion(short: $0.bundleShortVersion, build: $0.bundleVersion) }
         let id = ObjectIdentifier(request)
         MainActor.assumeIsolated {
             guard isCurrent(id) else { return }
+            found = (versions, waiting)
             guard let next = phase.afterCheck(enabledCount: count, waiting: waiting, now: Date()) else {
                 return failedCheck("multiple extension builds are enabled")
             }
             version = active
+            if active == nil || active == Self.embeddedVersion { released = nil }
+            update = ExtensionUpdateState.afterCheck(
+                update, installed: active, embedded: Self.embeddedVersion,
+                waiting: waiting || released?.awaitingApproval == true)
             didFind(active, service)
             finish(nil, next)
+            // Once per launch, so two copies of Leash never take turns replacing each other's build.
+            guard updatesAtLaunch else { return }
+            updatesAtLaunch = false
+            Task { @MainActor [weak self] in await self?.updateAtLaunch() }
         }
+    }
+
+    /// Applies how an activation ended. Replacing a working extension reports beside its phase.
+    private func conclude(_ outcome: ActivationOutcome, _ message: String, succeeded: Bool) {
+        let result = phase.after(
+            outcome, replacingActive: replacesActive, embedded: Self.embeddedVersion, now: Date())
+        update = result.update
+        finish(message, result.phase, succeeded: succeeded)
+    }
+
+    /// macOS kept the extension this copy declined to replace, so it still runs.
+    private func keepRefused(_ kept: BundleVersion) {
+        version = kept
+        conclude(.refused(kept: kept), "kept the installed extension", succeeded: false)
     }
 
     nonisolated func request(
@@ -167,22 +283,43 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
     ) -> OSSystemExtensionRequest.ReplacementAction {
         let id = ObjectIdentifier(request)
         let previous = BundleVersion(short: existing.bundleShortVersion, build: existing.bundleVersion)
-        let new = ext.bundleVersion
-        MainActor.assumeIsolated {
-            guard isCurrent(id) else { return }
-            replacing = previous
-            log("replacing build \(previous.build) with \(new)")
+        let new = BundleVersion(short: ext.bundleShortVersion, build: ext.bundleVersion)
+        return MainActor.assumeIsolated {
+            let late = released.flatMap { $0.matches(id) ? $0 : nil }
+            let allowed = ExtensionUpdate.allowsReplacement(
+                of: previous, with: new, userStarted: late?.userStarted ?? !isLaunchUpdate, allowOlder: allowsOlder)
+            // A refused late update ends without installing, and the next check shows what macOS kept.
+            if late != nil, !allowed {
+                released = nil
+                needsRecheck = true
+            }
+            guard isCurrent(id) else { return allowed ? .replace : .cancel }
+            if allowed {
+                replacing = previous
+                log("replacing build \(previous.build) with \(new.build)")
+            } else {
+                refusedReplacement = previous
+                log("kept build \(previous.build) instead of \(new.build)")
+            }
+            return allowed ? .replace : .cancel
         }
-        return .replace
     }
 
     nonisolated func requestNeedsUserApproval(_ request: OSSystemExtensionRequest) {
         let id = ObjectIdentifier(request)
         MainActor.assumeIsolated {
+            if released?.matches(id) == true {
+                released?.awaitingApproval = true
+                update = .waitingForApproval
+            }
             guard isCurrent(id) else { return }
             log("needs approval in System Settings > General > Login Items & Extensions > Network Extensions")
-            if case .waitingForApproval = phase { return }
-            phase = .waitingForApproval(since: Date())
+            // The old build keeps filtering, so the request lets go and a later check sees the approval.
+            if replacesActive {
+                return release(.needsApproval, "the update waits for approval", awaitingApproval: true)
+            }
+            let result = phase.after(.needsApproval, replacingActive: false, embedded: nil, now: Date())
+            if let next = result.phase { phase = next }
         }
     }
 
@@ -191,18 +328,25 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
     ) {
         let id = ObjectIdentifier(request)
         MainActor.assumeIsolated {
-            guard isCurrent(id) else { return }
+            guard isCurrent(id) else {
+                return finishReleased(id, result == .willCompleteAfterReboot ? .afterReboot : .completed)
+            }
             switch (kind, result) {
             // A state check is answered by the properties it found, so finishing it changes no state.
             case (.properties, _): failedCheck("no extension properties received")
-            case (_, .willCompleteAfterReboot): finish("request completes after reboot", .needsRestart)
+            case (.deactivation, .willCompleteAfterReboot): finish("request completes after reboot", .needsRestart)
             case (.deactivation, _):
                 version = nil
+                update = nil
                 finish("request completed", .notInstalled)
-            default:
+            case (.activation, let result):
+                if let kept = refusedReplacement { return keepRefused(kept) }
+                if result == .willCompleteAfterReboot {
+                    return conclude(.afterReboot, "request completes after reboot", succeeded: true)
+                }
                 version = Self.embeddedVersion
                 didInstall(version, replacing)
-                finish("request completed", .active)
+                conclude(.completed, "request completed", succeeded: true)
             }
         }
     }
@@ -212,12 +356,13 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
         let details = String(describing: error)
         let id = ObjectIdentifier(request)
         MainActor.assumeIsolated {
-            guard isCurrent(id) else { return }
+            guard isCurrent(id) else { return finishReleased(id, .failed(details, wrongFolder: wrongFolder)) }
             switch kind {
             case .properties:
                 failedCheck("extension state unknown: \(details)", wrongFolder: wrongFolder)
             case .activation:
-                finish("request failed: \(details)", wrongFolder ? .wrongFolder : .failed(details), succeeded: false)
+                if let kept = refusedReplacement { return keepRefused(kept) }
+                conclude(.failed(details, wrongFolder: wrongFolder), "request failed: \(details)", succeeded: false)
             case .deactivation: finish("request failed: \(details)", nil, succeeded: false)
             }
         }
