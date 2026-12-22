@@ -3,8 +3,8 @@
     {
       "value": {
         "linear-gradient": [
-          "extended-srgb:0.25490,0.82745,0.49804,1.00000",
-          "extended-srgb:0.05098,0.60392,0.33333,1.00000"
+          "extended-srgb:0.37255,0.90980,0.56863,1.00000",
+          "extended-srgb:0.11765,0.69412,0.34902,1.00000"
         ]
       }
     },
@@ -12,8 +12,8 @@
       "appearance": "dark",
       "value": {
         "linear-gradient": [
-          "extended-srgb:0.17255,0.17255,0.18824,1.00000",
-          "extended-srgb:0.08627,0.08627,0.09412,1.00000"
+          "extended-srgb:0.37255,0.90980,0.56863,1.00000",
+          "extended-srgb:0.11765,0.69412,0.34902,1.00000"
         ]
       }
     }
@@ -22,65 +22,39 @@
     {
       "layers": [
         {
-          "name": "Ring",
-          "image-name": "ring.svg",
-          "opacity": 0.85,
+          "glass": false,
+          "image-name": "eye.png",
+          "name": "Eye",
           "fill-specializations": [
             {
-              "appearance": "dark",
+              "appearance": "tinted",
               "value": {
-                "solid": "extended-srgb:0.26275,0.83137,0.50196,1.00000"
-              }
-            }
-          ]
-        }
-      ],
-      "lighting": "individual",
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0.3
-      },
-      "translucency": {
-        "enabled": true,
-        "value": 0.25
-      }
-    },
-    {
-      "layers": [
-        {
-          "name": "Body",
-          "image-name": "body.svg",
-          "fill-specializations": [
-            {
-              "appearance": "dark",
-              "value": {
-                "solid": "extended-srgb:0.26275,0.83137,0.50196,1.00000"
+                "solid": "extended-gray:0.00000,1.00000"
               }
             }
           ]
         },
         {
-          "name": "Gate",
-          "image-name": "gate.svg",
-          "opacity": 0.65,
+          "glass": false,
+          "image-name": "dog.png",
+          "name": "Dog",
           "fill-specializations": [
             {
-              "appearance": "dark",
+              "appearance": "tinted",
               "value": {
-                "solid": "extended-srgb:0.26275,0.83137,0.50196,1.00000"
+                "solid": "extended-gray:1.00000,1.00000"
               }
             }
           ]
         }
       ],
-      "lighting": "individual",
       "shadow": {
-        "kind": "neutral",
-        "opacity": 0.3
+        "kind": "none",
+        "opacity": 0
       },
       "translucency": {
-        "enabled": true,
-        "value": 0.25
+        "enabled": false,
+        "value": 0
       }
     }
   ],
