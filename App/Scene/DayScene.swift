@@ -145,13 +145,19 @@ private struct MovingDay: View {
         let runs: Bool
     }
 
+    /// A timer belongs to one step of the scene, so a new day never waits for the timer of the step before.
+    private struct Call: Equatable {
+        let number: Int
+        let step: Date
+    }
+
     var body: some View {
         let showsDog = DogSettings.shared.shows
         GeometryReader { card in
             let stage = DayStage(size: card.size, style: style)
             TimelineView(.animation(minimumInterval: Self.everyFrame, paused: still || !runs)) { frame in
-                let motion = player.motion(
-                    at: runs ? frame.date : .now, on: day, track: stage.track, still: still, showsDog: showsDog)
+                let now = runs ? frame.date : .now
+                let motion = player.motion(at: now, on: day, track: stage.track, still: still, showsDog: showsDog)
                 let next = motion.next ?? .infinity
                 Canvas { context, _ in
                     DayPainter(stage: stage, day: day, frame: motion.frame, showsDog: showsDog).paint(context)
@@ -159,7 +165,7 @@ private struct MovingDay: View {
                 .onChange(of: Beat(date: frame.date, runs: next <= Self.everyFrame), initial: true) { _, beat in
                     runs = beat.runs
                 }
-                .task(id: runs || next == .infinity ? nil : calls) {
+                .task(id: runs || next == .infinity ? nil : Call(number: calls, step: now)) {
                     guard !runs, next < .infinity else { return }
                     try? await Task.sleep(for: .seconds(next))
                     if !Task.isCancelled { calls += 1 }
