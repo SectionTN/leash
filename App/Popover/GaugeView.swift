@@ -16,16 +16,16 @@ struct GaugeView: View {
                     .font(.largeTitle.weight(.semibold))
                     .monospacedDigit()
                 Text(digest.leftLine(wording)).foregroundStyle(.secondary).monospacedDigit()
+                    .fixedSize(horizontal: false, vertical: true)
             }
             ProgressView(value: Double(min(digest.used, digest.limit)), total: Double(max(digest.limit, 1)))
                 .tint(cut ? .red : .accentColor)
                 .animation(reduceMotion ? nil : .default, value: digest.used)
-            Text("Resets at midnight").font(.callout).foregroundStyle(.secondary)
             if let topUp = digest.topUpLine(wording) {
                 Text(topUp).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
-        .help(digest.sumLine(wording) ?? "")
+        .help(digest.helpTag(wording))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(digest.gaugeAccessibility(wording))
     }

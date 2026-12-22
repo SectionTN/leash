@@ -29,6 +29,10 @@ public struct PlanDigest: Equatable, Sendable {
 
     public var left: Bytes { max(0, limit.saturatingAdd(-used)) }
     public var isOver: Bool { used >= limit }
+    /// From 80% of today's data until it is used up.
+    public var isLow: Bool {
+        limit > 0 && !isOver && used >= AllowanceThreshold.eightyPercent.mark(of: limit)
+    }
     public var allowance: Bytes { limit.saturatingAdd(-topUp) }
     public var leftThisMorning: Bytes? { period.map { max(0, plan.size.saturatingAdd(-$0.usedBeforeToday)) } }
     public var periodUsed: Bytes? { period.map { $0.usedBeforeToday.saturatingAdd(used) } }
@@ -129,9 +133,11 @@ public struct PlanDigest: Equatable, Sendable {
         return period.map { head + " · renews \(wording.day($0.end))" } ?? head
     }
 
-    /// "left of 1 GB", beside the big figure of what's left today.
+    /// "left of 1 GB until midnight", with the big figure of what's left today.
     public func leftLine(_ wording: Wording) -> String {
-        "left of \(wording.bytes(limit))"
+        if countOnly { return "left of \(wording.bytes(limit)). Just counting, no app is blocked." }
+        if isOver { return "Apps are stopped until midnight. Always Allowed apps still work." }
+        return "left of \(wording.bytes(limit)) until midnight"
     }
 
     public func usedLine(_ wording: Wording) -> String {
@@ -149,6 +155,11 @@ public struct PlanDigest: Equatable, Sendable {
     public func topUpLine(_ wording: Wording) -> String? {
         guard topUp > 0 else { return nil }
         return "Includes \(wording.bytes(topUp)) you added today. Tomorrow's data is worked out again from what's left."
+    }
+
+    /// How today's data was worked out, then what the user added. Empty when there is nothing to explain.
+    public func helpTag(_ wording: Wording) -> String {
+        [sumLine(wording), topUpLine(wording)].compactMap { $0 }.joined(separator: "\n")
     }
 
     /// The gauge as one VoiceOver element.
