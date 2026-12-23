@@ -196,6 +196,45 @@ if (
 [[ ! -s codesign.calls ]] || fail "an unknown channel still signed a part"
 grep -Fq "unknown signing channel 'developer_id'" channel.log || fail "an unknown channel failed without saying why"
 
+# Before an upload, every program must hold a signature that notarization accepts. These use the real codesign.
+notarizable() (
+  PATH=/usr/bin:/bin
+  # shellcheck source=scripts/signing.sh
+  source scripts/signing.sh
+  check_notarizable "$@"
+)
+mkdir -p Notary.app/Contents/MacOS Notary.app/Contents/Resources
+echo text > Notary.app/Contents/Resources/note.txt
+if notarizable Notary.app TEAM123456 2> notary.log; then fail "accepted an app without a program"; fi
+grep -Fq 'found no program' notary.log || fail "an app without a program failed for another reason"
+cp /usr/bin/true Notary.app/Contents/MacOS/tool
+/usr/bin/codesign --remove-signature Notary.app/Contents/MacOS/tool
+if notarizable Notary.app TEAM123456 2> notary.log; then fail "accepted an unsigned program"; fi
+grep -Fq 'tool is not signed' notary.log || fail "an unsigned program failed for another reason"
+/usr/bin/codesign --force --sign - Notary.app/Contents/MacOS/tool 2> /dev/null
+if notarizable Notary.app TEAM123456 2> notary.log; then fail "accepted a program without the hardened runtime"; fi
+grep -Fq 'without the hardened runtime' notary.log || fail "a program without the hardened runtime failed for another reason"
+/usr/bin/codesign --force --sign - --options runtime Notary.app/Contents/MacOS/tool 2> /dev/null
+if notarizable Notary.app TEAM123456 2> notary.log; then fail "accepted a program without a secure timestamp"; fi
+grep -Fq 'no secure timestamp' notary.log || fail "a program without a timestamp failed for another reason"
+# A fake codesign answers for the certificate, which no test machine has.
+signature='CodeDirectory v=20500 size=257 flags=0x10000(runtime) hashes=2+2 location=embedded
+Authority=Developer ID Application: Someone (TEAM123456)
+Timestamp=1 Jan 2027 at 10:00:00
+TeamIdentifier=TEAM123456'
+notarizable_as() (
+  # shellcheck source=scripts/signing.sh
+  source scripts/signing.sh
+  codesign() { echo "$details_of_tool"; }
+  details_of_tool=$1
+  check_notarizable Notary.app TEAM123456
+)
+notarizable_as "$signature" 2> notary.log || fail "refused a program that notarization accepts"
+for change in 's/Developer ID Application/Apple Development/' 's/^TeamIdentifier=.*/TeamIdentifier=OTHERTEAM1/'; do
+  if notarizable_as "$(sed "$change" <<< "$signature")" 2> notary.log; then fail "accepted a signature changed by $change"; fi
+  grep -Fq 'is not signed with the Developer ID of team TEAM123456' notary.log || fail "$change failed for another reason"
+done
+
 if "$dev" activate; then fail "activation without a reachable service"; fi
 PING=build-only
 if "$dev" activate; then fail "activation accepted a build without a release"; fi

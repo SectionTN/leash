@@ -1,4 +1,4 @@
-# Signing helpers shared by dev.sh and build-appstore.sh. Source it from the repository root.
+# Signing helpers shared by dev.sh, build-appstore.sh and build-dmg.sh. Source it from the repository root.
 
 LEASH_APP_ID=me.sectiontn.leash
 LEASH_FILTER_ID=$LEASH_APP_ID.filter
@@ -89,4 +89,20 @@ sign_bundles() {
   codesign --force --sign "$identity" --options runtime ${extra[@]+"${extra[@]}"} --entitlements "$dir/Leash.entitlements" "$app"
   codesign --verify --strict --deep "$app"
   bash scripts/check-bundle-access.sh "$app"
+}
+
+# Fail unless every program in the app $1 has team $2's Developer ID, the hardened runtime and a secure timestamp.
+check_notarizable() {
+  local app=$1 team=$2 file details programs=0
+  while IFS= read -r -d '' file; do
+    [[ $(file -b "$file") == *Mach-O* ]] || continue
+    programs=$((programs + 1))
+    details=$(codesign -dvv "$file" 2>&1) || { echo "error: $file is not signed" >&2; return 1; }
+    grep -Eq '^CodeDirectory .*flags=0x[0-9a-f]+\(([a-z-]+,)*runtime[,)]' <<< "$details" \
+      || { echo "error: $file is signed without the hardened runtime" >&2; return 1; }
+    grep -q '^Timestamp=' <<< "$details" || { echo "error: $file has no secure timestamp" >&2; return 1; }
+    grep -q '^Authority=Developer ID Application: ' <<< "$details" && grep -Fxq "TeamIdentifier=$team" <<< "$details" \
+      || { echo "error: $file is not signed with the Developer ID of team $team" >&2; return 1; }
+  done < <(find "$app" -type f -print0)
+  ((programs > 0)) || { echo "error: found no program inside $app" >&2; return 1; }
 }

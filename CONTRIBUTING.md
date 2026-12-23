@@ -133,6 +133,16 @@ scripts/check-release.sh --direct build/Leash-Direct.xcarchive/Products/Applicat
 
 `-onlyUsePackageVersionsFromResolvedFile` builds with the Sparkle version pinned in `Package.resolved`.
 
+## Build the DMG
+
+You need a Developer ID Application certificate in your keychain and two Developer ID profiles for its team. Name them `DeveloperID-App.provisionprofile` and `DeveloperID-Filter.provisionprofile`, and put them in `Config/profiles`. Apple checks the app and the DMG, so the script also needs an App Store Connect API key:
+
+```sh
+NOTARY_KEY=path/to/AuthKey.p8 NOTARY_KEY_ID=<key ID> NOTARY_ISSUER=<issuer ID> scripts/build-dmg.sh
+```
+
+[The script](scripts/build-dmg.sh) signs the app, checks the signature of every program inside it, and uploads the app and then the DMG to Apple's notary service. It prints the path of the finished DMG. It doesn't install or publish anything.
+
 ## Build settings and updater files
 
 Change build settings in the `Config` xcconfig files. Set the version and build in `Config/Leash.xcconfig`, which every configuration reads. Xcode's General tab and build settings editor write into the project file instead, and the [project check](scripts/check-project.sh) then fails. Put updater code in files named `App/Sparkle*.swift`, inside `#if DIRECT`, because the App Store configurations leave out only those files. Run the check before you commit:
