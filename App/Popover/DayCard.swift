@@ -8,7 +8,6 @@ struct DayCard: View {
     let digest: PlanDigest?
     let control: FilterControl
     let actions: PopoverActions
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
 
     /// The meter and the path with a little air above them. Words that need more lines make the card taller.
@@ -75,13 +74,7 @@ struct DayCard: View {
     @ViewBuilder
     private func left(_ digest: PlanDigest) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(wording.bytes(digest.left, rounding: .down))
-                .font(.system(size: 84, weight: .black, design: .rounded))
-                .tracking(-2.9)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .contentTransition(reduceMotion ? .identity : .numericText(value: Double(digest.left)))
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.75), value: digest.left)
+            LargeFigure(left: digest.left, size: 84)
                 // A long figure shrinks onto the line under it, and that line stays in its place.
                 .frame(height: 98, alignment: .bottomLeading)
                 .padding(.top, -5.5)
@@ -116,10 +109,7 @@ struct DayCard: View {
     private func paused(_ pause: Pause) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(wording.pauseTitle(pause))
-                .font(.system(size: 38, weight: .black, design: .rounded))
-                .tracking(-1.3)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
+                .sceneTitle(size: 38)
                 .padding(.top, 3)
             sentences("Leash isn't counting or blocking. Your carrier still is.")
         }
@@ -146,9 +136,8 @@ struct DayCard: View {
         .padding(.top, 13)
     }
 
-    /// The path shows the day from before the pause, and this says it.
     private func beforePause(_ wording: Wording) -> String? {
-        digest.map { "Before the pause: \($0.usedLine(wording))\(control.snapshotIsToday ? " today" : "")." }
+        digest?.beforePauseLine(wording, isToday: control.snapshotIsToday)
     }
 
     /// One line when it fits, else a line for each sentence.

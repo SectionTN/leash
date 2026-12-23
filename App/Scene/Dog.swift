@@ -55,6 +55,8 @@ extension DogPose {
 enum DogPainter {
     /// From the back legs to the front ones.
     static let length = 100.0
+    /// From the ground to the top of a sitting dog.
+    static let height = 186.0
     private static let ink = DayColour.ink
 
     static func upright(_ context: GraphicsContext, pose: DogPose) {

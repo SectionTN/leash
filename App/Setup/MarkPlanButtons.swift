@@ -22,14 +22,16 @@ struct MarkPlanButtons: View {
                 Text("Leash couldn't save this plan. Check the network and try again.")
                     .foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             }
-            HStack {
+            HStack(spacing: 8) {
                 Button(cancelTitle, action: cancel).keyboardShortcut(.cancelAction).disabled(marking == .saving)
                 Spacer()
                 Button("Add Data Plan", action: mark)
                     .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
+                    .inkPill()
                     .disabled(!draft.isValid() || draft.usageNeedsReview(at: control.now) || marking == .saving)
             }
+            .lightPill()
+            .controlSize(.large)
         }
     }
 

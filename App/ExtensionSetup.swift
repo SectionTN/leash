@@ -113,9 +113,9 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
     }
 
     #if DEBUG
-        /// The demo shows the extension as on. `submit` then sends macOS nothing.
+        /// The demo shows the extension as the sample has it. `submit` then sends macOS nothing.
         func showDemo() {
-            phase = .active
+            phase = Demo.phase
             version = BundleVersion(info: Bundle.main.infoDictionary)
         }
     #endif
@@ -125,6 +125,7 @@ final class ExtensionSetup: NSObject, OSSystemExtensionRequestDelegate {
         #if DEBUG
             if Demo.isOn {
                 log("the demo sends macOS nothing")
+                if kind == .activation, Demo.setup == .welcome { phase = .waitingForApproval(since: Date()) }
                 return false
             }
         #endif

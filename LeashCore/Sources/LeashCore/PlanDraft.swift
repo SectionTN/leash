@@ -138,15 +138,23 @@ public struct PlanDraft: Equatable, Sendable {
         usedEnabled ? usedGB.map(Self.bytes) : nil
     }
 
-    /// "13 GB left for 13 days. About 1 GB a day." Nil until the fields make a plan.
-    public func sumLine(now: Date, wording: Wording) -> String? {
-        let calendar = Calendar.leash
-        guard isValid(), let plan = proposedPlan, usageMatches(plan, at: now, calendar: calendar) else { return nil }
-        let usedBefore = used() ?? 0
-        return wording.setupSumLine(
-            left: max(0, size.saturatingAdd(-usedBefore)), days: plan.daysLeft(on: now, calendar: calendar),
-            perDay: plan.dailyAllowance(usedBeforeToday: usedBefore, on: now, calendar: calendar))
+    /// What a new plan gives. Nil until the fields make one.
+    public func sum(now: Date) -> PlanSum? {
+        guard isValid(), let plan = proposedPlan, usageMatches(plan, at: now, calendar: .leash) else { return nil }
+        return PlanSum(plan: plan, usedBeforeToday: used() ?? 0, on: now, calendar: .leash)
     }
+
+    /// What an edited plan gives. Nil until its fields make a plan and its data is known, in total and since midnight.
+    public func sum(editing plan: Plan, counted: Bytes?, today: Bytes?, now: Date) -> PlanSum? {
+        let edited = revising(plan, now: now, calendar: .leash)
+        guard isValid(), usageMatches(edited, at: now, calendar: .leash), let used = used() ?? counted, let today
+        else { return nil }
+        return PlanSum(
+            plan: edited, usedBeforeToday: max(0, used.saturatingAdd(-today)), on: now, calendar: .leash)
+    }
+
+    /// "13 GB left for 13 days. About 1 GB a day." Nil until the fields make a plan.
+    public func sumLine(now: Date, wording: Wording) -> String? { sum(now: now)?.sentence(wording) }
 
     /// The figure a size field holds, exact to the byte, so a field left alone saves what it had.
     public static func fieldText(_ bytes: Bytes, locale: Locale = .autoupdatingCurrent) -> String {

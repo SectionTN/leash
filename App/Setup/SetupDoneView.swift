@@ -11,18 +11,39 @@ struct SetupDoneView: View {
     let done: (_ openAtLogin: Bool, _ notify: Bool) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Leash is on").font(.title2.bold())
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Look for \(Image(glyph.rawValue, label: Text("the Leash icon"))) in the menu bar.")
-                Text("Click it to see today's data and to allow apps.")
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Leash is on").sceneTitle(size: 36).accessibilityAddTraits(.isHeader)
+                Text("Click \(icon) in the menu bar to see today's data and to allow apps.")
+                    .font(.system(size: 14))
+                    .lineSpacing(4)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            switches.toggleStyle(.switch).modifier(Boxed(vertical: 12))
+            HStack {
+                Spacer()
+                Button("Done") { done(openAtLogin, wantsNotifications) }
+                    .keyboardShortcut(.defaultAction)
+                    .inkPill()
+                    .controlSize(.large)
+            }
+        }
+    }
+
+    /// The middle of the image stands in the middle of the letters.
+    private var icon: Text {
+        Text(Image(glyph.rawValue, label: Text("the Leash icon"))).foregroundStyle(.primary).baselineOffset(-4)
+    }
+
+    private var switches: some View {
+        VStack(alignment: .leading, spacing: 10) {
             Toggle(isOn: $openAtLogin) {
                 Text("Open Leash at login")
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text("Limits stay on even when Leash is closed.")
             }
-            .toggleStyle(.switch)
+            Divider()
             Toggle(isOn: $wantsNotifications) {
                 Text("Notify me")
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -37,14 +58,7 @@ struct SetupDoneView: View {
                     )
                 }
             }
-            .toggleStyle(.switch)
             .disabled(notifications == .denied)
-            HStack {
-                Spacer()
-                Button("Done") { done(openAtLogin, wantsNotifications) }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-            }
         }
     }
 }

@@ -37,27 +37,6 @@ public struct HourlyHistory: Equatable, Sendable {
         return hour.start
     }
 
-    /// Select by timestamp, then move by rows so the arrow keys visit even a short hour.
-    public func nearest(to date: Date, offsetBy steps: Int = 0) -> HourUsage? {
-        guard !hours.isEmpty else { return nil }
-        var lower = 0
-        var upper = hours.count - 1
-        while lower < upper {
-            let middle = (lower + upper) / 2
-            if hours[middle].start < date {
-                lower = middle + 1
-            } else {
-                upper = middle
-            }
-        }
-        var index = lower
-        if index > 0, date.timeIntervalSince(hours[index - 1].start) < hours[index].start.timeIntervalSince(date) {
-            index -= 1
-        }
-        let limit = steps < 0 ? 0 : hours.count - 1
-        return hours[hours.index(index, offsetBy: steps, limitedBy: limit) ?? limit]
-    }
-
     /// The offset keeps the two appearances of a repeated hour distinct.
     public var csv: String {
         let formatter = ISO8601DateFormatter()

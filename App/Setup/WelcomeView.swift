@@ -5,38 +5,34 @@ struct WelcomeView: View {
     let notNow: () -> Void
     let setUp: () -> Void
 
-    private let points = [
-        "It counts everything, so its numbers match your carrier's.",
-        "New apps stay blocked until you allow them.",
-        "It counts how much each app uses. It doesn't record sites or what you do.",
-    ]
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable()
-                .frame(width: 64, height: 64)
-                .accessibilityHidden(true)
-            Text("Keep your Mac inside your data plan").font(.title2.bold())
-            Text(
-                "On the network with your data plan, Leash counts what each app uses and blocks the apps you don't need. On every other network it does nothing."
-            )
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(points, id: \.self) { point in
-                    Label {
-                        Text(point)
-                    } icon: {
-                        Image(systemName: "checkmark").foregroundStyle(.green)
-                    }
+        SetupPage(width: 640, sceneHeight: 330) {
+            WelcomeScene()
+        } content: {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Keep your Mac inside your data plan").sceneTitle(size: 34).accessibilityAddTraits(.isHeader)
+                Text(
+                    "On the network with your data plan, Leash counts what each app uses and blocks the apps you don't need. On every other network it does nothing."
+                )
+                .font(.system(size: 15))
+                .lineSpacing(4)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    Text("Setup has three steps and takes about a minute.").foregroundStyle(.secondary)
+                    Spacer()
+                    Button(action: notNow) { Text("Not Now").frame(minHeight: 24) }
+                        .keyboardShortcut(.cancelAction)
+                        .lightPill()
+                    Button(action: setUp) { PillTitle(title: "Set Up Leash", height: 36) }
+                        .keyboardShortcut(.defaultAction)
+                        .inkPill()
                 }
+                .controlSize(.large)
+                .padding(.top, 10)
             }
-            Text("Setup has three steps and takes about a minute.").foregroundStyle(.secondary)
-            HStack {
-                Spacer()
-                Button("Not Now", action: notNow).keyboardShortcut(.cancelAction)
-                Button("Set Up Leash", action: setUp).keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
-            }
+            .padding(.horizontal, 34)
+            .padding(.vertical, 28)
         }
-        .fixedSize(horizontal: false, vertical: true)
     }
 }

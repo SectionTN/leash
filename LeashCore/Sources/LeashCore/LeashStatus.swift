@@ -42,6 +42,14 @@ public enum LeashStatus: Equatable, Sendable {
         }
     }
 
+    /// Leash counts nowhere in these states, so a window says why.
+    public var isStopped: Bool {
+        switch self {
+        case .setupNeeded, .filterOff, .unreachable, .paused: true
+        case .loading, .checkingNetwork, .notConnected, .unidentified, .notPlan, .onPlan: false
+        }
+    }
+
     private static func onNetwork(
         _ snapshot: FilterSnapshot, inputs: StatusInputs, now: Date, calendar: Calendar,
         name: (AppKey) -> String

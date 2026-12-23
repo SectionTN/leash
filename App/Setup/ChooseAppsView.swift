@@ -15,9 +15,14 @@ struct ChooseAppsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Choose what can use data").font(.title2.bold())
-            Text(Wording.current.chooseAppsBody(planName: planName))
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Choose what can use data").sceneTitle(size: 28).accessibilityAddTraits(.isHeader)
+                Text(Wording.current.chooseAppsBody(planName: planName))
+                    .font(.system(size: 14))
+                    .lineSpacing(2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if apps.isEmpty {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 70)
             } else {
@@ -28,12 +33,14 @@ struct ChooseAppsView: View {
                                 .resizable().frame(width: 22, height: 22).accessibilityHidden(true)
                             Text(app.name).lineLimit(1)
                         }
+                        .frame(minHeight: 32)
                     }
                     .toggleStyle(.switch)
                     .accessibilityLabel(app.name)
                     .tag(app.key)
                 }
                 .listStyle(.inset)
+                .scrollContentBackground(.hidden)
                 // On a small screen the popover gives it less, and it scrolls.
                 .frame(minHeight: min(100, listHeight), idealHeight: listHeight, maxHeight: listHeight)
                 .focused($listFocused)
@@ -43,19 +50,22 @@ struct ChooseAppsView: View {
                     choice(for: selected).wrappedValue.toggle()
                     return .handled
                 }
+                .modifier(Boxed(horizontal: 0, vertical: 0))
             }
             if saveFailed {
                 Text("Leash couldn't save your choices. Try again or skip this step.")
                     .foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             }
-            HStack {
-                Button("Skip", action: done).keyboardShortcut(.cancelAction)
+            HStack(spacing: 8) {
                 Spacer()
+                Button("Skip", action: done).keyboardShortcut(.cancelAction)
                 Button(Wording.current.allowApps(chosen.count), action: allow)
                     .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
+                    .inkPill()
                     .disabled(apps.isEmpty || chosen.isEmpty)
             }
+            .lightPill()
+            .controlSize(.large)
         }
         .disabled(saving)
         .task {
@@ -67,7 +77,7 @@ struct ChooseAppsView: View {
         }
     }
 
-    private var listHeight: CGFloat { min(260, CGFloat(apps.count) * 36 + 12) }
+    private var listHeight: CGFloat { min(260, CGFloat(apps.count) * 40 + 20) }
 
     private func choice(for key: AppKey) -> Binding<Bool> {
         Binding {

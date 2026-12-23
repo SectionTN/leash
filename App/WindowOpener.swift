@@ -32,7 +32,13 @@ struct WindowOpener: View {
 
     /// The first known status opens setup if it isn't done and the user didn't choose Not Now.
     private func offerSetup(_ status: LeashStatus) {
-        guard !offeredSetup, status != .loading else { return }
+        #if DEBUG
+            // Two of the sample states of setup never get past loading.
+            let isKnown = status != .loading || Demo.setup != nil
+        #else
+            let isKnown = status != .loading
+        #endif
+        guard !offeredSetup, isKnown else { return }
         offeredSetup = true
         #if DEBUG
             if let screen = Demo.screen {
@@ -40,6 +46,9 @@ struct WindowOpener: View {
                 case .setup: WindowPresenter.show(.setup, using: openWindow)
                 case .notifications: WindowRequests.shared.pending.append(.notificationSettings)
                 case .settings: WindowPresenter.showSettings(using: openSettings)
+                case .appearance:
+                    WindowRequests.shared.settingsTab = .appearance
+                    WindowPresenter.showSettings(using: openSettings)
                 case .plans, .history, .hours, .off: WindowPresenter.show(.main, using: openWindow)
                 case .edit, .other, .add:
                     let plan = screen == .other ? control.configuration.plans.last?.id : control.currentPlanID

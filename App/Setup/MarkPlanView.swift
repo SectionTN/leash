@@ -1,7 +1,7 @@
 import LeashCore
 import SwiftUI
 
-/// The plan form for the network the Mac is on, in setup's step 3. The popover uses its parts and keeps the buttons in place.
+/// The plan form of setup's step 3, over the day its numbers give. The popover uses its parts and keeps the buttons in place.
 struct MarkPlanView: View {
     let control: FilterControl
     let network: NetworkID
@@ -11,9 +11,16 @@ struct MarkPlanView: View {
     let cancel: () -> Void
     @State private var marking = PlanMarking.editing
 
+    /// The room the window needs with the card. A lower screen gets the sum in words, so the buttons stay on it.
+    private static let cardRoom: CGFloat = 710
+
+    private var showsCard: Bool { ScreenRoom.height >= Self.cardRoom }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            MarkPlanFields(control: control, network: network, draft: $draft)
+        VStack(alignment: .leading, spacing: 14) {
+            MarkPlanFields(
+                control: control, network: network, draft: $draft, indent: StepTitle.indent, explains: !showsCard)
+            if showsCard { PlanDayCard(sum: draft.sum(now: control.now)) }
             MarkPlanButtons(
                 control: control, network: network, draft: draft, marking: $marking, cancelTitle: cancelTitle,
                 marked: marked, cancel: cancel)

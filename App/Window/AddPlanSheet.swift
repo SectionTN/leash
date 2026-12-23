@@ -43,10 +43,13 @@ struct AddPlanSheet: View {
     var body: some View {
         if let id = choosingFor {
             if let plan = control.configuration.plans.first(where: { $0.id == id }), control.policy(for: id) == .block {
-                ChooseAppsView(control: control, planID: id, planName: plan.name, chosen: $chosenApps) { dismiss() }
-                    .padding(20).frame(width: 440).fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 20) {
+                    SetupScene(moment: .asks, now: control.now).frame(height: 150).clipShape(.rect(cornerRadius: 18))
+                    ChooseAppsView(control: control, planID: id, planName: plan.name, chosen: $chosenApps) { dismiss() }
+                }
+                .padding(20).planSheetSize()
             } else {
-                Color.clear.frame(width: 440, height: 1).onAppear { dismiss() }
+                Color.clear.frame(width: PlanStrip.sheetWidth, height: 1).onAppear { dismiss() }
             }
         } else {
             form
@@ -55,46 +58,51 @@ struct AddPlanSheet: View {
 
     private var form: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Add Data Plan")
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
-                .padding([.horizontal, .top], 20)
-            Form {
-                Section {
-                    networkLine
-                    if canAddHere, !targets.isEmpty {
-                        Picker("Add Data Plan", selection: $kind) {
-                            Text("New Data Plan").tag(Kind.new)
-                            Text("Add to a Data Plan").tag(Kind.join)
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
+            PlanStrip(
+                title: "Add Data Plan", sum: canAddHere && !joining ? draft.sum(now: control.now) : nil, pose: .stand
+            )
+            .padding([.horizontal, .top], 20)
+            HStack {
+                networkLine.frame(maxWidth: .infinity, alignment: .leading)
+                if canAddHere, !targets.isEmpty {
+                    Picker("Add Data Plan", selection: $kind) {
+                        Text("New Data Plan").tag(Kind.new)
+                        Text("Add to a Data Plan").tag(Kind.join)
                     }
-                }
-                if failed && (joining || !draft.usageNeedsReview(at: control.now)) {
-                    Text("Leash couldn't save this change. Check the network and try again.").foregroundStyle(.red)
-                }
-                if canAddHere {
-                    if joining { joinSection } else { newSections }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
                 }
             }
-            .formStyle(.grouped)
-            .scrollDisabled(true)
-            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 14)
+            .padding(.horizontal, 24)
+            if canAddHere {
+                PlanSheetForm { if joining { joinSection } else { newSection } }
+            }
+            if failed && (joining || !draft.usageNeedsReview(at: control.now)) {
+                Text("Leash couldn't save this change. Check the network and try again.")
+                    .foregroundStyle(.red)
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 12)
+            }
+            HStack(spacing: 8) {
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(joining ? "Add to Data Plan" : "Add Data Plan") { add() }
+                    .keyboardShortcut(.defaultAction)
+                    .inkPill()
+                    .disabled(!canAdd)
+            }
+            .lightPill()
+            .controlSize(.large)
+            .padding([.horizontal, .bottom], 20)
+            .padding(.top, canAddHere ? 0 : 20)
         }
-        .frame(width: 440)
+        .planSheetSize()
         .disabled(saving)
         // With nothing left to add to, the choice goes back to a new plan so it can't come back on its own.
         .onChange(of: targets.isEmpty) { _, empty in
             if empty { kind = .new }
-        }
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel") { dismiss() }.disabled(saving)
-            }
-            ToolbarItem(placement: .confirmationAction) {
-                Button(joining ? "Add to Data Plan" : "Add Data Plan") { add() }.disabled(!canAdd || saving)
-            }
         }
     }
 
@@ -131,19 +139,11 @@ struct AddPlanSheet: View {
         }
     }
 
-    @ViewBuilder private var newSections: some View {
+    private var newSection: some View {
         PlanForm(
             draft: $draft, now: control.now,
-            defaultPolicy: control.snapshot?.followsPlanPolicy == true ? control.newAppPolicy : nil)
-        Section {
-            if let line = draft.sumLine(now: control.now, wording: .current) {
-                Text(line).bold().monospacedDigit()
-            }
-        } footer: {
-            Text((draft.newApps ?? control.newAppPolicy).planNote)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
+            defaultPolicy: control.snapshot?.followsPlanPolicy == true ? control.newAppPolicy : nil,
+            note: (draft.newApps ?? control.newAppPolicy).planNote)
     }
 
     private var joinSection: some View {

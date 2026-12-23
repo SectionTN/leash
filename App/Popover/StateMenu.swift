@@ -19,11 +19,7 @@ struct StateMenu: View {
     private var wording: Wording { .current }
 
     var body: some View {
-        if isCompact {
-            menu.labelMenu()
-        } else {
-            menu.fixedSize()
-        }
+        menu.labelMenu()
     }
 
     private var menu: some View {
@@ -51,23 +47,38 @@ struct StateMenu: View {
             if isCompact {
                 arrow
             } else {
-                Label {
-                    Text(Self.title(of: line.rule?.state))
-                } icon: {
-                    icon
-                }
+                titled
             }
         }
+    }
+
+    /// The table names every state, and what isn't plainly allowed stands out.
+    private var titled: some View {
+        let state = line.rule?.state
+        return HStack(spacing: 6) {
+            icon
+            Text(Self.title(of: state))
+                .fontWeight(state == .allowed ? .regular : .semibold)
+                .foregroundStyle(state == .allowed ? .secondary : .primary)
+            chevron
+        }
+        .padding(.vertical, 4)
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
     }
 
     private var arrow: some View {
         HStack(spacing: 2) {
             if line.rule?.state != .allowed { icon }
-            Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+            chevron
         }
         .padding(.trailing, 7)
         .frame(minWidth: Self.compactWidth(marked: false), minHeight: 24, alignment: .trailing)
         .contentShape(.rect)
+    }
+
+    private var chevron: some View {
+        Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
     }
 
     private var icon: some View {

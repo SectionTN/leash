@@ -1,7 +1,7 @@
 import LeashCore
 import SwiftUI
 
-/// The plan's fields as one form section. Already used can be turned off, with a note under it.
+/// The plan's fields as one form section, with a note under them. Already used can be turned off.
 struct PlanForm: View {
     @Binding var draft: PlanDraft
     let now: Date
@@ -9,7 +9,8 @@ struct PlanForm: View {
     var usedEnabled = true
     /// Leash's own count, shown while Already used is empty.
     var usedPrompt: String?
-    var usedNote: String?
+    /// Gives way to the message about a figure from another period.
+    var note: String?
     @FocusState private var editingDuration: Bool
 
     var body: some View {
@@ -41,8 +42,8 @@ struct PlanForm: View {
             if draft.usageNeedsReview(at: now) {
                 Text(PlanEditFailure.periodChanged.message)
                     .fixedSize(horizontal: false, vertical: true)
-            } else if let usedNote {
-                Text(usedNote)
+            } else if let note {
+                Text(note)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

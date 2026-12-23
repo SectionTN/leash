@@ -13,6 +13,16 @@ struct LeashStatusTests {
             snapshot: sample.snapshot, configuration: sample.configuration, connected: true)
     }
 
+    @Test func onlyAStateWithAWayOutStopsTheCounting() {
+        let stopped: [LeashStatus] = [.setupNeeded, .filterOff, .unreachable, .paused(Pause(mode: .full))]
+        #expect(stopped.allSatisfy { $0.isStopped })
+        let others: [LeashStatus] = [
+            .loading, .checkingNetwork, .notConnected, .unidentified, .notPlan(sample.network),
+        ]
+        #expect(!others.contains { $0.isStopped })
+        #expect(!LeashStatus(ready, now: sample.now, calendar: sample.utc).isStopped)
+    }
+
     /// The sample day without Dropbox's attempt, so nothing waits for the user.
     var counting: StatusInputs {
         var inputs = ready

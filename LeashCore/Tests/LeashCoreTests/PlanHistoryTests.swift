@@ -35,15 +35,24 @@ struct PlanHistoryTests {
             correction: UsageCorrection(periodStart: calendarDay("2026-11-14"), bytes: bytes))
     }
 
+    func headline(_ history: PlanHistory) -> [String] {
+        let headline = HistoryHeadline(history: history, pointed: nil, wording: w)
+        return [headline.figure] + headline.lines
+    }
+
     @Test func theSamplePeriodReadsLikeTheDesign() {
         let history = PlanHistory(
             plan: sample.plan, period: period, history: stored, snapshot: sample.snapshot, now: sample.now,
             calendar: sample.utc)
         #expect(history.title(w) == "14 Nov to 13 Dec")
-        #expect(history.totalLine(w) == "17.6 GB of 30 GB used · 12.4 GB left · 13 days left")
+        #expect(headline(history) == ["17.6 GB", "of 30 GB used", "12.4 GB left for 13 days"])
         #expect(history.days.count == 18)
+        #expect(history.daysToCome == 12)
+        #expect(history.restingDay == 17)
+        #expect(history.times(calendar: sample.utc, wording: w) == nil)
         #expect(history.days.last == DayUsage(day: calendarDay("2026-12-01"), bytes: 600 * .megabyte, isToday: true))
         #expect(history.evenPace == .gigabyte)
+        #expect(history.paceLabel(w) == "1 GB a day")
         #expect(history.paceLine(w) == "The dashed line marks 1 GB a day · 600 MB today")
         #expect(
             history.accessibilitySummary(w)
@@ -52,11 +61,32 @@ struct PlanHistoryTests {
         #expect(history.correctionLine(w) == nil)
     }
 
+    @Test func theLastDayOfAPeriodHasNoDayToCome() {
+        let last = day("2026-12-13 23:59", sample.utc)
+        let history = PlanHistory(
+            plan: sample.plan, period: period, history: stored, snapshot: nil, now: last, calendar: sample.utc)
+        #expect(history.days.count == 30)
+        #expect(history.days.last?.isToday == true)
+        #expect(history.daysToCome == 0)
+    }
+
+    @Test func aOneDayPlanHasOnlyToday() {
+        let plan = Plan(name: "Day pass", size: .gigabyte, periodDays: 1, startDay: calendarDay("2026-11-14"))
+        let history = PlanHistory(
+            plan: plan, period: plan.period(containing: sample.now, calendar: sample.utc), history: stored,
+            snapshot: nil, now: sample.now, calendar: sample.utc)
+        #expect(history.days == [DayUsage(day: calendarDay("2026-12-01"), bytes: 0, isToday: true)])
+        #expect(history.daysToCome == 0)
+        let times = history.times(calendar: sample.utc, wording: w)
+        #expect(times?.hours == 24)
+        #expect(times?.labels.map(\.index) == [0, 6, 12, 18])
+    }
+
     @Test func aCorrectionCountsOnlyInItsOwnPeriod() throws {
         let plan = corrected(2 * .gigabyte)
         let current = PlanHistory(
             plan: plan, period: period, history: stored, snapshot: nil, now: sample.now, calendar: sample.utc)
-        #expect(current.totalLine(w) == "19 GB of 30 GB used · 11 GB left · 13 days left")
+        #expect(headline(current) == ["19 GB", "of 30 GB used", "11 GB left for 13 days"])
         #expect(current.correctionLine(w) == "Includes 2 GB you added to match your carrier.")
         let earlier = try #require(plan.period(before: period, calendar: sample.utc))
         let past = PlanHistory(
@@ -68,7 +98,7 @@ struct PlanHistoryTests {
         let current = PlanHistory(
             plan: corrected(-.gigabyte), period: period, history: stored, snapshot: nil, now: sample.now,
             calendar: sample.utc)
-        #expect(current.totalFigure(w) == "16 GB")
+        #expect(current.used == 16 * .gigabyte)
         #expect(current.correctionLine(w) == "Leaves out 1 GB to match your carrier.")
     }
 
@@ -96,11 +126,22 @@ struct PlanHistoryTests {
             plan: older, period: earlier, history: UsageHistory(hours: [hour], apps: [], firstHour: hour.start),
             snapshot: sample.snapshot, now: sample.now, calendar: sample.utc)
         #expect(history.title(w) == "15 Oct to 13 Nov")
-        #expect(history.totalLine(w) == "18.2 GB of 30 GB used")
+        #expect(headline(history) == ["18.2 GB", "of 30 GB used", "15 Oct to 13 Nov"])
         #expect(history.days.count == 30)
         #expect(history.days.allSatisfy { !$0.isToday })
+        #expect(history.days[history.restingDay].day == calendarDay("2026-10-20"))
         #expect(history.paceLine(w) == "The dashed line marks 1 GB a day")
         #expect(!history.isCurrent)
+    }
+
+    /// The sheet that adds the plan says 1.6 GB a day.
+    @Test func theDashedLineRoundsDownLikeThePlansDailyAmount() {
+        let plan = Plan(name: "Phone", size: 50 * .gigabyte, periodDays: 30, startDay: calendarDay("2026-11-14"))
+        let history = PlanHistory(
+            plan: plan, period: plan.period(containing: sample.now, calendar: sample.utc), history: stored,
+            snapshot: nil, now: sample.now, calendar: sample.utc)
+        #expect(history.paceLabel(w) == "1.6 GB a day")
+        #expect(history.paceLine(w).hasPrefix("The dashed line marks 1.6 GB a day"))
     }
 
     @Test func aPeriodInAnotherYearNamesItsYears() {
@@ -168,29 +209,44 @@ struct PlanHistoryTests {
         #expect(period.days.first { $0.day == calendarDay("2026-11-29") }?.bytes == 9)
     }
 
-    @Test func theRankingShowsFiveAppsThenMacOSThenTheRest() {
+    @Test func theRankingShowsSixRowsWithMacOSInItsPlace() {
         let named = (1...17).map { usage(.named("app\($0)"), $0 == 1 ? 10_000 : 20 - Bytes($0)) }
         let apps = named + [usage(sample.dns, 30), usage(.other, 10), usage(.named("idle"), 0)]
         let history = PlanHistory(
             plan: sample.plan, period: period, history: UsageHistory(hours: [], apps: apps, firstHour: nil),
             snapshot: nil, now: sample.now, calendar: sample.utc)
-        let ranking = history.ranking
-        #expect(ranking.map(\.item) == (1...5).map { .app(.named("app\($0)")) } + [.macOS, .more(12)])
-        #expect(ranking[5].bytes == 40 * .megabyte)
-        #expect(ranking[6].bytes == 102 * .megabyte)
-        #expect(ranking[0].fraction == 1)
-        #expect(ranking[5].fraction == 0.004)
-        #expect(ranking.map { $0.title(name: \.shortName) }.suffix(2) == ["macOS", "12 more apps"])
-        #expect(RankLine(item: .more(1), bytes: 1, fraction: 1).title(name: \.shortName) == "1 more app")
+        let rows = history.ranking.rows
+        #expect(
+            rows.map(\.item) == [.app(.named("app1")), .macOS] + (2...5).map { .app(.named("app\($0)")) })
+        #expect(rows[1].bytes == 40 * .megabyte)
+        #expect(rows[0].fraction == 1)
+        #expect(rows[1].fraction == 0.004)
+        #expect(rows.map { $0.title(name: \.shortName) }.prefix(2) == ["app1", "macOS"])
+        #expect(history.ranking.restLine(w) == "12 more apps used 102 MB")
     }
 
-    @Test func theLargestRowFillsItsBar() {
+    @Test func aRankingWithoutMacOSShowsSixApps() {
+        func ranking(_ count: Int) -> Ranking {
+            let apps = (1...count).map { usage(.named("app\($0)"), 20 - Bytes($0)) }
+            return PlanHistory(
+                plan: sample.plan, period: period, history: UsageHistory(hours: [], apps: apps, firstHour: nil),
+                snapshot: nil, now: sample.now, calendar: sample.utc
+            ).ranking
+        }
+        #expect(ranking(6).rows.count == 6)
+        #expect(ranking(6).restLine(w) == nil)
+        #expect(ranking(7).rows.count == 6)
+        #expect(ranking(7).restLine(w) == "1 more app used 13 MB")
+    }
+
+    @Test func theLargestRowFillsItsBarWhateverTheRestUsed() {
         let apps = [usage(sample.safari, 100)] + (1...10).map { usage(.named("app\($0)"), 30) }
         let history = PlanHistory(
             plan: sample.plan, period: period, history: UsageHistory(hours: [], apps: apps, firstHour: nil),
             snapshot: nil, now: sample.now, calendar: sample.utc)
-        #expect(history.ranking.last == RankLine(item: .more(6), bytes: 180 * .megabyte, fraction: 1))
-        #expect(history.ranking.first?.fraction == 100.0 / 180.0)
+        #expect(history.ranking.rows.first?.fraction == 1)
+        #expect(history.ranking.rows.last?.fraction == 0.3)
+        #expect(history.ranking.restLine(w) == "5 more apps used 150 MB")
     }
 
     @Test func everyDayOfThePeriodIsListedEvenWithoutData() {
@@ -204,7 +260,7 @@ struct PlanHistoryTests {
         #expect(history.days.count == 18)
         #expect(history.days.filter { $0.bytes > 0 }.map(\.day) == [calendarDay("2026-11-20")])
         #expect(history.days.last == DayUsage(day: calendarDay("2026-12-01"), bytes: 0, isToday: true))
-        #expect(history.totalFigure(w) == "500 MB")
+        #expect(history.used == 500 * .megabyte)
     }
 
     @Test func todaysDayUsesTheLiveFigures() {
@@ -213,17 +269,18 @@ struct PlanHistoryTests {
             day: calendarDay("2026-12-01"), plan: sample.plan, history: stale, snapshot: sample.snapshot,
             now: sample.now, calendar: sample.utc)
         #expect(
-            today.ranking.map(\.item) == [
-                .app(sample.safari), .app(sample.xcode), .app(sample.mail), .app(sample.node), .macOS,
+            today.ranking.rows.map(\.item) == [
+                .app(sample.safari), .app(sample.xcode), .app(sample.mail), .macOS, .app(sample.node),
             ])
-        #expect(today.ranking.last?.bytes == 30 * .megabyte)
+        #expect(today.ranking.rows[3].bytes == 30 * .megabyte)
+        #expect(today.used == 600 * .megabyte)
         #expect(today.title(w) == "1 Dec")
         #expect(today.rankingTitle(w) == "Top apps on 1 Dec")
         #expect(today.hours.count == 24)
         let before = DayHistory(
             day: calendarDay("2026-11-28"), plan: sample.plan, history: stale, snapshot: sample.snapshot,
             now: sample.now, calendar: sample.utc)
-        #expect(before.ranking.map(\.item) == [.app(sample.slack)])
+        #expect(before.ranking.rows.map(\.item) == [.app(sample.slack)])
     }
 
     @Test func aDaysSummaryNamesItsRange() {
@@ -236,6 +293,62 @@ struct PlanHistoryTests {
         #expect(
             history.accessibilitySummary(w)
                 == "Data used per hour on 28 November. Between 0 megabytes and 300 megabytes an hour.")
+    }
+
+    @Test func theChartNamesEveryWeekTodayAndTheLastDay() {
+        let history = PlanHistory(
+            plan: sample.plan, period: period, history: stored, snapshot: nil, now: sample.now, calendar: sample.utc)
+        #expect(
+            history.labels(slot: 24.6, wording: w) == [
+                ChartLabel(index: 17, text: "Today", isToday: true), ChartLabel(index: 0, text: "14 Nov"),
+                ChartLabel(index: 29, text: "13 Dec"), ChartLabel(index: 7, text: "21 Nov"),
+                ChartLabel(index: 14, text: "28 Nov"),
+            ])
+        #expect(history.labels(slot: 70, wording: w).count == 19)
+    }
+
+    @Test func aLongPeriodNamesFewerDaysAndAOneDayPeriodOnlyToday() {
+        func labels(_ days: Int, _ start: String, slot: Double) -> [ChartLabel] {
+            let plan = Plan(name: "Box", size: .gigabyte, periodDays: days, startDay: calendarDay(start))
+            let history = PlanHistory(
+                plan: plan, period: plan.period(containing: sample.now, calendar: sample.utc), history: stored,
+                snapshot: nil, now: sample.now, calendar: sample.utc)
+            return history.labels(slot: slot, wording: w)
+        }
+        #expect(labels(365, "2026-01-01", slot: 2).map(\.index) == [334, 0, 364, 56, 112, 168, 224, 280])
+        #expect(labels(1, "2026-11-14", slot: 738) == [ChartLabel(index: 0, text: "Today", isToday: true)])
+    }
+
+    @Test func anOpenDayNamesEverySixthHourAcrossAClockChange() {
+        let paris = calendar("Europe/Paris")
+        let wording = Wording(locale: w.locale, timeZone: paris.timeZone)
+        let none = UsageHistory(hours: [], apps: [], firstHour: nil)
+        func labels(_ date: String) -> [ChartLabel] {
+            DayHistory(
+                day: calendarDay(date), plan: sample.plan, history: none, snapshot: nil,
+                now: day("2026-12-01 12:00", paris), calendar: paris
+            ).labels(calendar: paris, wording: wording)
+        }
+        #expect(labels("2026-11-28").last?.text == "18:00")
+        #expect(labels("2026-11-28").map(\.index) == [0, 6, 12, 18])
+        #expect(labels("2026-03-29").map(\.index) == [0, 5, 11, 17])
+        #expect(labels("2026-10-25").map(\.index) == [0, 7, 13, 19])
+    }
+
+    @Test func theBusiestHourIsTheFirstOfTheLargest() {
+        func busiest(_ used: [String: Bytes]) -> Int? {
+            let hours = used.map {
+                HourUsage(
+                    start: day("2026-11-28 \($0.key)", sample.utc), totals: UsageTotals(bytesIn: $0.value, bytesOut: 0))
+            }
+            return DayHistory(
+                day: calendarDay("2026-11-28"), plan: sample.plan,
+                history: UsageHistory(hours: hours, apps: [], firstHour: nil), snapshot: nil, now: sample.now,
+                calendar: sample.utc
+            ).busiest
+        }
+        #expect(busiest(["09:00": 40, "14:00": 90, "20:00": 90]) == 14)
+        #expect(busiest([:]) == nil)
     }
 
     @Test func rangesAreWrittenWithTo() {

@@ -62,14 +62,14 @@ public struct Wording: Sendable {
         count == 1 ? "1 day" : "\(count) days"
     }
 
-    /// The setup form's line under the plan fields.
-    public func setupSumLine(left: Bytes, days: Int, perDay: Bytes) -> String {
-        "\(bytes(left, rounding: .down)) left for \(dayCount(days)). About \(bytes(perDay, rounding: .down)) a day."
-    }
-
     /// "30 GB · renews 14 Dec", for a plan in a list of plans.
     public func planLine(_ plan: Plan, on now: Date) -> String {
         "\(bytes(plan.size)) · renews \(renewalDay(plan, on: now))"
+    }
+
+    /// "Renews 14 Dec", where the figures of the period can't be shown.
+    public func renewalLine(_ plan: Plan, on now: Date) -> String {
+        "Renews \(renewalDay(plan, on: now))"
     }
 
     /// "14 Dec", the day after the last day of the period that holds `now`.

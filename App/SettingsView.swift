@@ -1,3 +1,4 @@
+import LeashCore
 import SwiftUI
 
 /// The standard Settings window. Every control applies at once.
@@ -10,6 +11,11 @@ struct SettingsView: View {
         TabView(selection: $requests.settingsTab) {
             Tab("General", systemImage: "gearshape", value: WindowRequests.SettingsTab.general) {
                 GeneralSettingsView(control: control)
+            }
+            Tab(
+                "Appearance", image: MenuBarGlyph.counting.rawValue, value: WindowRequests.SettingsTab.appearance
+            ) {
+                AppearanceSettingsView(control: control)
             }
             Tab("Notifications", systemImage: "bell", value: WindowRequests.SettingsTab.notifications) {
                 NotificationsSettingsView(notifier: notifier)

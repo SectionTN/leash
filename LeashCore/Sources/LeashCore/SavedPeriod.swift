@@ -72,14 +72,20 @@ public struct PeriodQuery: Equatable, Sendable {
 public struct SavedPeriod: Equatable, Sendable {
     public let query: PeriodQuery
     fileprivate let before: Bytes
-    fileprivate let today: Bytes
+    /// The part of the total since midnight.
+    public let today: Bytes
 
     public func used(for plan: Plan) -> Bytes {
         plan.usedBeforeToday(counted: before, start: query.start).saturatingAdd(today)
     }
 
-    public func figure(for plan: Plan, wording: Wording) -> PlanFigure {
-        .period(used(for: plan), plan: plan, start: query.start, wording: wording)
+    /// The large figure of a plan the Mac isn't on, where nothing counts today.
+    public func figure(for plan: Plan, on now: Date, wording: Wording) -> PlanFigure {
+        let renewal = wording.renewalDay(plan, on: now)
+        return .period(
+            used(for: plan), plan: plan, start: query.start, renewal: renewal,
+            daysLeft: plan.daysLeft(on: now, calendar: wording.calendar),
+            lines: ["left of \(wording.bytes(plan.size))", "renews \(renewal)"], wording: wording)
     }
 
     public func correcting(

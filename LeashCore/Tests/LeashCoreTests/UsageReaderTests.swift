@@ -86,7 +86,6 @@ struct UsageReaderTests {
         #expect(export.csv.contains("\(date)T\(first),11,2,13\r\n"))
         #expect(export.csv.contains("\(date)T\(second),25,3,28\r\n"))
         #expect(export.csv.contains("\(date)T\(third),47,5,52\r\n"))
-        #expect(export.hours.allSatisfy { export.nearest(to: $0.start) == $0 })
     }
 
     @Test func aWriteInProgressNeitherBlocksNorShowsToTheReader() throws {

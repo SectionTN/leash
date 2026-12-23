@@ -29,23 +29,29 @@ struct MainView: View {
             )
             .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 300)
         } detail: {
-            VStack(spacing: 0) {
-                WindowBanners(control: control)
+            ScenePage { room in
                 if showsHistory, !plans.isEmpty {
-                    HistoryView(control: control, sidebarPlan: shown)
-                } else if let plan = plans.first(where: { $0.id == shown }) {
-                    PlanDetail(control: control, plan: plan, filter: $filter, search: $search) {
-                        sheet = .edit(plan.id)
-                    }
+                    HistoryView(control: control, sidebarPlan: shown, measures: .history(in: room))
                 } else {
-                    noPlans(offer)
+                    let plan = plans.first { $0.id == shown }
+                    VStack(spacing: 0) {
+                        PlanHero(control: control, plan: plan, measures: .plan(in: room))
+                        WindowWarnings(control: control)
+                        if let plan {
+                            PlanDetail(control: control, plan: plan, filter: $filter, search: $search) {
+                                sheet = .edit(plan.id)
+                            }
+                        } else {
+                            noPlans(offer)
+                        }
+                    }
                 }
             }
-            // Keep wrapping banners at the narrowest usable width during split view measurement.
             .frame(minWidth: AppsTable.minimumWidth)
             .navigationSplitViewColumnWidth(min: AppsTable.minimumWidth, ideal: AppsTable.minimumWidth)
         }
-        .frame(minWidth: 760, minHeight: 520)
+        // The toolbar adds 52 points, so the window is at least 760 by 520.
+        .frame(minWidth: 760, minHeight: 468)
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .edit(let plan): EditPlanSheet(control: control, plan: plan)

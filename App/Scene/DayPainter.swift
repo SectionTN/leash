@@ -13,34 +13,35 @@ struct DayPainter {
     private var pose: DogPose { DogPose(frame) }
 
     func paint(_ context: GraphicsContext) {
-        paintSun(context)
-        paintHills(context)
-        let ground = CGRect(x: 0, y: stage.ground, width: stage.size.width, height: style.band)
-        context.fill(Path(ground), with: .color(DayColour.ground))
+        var sky = context
+        sky.opacity = frame.sunlight
+        Self.paintSun(sky, on: stage, at: frame.sun)
+        Self.paintLand(context, on: stage)
         if showsDog {
             if day.isTied { paintLeash(context) }
             paintDog(context)
-            if let face = day.face { paintMeter(context, face: face) }
+            if let face = day.face { Self.paintMeter(context, on: stage, face: face) }
         }
         // The path comes last, so the dog's shadow stays on the grass.
         paintPath(context)
     }
 
-    private func paintSun(_ context: GraphicsContext) {
-        var sky = context
-        sky.opacity = frame.sunlight
-        let centre = CGPoint(
-            x: style.leading + stage.width * frame.sun, y: stage.ground - style.sunRise * sin(.pi * frame.sun))
+    /// `clock` is 0 at midnight and 1 at the next one.
+    static func paintSun(_ context: GraphicsContext, on stage: DayStage, at clock: Double) {
+        let style = stage.style
+        let centre = CGPoint(x: stage.size.width * clock, y: stage.ground - style.sunRise * sin(.pi * clock))
         let glow = style.sunRadius * 2.3
-        sky.fill(
+        context.fill(
             Path.circle(centre, radius: glow),
             with: .radialGradient(
                 Gradient(colors: [.white.opacity(0.3), .white.opacity(0)]), center: centre, startRadius: glow * 0.3,
                 endRadius: glow))
-        sky.dot(centre, radius: style.sunRadius, .white.opacity(0.42))
+        context.dot(centre, radius: style.sunRadius, .white.opacity(0.42))
     }
 
-    private func paintHills(_ context: GraphicsContext) {
+    /// The hills and the ground, which stay the same all day.
+    static func paintLand(_ context: GraphicsContext, on stage: DayStage) {
+        let style = stage.style
         /// A point at a part of the width and of the hills' height.
         func at(_ x: Double, _ y: Double) -> CGPoint {
             CGPoint(x: stage.size.width * x, y: stage.ground - style.hills * y)
@@ -61,16 +62,17 @@ struct DayPainter {
         }
         context.fill(far, with: .color(.white.opacity(0.16)))
         context.fill(near, with: .color(DayColour.ink.opacity(0.055)))
+        let ground = CGRect(x: 0, y: stage.ground, width: stage.size.width, height: style.band)
+        context.fill(Path(ground), with: .color(DayColour.ground))
     }
 
     /// A part with room shows its app's icon, which is why neither the path nor the list needs a colour key.
     private func paintPath(_ context: GraphicsContext) {
-        let segments = DayPath.segments(frame.parts, width: stage.width, smallest: style.icon + 8)
+        let segments = DayPath.segments(frame.parts, width: stage.size.width, smallest: style.icon + 8)
         for (index, segment) in segments.enumerated() {
             // The gap stands between two parts, so a full path reaches the edge.
             let gap = index < segments.count - 1 ? 2.0 : 0
-            let part = CGRect(
-                x: style.leading + segment.x, y: stage.ground, width: segment.width - gap, height: style.band)
+            let part = CGRect(x: segment.x, y: stage.ground, width: segment.width - gap, height: style.band)
             context.fill(Path(part), with: .color(segment.app == nil ? DayColour.rest : DayColour.part(index)))
             if let app = segment.app { paintLabel(context, app: app, bytes: segment.bytes, in: part) }
         }
@@ -141,11 +143,13 @@ struct DayPainter {
         return CGPoint(x: frame.x + along * style.scale, y: stage.ground + y * style.scale)
     }
 
-    private func paintMeter(_ context: GraphicsContext, face: MeterPainter.Face) {
+    /// The meter, with the knot of the leash on its post.
+    static func paintMeter(_ context: GraphicsContext, on stage: DayStage, face: MeterPainter.Face) {
+        let scale = stage.style.scale
         var meter = context.moved(stage.meterX, stage.ground)
-        meter.scaleBy(x: style.scale * 1.13, y: style.scale * 1.13)
+        meter.scaleBy(x: scale * 1.13, y: scale * 1.13)
         MeterPainter.paint(meter, face: face)
-        context.dot(CGPoint(x: stage.meterX, y: stage.knotY), radius: 9.4 * style.scale, .white)
+        context.dot(CGPoint(x: stage.meterX, y: stage.knotY), radius: 9.4 * scale, .white)
     }
 
     private func paintDog(_ context: GraphicsContext) {

@@ -244,7 +244,7 @@ public struct DogMotion: Sendable {
 }
 
 /// Eases values towards their targets with the same curve at 60 and 120 frames a second.
-private struct Ease {
+struct Ease {
     let step: TimeInterval
     /// A value has not arrived yet.
     private(set) var moves = false

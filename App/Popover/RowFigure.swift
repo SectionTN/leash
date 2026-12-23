@@ -8,7 +8,10 @@ struct RowFigure: View {
     var body: some View {
         let figure = ByteText.figure(bytes)
         HStack(alignment: .firstTextBaseline, spacing: 3) {
-            Text(figure.number).font(.system(size: 14, weight: .heavy, design: .rounded)).monospacedDigit()
+            Text(figure.number)
+                .font(.system(size: 14, weight: bytes == 0 ? .regular : .heavy, design: .rounded))
+                .foregroundStyle(bytes == 0 ? .secondary : .primary)
+                .monospacedDigit()
             Text(figure.unit).font(.callout).foregroundStyle(.secondary)
         }
         .fixedSize()

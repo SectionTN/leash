@@ -6,6 +6,7 @@ struct LeashApp: App {
 
     private var mainSize: CGSize {
         #if DEBUG
+            if let size = Demo.windowSize { return size }
             if Demo.isOn, CommandLine.arguments.contains("-LeashDemoLarge") {
                 return CGSize(width: 1280, height: 800)
             }

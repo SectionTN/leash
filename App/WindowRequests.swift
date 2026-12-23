@@ -2,7 +2,7 @@ import Observation
 
 @MainActor @Observable
 final class WindowRequests {
-    enum SettingsTab: Hashable { case general, notifications, setup }
+    enum SettingsTab: Hashable { case general, appearance, notifications, setup }
     var settingsTab: SettingsTab = .general
 
     enum Request: Equatable {
