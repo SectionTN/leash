@@ -84,8 +84,9 @@ struct DayCard: View {
             sentences(digest.leftLine(wording))
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(digest.gaugeAccessibility(wording))
-        .accessibilityValue(digest.note ?? "")
+        .accessibilityLabel(
+            [digest.gaugeAccessibility(wording), digest.note].compactMap(\.self).joined(separator: " ")
+        )
         .help(digest.helpTag(wording))
         if digest.countOnly {
             Button {
