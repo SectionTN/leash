@@ -9,8 +9,10 @@ struct PlanHero: View {
     let measures: WindowMeasures
     @Environment(\.openWindow) private var openWindow
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.controlActiveState) private var activity
 
     private var wording: Wording { .current }
+    private var playing: Bool { activity != .inactive }
 
     var body: some View {
         let notice = StateNotice(control: control) { WindowPresenter.show(.setup, using: openWindow) }
@@ -107,7 +109,8 @@ struct PlanHero: View {
                 Color.clear.frame(width: 0, height: measures.hero)
                 if let figure {
                     SceneFigure(
-                        figure: LargeFigure(left: figure.left, size: measures.number), lines: figure.lines,
+                        figure: LargeFigure(left: figure.left, size: measures.number, playing: playing),
+                        lines: figure.lines,
                         linesWidth: linesWrap ? 132 : .infinity
                     )
                     .standing(on: measures.baseline(of: measures.number), by: .lastTextBaseline)
@@ -132,7 +135,7 @@ struct PlanHero: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
             : AnyLayout(HStackLayout(alignment: .lastTextBaseline, spacing: 8))
         return layout {
-            LargeFigure(left: figure.left, size: measures.secondNumber).foregroundStyle(DayColour.ink)
+            LargeFigure(left: figure.left, size: measures.secondNumber, playing: playing).foregroundStyle(DayColour.ink)
             Text(figure.lines.joined(separator: " ")).sceneWords()
         }
         .spoken(figure.spoken, help: figure.help)

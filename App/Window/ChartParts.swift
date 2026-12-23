@@ -20,7 +20,7 @@ struct ChartStage: Equatable {
     func row(of count: Int) -> BarRow { BarRow(count: count, width: width, gap: 3, widest: 96) }
 
     /// The height of the part a pointer can use: the bars, the dog on them and the dates.
-    var reach: Double { tallest + 186 * dog }
+    var reach: Double { tallest + DogPainter.height * dog }
 }
 
 /// The bars of a chart. They rise from the ground when the chart opens.
@@ -35,6 +35,11 @@ struct ChartBars: View, Equatable {
     let bars: [Bar]
     let ground: Double
     let rises: Bool
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    nonisolated static func == (one: ChartBars, other: ChartBars) -> Bool {
+        one.row == other.row && one.bars == other.bars && one.ground == other.ground && one.rises == other.rises
+    }
 
     var body: some View {
         RisingCanvas(count: bars.count, rises: rises) { context, share in
@@ -53,13 +58,21 @@ struct ChartBars: View, Equatable {
         let shape = Path(
             roundedRect: CGRect(x: span.lowerBound, y: ground - height, width: width, height: height),
             cornerRadii: .init(topLeading: radius, topTrailing: radius))
+        // Increase Contrast sets the past days apart from today with an outline, where a bar is wide enough for one.
+        let isOutlined = contrast == .increased && bar.kind == .past && width > 6
         let colour: Color =
             switch bar.kind {
-            case .past: DayColour.ink.opacity(0.56)
+            case .past: DayColour.ink.opacity(isOutlined ? 0.35 : 0.56)
             case .marked: DayColour.ink
-            case .toCome: .white.opacity(0.26)
+            case .toCome: .white.opacity(contrast == .increased ? 0.5 : 0.26)
             }
         context.fill(shape, with: .color(colour))
+        if isOutlined {
+            var inside = context
+            inside.clip(to: shape)
+            // Half of the line falls outside the bar and is clipped.
+            inside.stroke(shape, with: .color(DayColour.ink), lineWidth: 3)
+        }
     }
 }
 
@@ -116,14 +129,20 @@ struct ChartDates: View, Equatable {
     let labels: [ChartLabel]
     let ground: Double
     let mood: DayMood
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    nonisolated static func == (one: ChartDates, other: ChartDates) -> Bool {
+        one.row == other.row && one.labels == other.labels && one.ground == other.ground && one.mood == other.mood
+    }
 
     var body: some View {
         Canvas { context, size in
+            let words = contrast == .increased ? DayColour.ink : DayColour.secondary(mood)
             var taken: [ClosedRange<Double>] = []
             for label in labels {
                 let text = context.resolve(
                     Text(label.text).font(.system(size: 12, weight: label.isToday ? .bold : .medium)).monospacedDigit()
-                        .foregroundStyle(label.isToday ? DayColour.ink : DayColour.secondary(mood)))
+                        .foregroundStyle(label.isToday ? DayColour.ink : words))
                 let half = text.measure(in: size).width / 2
                 let middle = min(size.width - 12 - half, max(16 + half, row.middle(of: label.index)))
                 let span = middle - half - 5...middle + half + 5

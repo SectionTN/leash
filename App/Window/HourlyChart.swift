@@ -13,7 +13,7 @@ struct HourlyChart: View {
     @Binding var position: HistoryPosition
     /// The hour chosen, which stays when the pointer leaves, so it can be opened with the button beside the figure.
     @Binding var hour: Int?
-    /// Where on the screen the pointer was last.
+    /// Where the pointer was in the chart, so one that rests over a new chart chooses no hour.
     @Binding var pointer: CGPoint?
     private let wording = Wording.current
 
@@ -67,16 +67,18 @@ struct HourlyChart: View {
         Color.clear
             .contentShape(.rect)
             .onContinuousHover { phase in
-                guard case .active(let point) = phase, NSEvent.mouseLocation != pointer else { return }
-                pointer = NSEvent.mouseLocation
+                guard case .active(let point) = phase, point != pointer else { return }
+                pointer = point
                 hour = line.nearest(to: point.x / row.slot)
             }
-            .onTapGesture { point in line.nearest(to: point.x / row.slot).map(open) }
+            .onTapGesture { point in
+                if let index = line.nearest(to: point.x / row.slot) { open(index, byPointer: true) }
+            }
             .focusable()
             .onKeyPress(.leftArrow) { move(to: index - 1) }
             .onKeyPress(.rightArrow) { move(to: index + 1) }
             .onKeyPress(keys: [.return, .space], phases: .down) { _ in
-                open(index)
+                open(index, byPointer: false)
                 return .handled
             }
             .accessibilityElement()
@@ -85,7 +87,7 @@ struct HourlyChart: View {
             .accessibilityAdjustableAction { direction in
                 _ = move(to: direction == .increment ? index + 1 : index - 1)
             }
-            .accessibilityAction { open(index) }
+            .accessibilityAction { open(index, byPointer: false) }
             .padding(.top, stage.ground - stage.reach)
     }
 
@@ -94,8 +96,9 @@ struct HourlyChart: View {
         return .handled
     }
 
-    private func open(_ index: Int) {
-        position.open(CalendarDay(line.points[index].hour.start, calendar: .leash), in: history.days)
+    private func open(_ index: Int, byPointer: Bool) {
+        let day = CalendarDay(line.points[index].hour.start, calendar: .leash)
+        position.open(day, in: history.days, byPointer: byPointer)
     }
 
     private func summary(of index: Int) -> String {

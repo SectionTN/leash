@@ -21,16 +21,22 @@ struct HistoryRanking: View {
                         Text(title).font(.system(size: 14, weight: .bold)).fixedSize()
                             .accessibilityAddTraits(.isHeader)
                     }
-                    Spacer(minLength: 0)
-                    VStack(alignment: .trailing, spacing: 2) {
-                        ForEach(notes) { note in
-                            Text(note.text).accessibilityLabel(note.spoken ?? note.text)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 4) {
+                            ForEach(notes) { note in
+                                if note.id != notes.first?.id { Text("·").accessibilityHidden(true) }
+                                words(of: note)
+                            }
                         }
+                        VStack(alignment: .trailing, spacing: 2) {
+                            ForEach(notes) { words(of: $0) }
+                        }
+                        .multilineTextAlignment(.trailing)
+                        .fixedSize(horizontal: false, vertical: true)
                     }
                     .font(.system(size: 12)).monospacedDigit()
                     .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.trailing)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 30), count: 3), spacing: 20) {
                     ForEach(ranking.rows) { RankCell(row: $0) }
@@ -39,6 +45,10 @@ struct HistoryRanking: View {
             .padding(.horizontal, 22)
             .padding(.vertical, 15)
         }
+    }
+
+    private func words(of note: Note) -> some View {
+        Text(note.text).accessibilityLabel(note.spoken ?? note.text)
     }
 }
 

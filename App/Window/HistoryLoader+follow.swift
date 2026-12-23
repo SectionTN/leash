@@ -2,9 +2,8 @@ import LeashCore
 
 extension HistoryLoader {
     /// Reads the saved hours of a query, then again for as long as they can change and the window is in front.
-    /// A window in the background keeps the hours it has, and reads them once when it has none.
     func follow(_ query: HistoryQuery, control: FilterControl, inFront: Bool) async {
-        guard query.reachable != nil, inFront || state(for: query.request) == .loading else { return }
+        guard query.reachable != nil, needsRead(query.request, inFront: inFront) else { return }
         var firstRead = true
         repeat {
             await load(query) {

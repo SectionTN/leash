@@ -51,8 +51,7 @@ struct DayStage: Equatable {
     }
 }
 
-/// The measures of the main window, from its height, so the scene never takes the room of the apps.
-/// Only the numbers also follow the width, since a tall window can be too narrow for them.
+/// The measures of the main window, from its height. A tall window can be narrow, so the numbers also follow the width.
 struct WindowMeasures {
     /// Too low for the bars of the period.
     let isSmall: Bool
@@ -85,7 +84,7 @@ struct WindowMeasures {
     /// The size of the dog on the bars of History.
     var chartDog: Double { isSmall ? 0.36 : 0.42 }
     /// The height of the tallest bar of History, which leaves room for the dog on top of it.
-    var tallestBar: Double { free - 186 * chartDog - 4 }
+    var tallestBar: Double { free - DogPainter.height * chartDog - 4 }
 
     /// The list under the chart keeps two rows of apps, or one in a small window.
     static func history(in room: PageRoom) -> WindowMeasures {

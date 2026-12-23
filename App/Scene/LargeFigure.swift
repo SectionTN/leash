@@ -8,9 +8,11 @@ struct LargeFigure: View {
     let bytes: Bytes
     let size: Double
     var rolls: Double = 0.75
+    /// False while the window is in the background, so nothing moves there.
+    var playing = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var still: Bool { reduceMotion || !DogSettings.shared.walks }
+    private var still: Bool { reduceMotion || !playing || !DogSettings.shared.walks }
 
     var body: some View {
         Text(text)
@@ -22,8 +24,8 @@ struct LargeFigure: View {
 
 extension LargeFigure {
     /// What is left, rounded down.
-    init(left bytes: Bytes, size: Double) {
-        self.init(text: Wording.current.bytes(bytes, rounding: .down), bytes: bytes, size: size)
+    init(left bytes: Bytes, size: Double, playing: Bool = true) {
+        self.init(text: Wording.current.bytes(bytes, rounding: .down), bytes: bytes, size: size, playing: playing)
     }
 }
 

@@ -77,6 +77,23 @@ struct HistoryLoaderTests {
     }
 
     @MainActor
+    @Test func aBackgroundWindowReadsUntilItHasTheHours() async {
+        let loader = HistoryLoader()
+        let request = HistoryPosition().request(plan: sample.plan, now: sample.now, calendar: sample.utc)
+        func query(reachable: Bool) -> HistoryQuery {
+            loader.query(request, reachable: reachable, snapshot: sample.snapshot, now: sample.now, retry: 0)
+        }
+        #expect(loader.needsRead(request, inFront: false))
+        await loader.load(query(reachable: false)) { .failure(.unreachable) }
+        #expect(loader.state(for: request) == .failed(.unreachable))
+        #expect(query(reachable: false) != query(reachable: true))
+        #expect(loader.needsRead(request, inFront: false))
+        await loader.load(query(reachable: true)) { .success(UsageHistory(hours: [], apps: [], firstHour: nil)) }
+        #expect(!loader.needsRead(request, inFront: false))
+        #expect(loader.needsRead(request, inFront: true))
+    }
+
+    @MainActor
     @Test func onlyTheCurrentRangeWaitsForAHealthyStoreToFinishWriting() {
         let loader = HistoryLoader()
         let position = HistoryPosition()

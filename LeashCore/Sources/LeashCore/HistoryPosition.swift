@@ -7,7 +7,7 @@ public struct HistoryPosition: Equatable, Sendable {
     private var anchor: CalendarDay?
     public private(set) var highlighted: CalendarDay?
     public private(set) var openDay: CalendarDay?
-    /// The pointer chose the highlighted day, so it goes when the pointer leaves the chart.
+    /// The pointer chose or opened the highlighted day, so it goes when the pointer leaves the chart.
     private var isPointed = false
 
     public init() {}
@@ -47,6 +47,11 @@ public struct HistoryPosition: Equatable, Sendable {
         isPointed = highlighted != nil
     }
 
+    /// Only a day of the pointer goes with it. The keyboard's stays.
+    public mutating func pointerLeft() {
+        if isPointed { point(at: nil, in: []) }
+    }
+
     public mutating func move(_ direction: Direction, in days: [DayUsage]) {
         isPointed = false
         guard let index = days.firstIndex(where: { $0.day == highlighted }) else {
@@ -57,14 +62,15 @@ public struct HistoryPosition: Equatable, Sendable {
         if days.indices.contains(next) { highlighted = days[next].day }
     }
 
-    public mutating func open(_ day: CalendarDay, in days: [DayUsage]) {
+    public mutating func open(_ day: CalendarDay, in days: [DayUsage], byPointer: Bool) {
         guard days.contains(where: { $0.day == day }) else { return }
+        isPointed = byPointer
         highlighted = day
         openDay = day
     }
 
     public mutating func close() {
         openDay = nil
-        if isPointed { point(at: nil, in: []) }
+        pointerLeft()
     }
 }

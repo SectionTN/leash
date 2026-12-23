@@ -92,6 +92,12 @@ public final class HistoryLoader {
         return .loading
     }
 
+    /// A window in the background keeps the hours it has. Without them it reads, also after a failure.
+    public func needsRead(_ request: HistoryRequest, inFront: Bool) -> Bool {
+        if case .loaded = state(for: request) { return inFront }
+        return true
+    }
+
     public func load(
         _ query: HistoryQuery, calendar: Calendar = .leash,
         fetch: @MainActor () async -> Result<UsageHistory, HistoryFailure>

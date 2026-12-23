@@ -40,6 +40,8 @@ struct HistoryTimeline: View {
                     ranking(page)
                 }
             }
+            // Another period or an open day starts at the top of its list.
+            .id(request)
         }
         .navigationTitle(position.openDay.map(wording.day) ?? "History")
         .toolbar {
@@ -113,9 +115,9 @@ struct HistoryTimeline: View {
             if !history.isEmpty {
                 HistoryRanking(
                     title: history.rankingTitle, ranking: history.ranking,
-                    notes: (isHourly
-                        ? [.init(text: "Saved hourly traffic excludes carrier corrections.")]
-                        : rest(history.ranking)) + correction(history))
+                    notes: rest(history.ranking)
+                        + (isHourly ? [.init(text: "Saved hourly traffic excludes carrier corrections.")] : [])
+                        + correction(history))
             }
         }
     }

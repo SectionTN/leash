@@ -27,6 +27,7 @@ struct HistoryHero: View {
     @Environment(\.openSettings) private var openSettings
     @Environment(\.openWindow) private var openWindow
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.controlActiveState) private var activity
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var wording: Wording { .current }
@@ -133,7 +134,8 @@ struct HistoryHero: View {
                 headline(HistoryHeadline(hour: hour, wording: wording)) { place in
                     if place == .beside {
                         Button {
-                            position.open(CalendarDay(hour.start, calendar: .leash), in: history.days)
+                            position.open(
+                                CalendarDay(hour.start, calendar: .leash), in: history.days, byPointer: true)
                         } label: {
                             Text("Show Day").fontWeight(.semibold).padding(.horizontal, 13).frame(height: 28)
                                 .onCard(in: Capsule())
@@ -166,7 +168,8 @@ struct HistoryHero: View {
                 HStack(alignment: .lastTextBaseline, spacing: 16) {
                     SceneFigure(
                         figure: LargeFigure(
-                            text: headline.figure, bytes: headline.bytes, size: measures.number, rolls: 0.35),
+                            text: headline.figure, bytes: headline.bytes, size: measures.number, rolls: 0.35,
+                            playing: activity != .inactive),
                         lines: headline.lines, linesWidth: linesWrap ? 160 : .infinity
                     )
                     .spoken(headline.spoken)

@@ -10,8 +10,7 @@ struct PageRoom {
     let toolbar: Double
 }
 
-/// A page with a scene at its top. On macOS 26 the scene runs on behind the toolbar and the sidebar.
-/// Before that it starts under a standard toolbar and ends at the sidebar.
+/// A page with a scene at its top. From macOS 26 the scene runs on behind the toolbar and the sidebar.
 struct ScenePage<Content: View>: View {
     @ViewBuilder let content: (PageRoom) -> Content
 

@@ -10,7 +10,7 @@ struct HistoryChart: View {
     /// Whether the bars rise when the chart opens.
     let rises: Bool
     @Binding var position: HistoryPosition
-    /// Where on the screen the pointer was last.
+    /// Where the pointer was in the chart, so one that rests over a new chart leaves the keyboard's day alone.
     @Binding var pointer: CGPoint?
     private let wording = Wording.current
 
@@ -65,16 +65,16 @@ struct HistoryChart: View {
         return Color.clear
             .contentShape(.rect)
             .onContinuousHover { phase in
-                // A chart that comes or goes under a resting pointer leaves the day of the keyboard alone.
-                guard NSEvent.mouseLocation != pointer else { return }
-                pointer = NSEvent.mouseLocation
                 switch phase {
-                case .active(let point): position.point(at: day(at: point.x), in: history.days)
-                case .ended: position.point(at: nil, in: history.days)
+                case .active(let point):
+                    guard point != pointer else { return }
+                    pointer = point
+                    position.point(at: day(at: point.x), in: history.days)
+                case .ended: position.pointerLeft()
                 }
             }
             .onTapGesture { point in
-                if let day = day(at: point.x) { position.open(day, in: history.days) }
+                if let day = day(at: point.x) { position.open(day, in: history.days, byPointer: true) }
             }
             .focusable()
             .onKeyPress(.leftArrow) { move(.earlier) }
@@ -108,7 +108,7 @@ struct HistoryChart: View {
     }
 
     private func openSelection() {
-        if let day = selected ?? history.days.last { position.open(day.day, in: history.days) }
+        if let day = selected ?? history.days.last { position.open(day.day, in: history.days, byPointer: false) }
     }
 
     private func selectionText(_ wording: Wording) -> String {

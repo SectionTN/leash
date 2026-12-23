@@ -32,9 +32,9 @@ struct HistoryPositionTests {
         position.move(.later, in: bars)
         position.move(.later, in: bars)
         #expect(position.highlighted == dates.last)
-        position.open(calendarDay("2026-12-02"), in: bars)
+        position.open(calendarDay("2026-12-02"), in: bars, byPointer: false)
         #expect(position.openDay == nil)
-        position.open(dates[0], in: bars)
+        position.open(dates[0], in: bars, byPointer: false)
         #expect(position.openDay == dates.first)
         position.close()
         #expect(position.openDay == nil)
@@ -52,7 +52,7 @@ struct HistoryPositionTests {
         position.point(at: calendarDay("2026-12-02"), in: bars)
         #expect(position.highlighted == nil)
         position.point(at: bars[1].day, in: bars)
-        position.point(at: nil, in: bars)
+        position.pointerLeft()
         #expect(position.highlighted == nil)
     }
 
@@ -60,26 +60,42 @@ struct HistoryPositionTests {
         var position = HistoryPosition()
         let bars = ["2026-11-30", "2026-12-01"].map { DayUsage(day: calendarDay($0), bytes: 0, isToday: false) }
         position.move(.earlier, in: bars)
-        position.open(bars[1].day, in: bars)
+        position.pointerLeft()
+        #expect(position.highlighted == bars[1].day)
+        position.open(bars[1].day, in: bars, byPointer: false)
+        // The chart goes away under a resting pointer, which reads as a pointer that left.
+        position.pointerLeft()
         position.close()
         #expect(position.highlighted == bars[1].day)
         position.point(at: bars[0].day, in: bars)
         #expect(position.highlighted == bars[0].day)
         position.move(.later, in: bars)
         #expect(position.highlighted == bars[1].day)
-        position.open(bars[1].day, in: bars)
+        position.open(bars[1].day, in: bars, byPointer: false)
         position.close()
         #expect(position.highlighted == bars[1].day)
     }
 
-    @Test func aDayOpenedWithThePointerReturnsToThePeriod() {
+    /// The hours open a day without pointing at it first, and so does a click after the keyboard chose another day.
+    @Test(arguments: [false, true])
+    func aDayOpenedWithThePointerReturnsToThePeriod(afterTheKeyboard: Bool) {
+        var position = HistoryPosition()
+        let bars = ["2026-11-30", "2026-12-01"].map { DayUsage(day: calendarDay($0), bytes: 0, isToday: false) }
+        if afterTheKeyboard { position.move(.earlier, in: bars) }
+        position.open(bars[0].day, in: bars, byPointer: true)
+        #expect(position.openDay == bars[0].day)
+        position.close()
+        #expect(position.openDay == nil)
+        #expect(position.highlighted == nil)
+    }
+
+    @Test func aDayPointedAtAndOpenedWithTheKeyboardStaysSelected() {
         var position = HistoryPosition()
         let bars = ["2026-11-30", "2026-12-01"].map { DayUsage(day: calendarDay($0), bytes: 0, isToday: false) }
         position.point(at: bars[0].day, in: bars)
-        position.open(bars[0].day, in: bars)
-        #expect(position.openDay == bars[0].day)
+        position.open(bars[0].day, in: bars, byPointer: false)
         position.close()
-        #expect(position.highlighted == nil)
+        #expect(position.highlighted == bars[0].day)
     }
 
     @Test func anOpenDayUsesItsOwnRangeAcrossAClockChangeAndRenewal() throws {
@@ -88,7 +104,7 @@ struct HistoryPositionTests {
         let sunday = calendarDay("2026-11-01")
         let plan = Plan(name: "Mobile", size: .gigabyte, periodDays: 2, startDay: calendarDay("2026-10-31"))
         var position = HistoryPosition()
-        position.open(sunday, in: [DayUsage(day: sunday, bytes: 0, isToday: true)])
+        position.open(sunday, in: [DayUsage(day: sunday, bytes: 0, isToday: true)], byPointer: true)
         let monday = day("2026-11-02", calendar)
         let request = position.request(plan: plan, now: monday, calendar: calendar)
         #expect(request.planID == plan.id)
