@@ -47,7 +47,12 @@ struct PlanHero: View {
 
     private func picture(notice: StateNotice?, digest: PlanDigest?) -> DayPicture {
         let clock = DayClock.fraction(of: control.now, calendar: .leash)
-        if notice == nil, let digest { return LeashStatus.onPlan(digest).picture(at: clock) }
+        if notice == nil, let digest {
+            var day = LeashStatus.onPlan(digest).picture(at: clock)
+            // The waves of a new app would cross the bars of the period.
+            day.asks = false
+            return day
+        }
         if notice != nil || plan == nil || control.reachable == nil {
             return control.status.picture(at: clock, before: digest)
         }
