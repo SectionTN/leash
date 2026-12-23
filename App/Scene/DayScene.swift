@@ -17,9 +17,7 @@ struct DayStage: Equatable {
         var sunRise = 104.0
         var sunRadius = 28.0
         var hills = 94.0
-        /// Where the day starts. The rest of the scene runs on under a sidebar.
-        var leading = 0.0
-        /// From the start of the day to the meter. A dog without a day to walk rests right of it.
+        /// From the left edge to the meter. A dog without a day to walk rests right of it.
         var meter = 35.1
 
         /// The strip over a state without a plan, 368 by 150.
@@ -31,9 +29,7 @@ struct DayStage: Equatable {
     var style = Style()
 
     var ground: Double { size.height - style.band }
-    /// The width of a whole day.
-    var width: Double { max(0, size.width - style.leading) }
-    var meterX: Double { style.leading + style.meter }
+    var meterX: Double { style.meter }
     /// Where the leash is tied to the meter.
     var knotY: Double { ground - 64 * style.scale }
     /// The dog's back legs with nothing used.
@@ -45,7 +41,8 @@ struct DayStage: Equatable {
         // The middle of the room beside the meter, less the way from the back legs to the middle of the dog.
         let middle = (meterX + size.width) / 2
         return DogTrack(
-            start: start, end: end, sit: middle - 55 * style.scale, stand: middle - 90 * style.scale, width: width)
+            start: start, end: end, sit: middle - 55 * style.scale, stand: middle - 90 * style.scale,
+            width: size.width)
     }
 
     var leashLength: Double {
@@ -56,6 +53,8 @@ struct DayStage: Equatable {
 
 /// The measures of the main window, all from its height, so the scene never takes the room of the apps.
 struct WindowMeasures {
+    /// Too low for the bars of the period.
+    let isSmall: Bool
     /// Height of the scene.
     let hero: Double
     /// Size of the big number.
@@ -68,7 +67,8 @@ struct WindowMeasures {
         let small = isSmall(height)
         let hero = (height * 0.44).rounded()
         return WindowMeasures(
-            hero: hero, number: (hero * (small ? 0.28 : 0.3)).rounded(), top: small ? 60 : 64, band: small ? 32 : 38,
+            isSmall: small, hero: hero, number: (hero * (small ? 0.28 : 0.3)).rounded(), top: small ? 60 : 64,
+            band: small ? 32 : 38,
             icon: small ? 20 : 24)
     }
 
@@ -76,12 +76,14 @@ struct WindowMeasures {
     static func history(height: Double) -> WindowMeasures {
         let small = isSmall(height)
         return WindowMeasures(
-            hero: height - (small ? 126 : 206), number: small ? 56 : 84, top: small ? 60 : 64, band: 30, icon: 0)
+            isSmall: small, hero: height - (small ? 126 : 206), number: small ? 56 : 84, top: small ? 60 : 64, band: 30,
+            icon: 0)
     }
 
     private static func isSmall(_ height: Double) -> Bool { height < 600 }
 
-    private init(hero: Double, number: Double, top: Double, band: Double, icon: Double) {
+    private init(isSmall: Bool, hero: Double, number: Double, top: Double, band: Double, icon: Double) {
+        self.isSmall = isSmall
         self.hero = hero
         self.number = number
         self.top = top
@@ -93,6 +95,14 @@ struct WindowMeasures {
         style = DayStage.Style(
             scale: scale, band: band, icon: icon, labels: true, sunRise: free - sunRadius - 5, sunRadius: sunRadius,
             hills: free * 0.62, meter: 30 + 22 * scale)
+    }
+
+    /// The same scene with the dog and its meter past `share` of the width, right of the words.
+    func style(past share: Double, of width: Double, scaled scale: Double = 1) -> DayStage.Style {
+        var moved = style
+        moved.scale *= scale
+        moved.meter = max(moved.meter, width * share)
+        return moved
     }
 }
 

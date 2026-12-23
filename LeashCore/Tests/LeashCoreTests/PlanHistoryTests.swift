@@ -42,6 +42,7 @@ struct PlanHistoryTests {
         #expect(history.title(w) == "14 Nov to 13 Dec")
         #expect(history.totalLine(w) == "17.6 GB of 30 GB used · 12.4 GB left · 13 days left")
         #expect(history.days.count == 18)
+        #expect(history.daysToCome == 12)
         #expect(history.days.last == DayUsage(day: calendarDay("2026-12-01"), bytes: 600 * .megabyte, isToday: true))
         #expect(history.evenPace == .gigabyte)
         #expect(history.paceLine(w) == "The dashed line marks 1 GB a day · 600 MB today")

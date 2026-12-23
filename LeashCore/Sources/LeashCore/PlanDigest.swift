@@ -135,18 +135,32 @@ public struct PlanDigest: Equatable, Sendable {
 
     /// Why no app is blocked on a count-only day, or why apps are stopped on a used-up one.
     public var note: String? {
-        if countOnly { return "Just counting, no app is blocked." }
-        return isOver ? "Apps are stopped until midnight. Always Allowed apps still work." : nil
+        if countOnly { return Self.countingNote }
+        return isOver ? Self.stoppedNotes.joined(separator: " ") : nil
     }
+
+    private static let countingNote = "Just counting, no app is blocked."
+    private static let stoppedNotes = ["Apps are stopped until midnight.", "Always Allowed apps still work."]
 
     /// "left of 1 GB until midnight", with the big figure of what's left today.
     public func leftLine(_ wording: Wording) -> String {
-        guard let note else { return "left of \(wording.bytes(limit)) until midnight" }
-        return countOnly ? "left of \(wording.bytes(limit)). \(note)" : note
+        leftLines(wording).joined(separator: " ")
+    }
+
+    /// The same words in two rows, for a place beside the figure.
+    func leftLines(_ wording: Wording) -> [String] {
+        let left = "left of \(wording.bytes(limit))"
+        if countOnly { return [left + ".", Self.countingNote] }
+        return isOver ? Self.stoppedNotes : [left, "until midnight"]
     }
 
     public func usedLine(_ wording: Wording) -> String {
         "\(wording.used(used, of: limit)) used"
+    }
+
+    /// The day a pause leaves on the path. A pause can pass midnight, and then its data isn't today's.
+    public func beforePauseLine(_ wording: Wording, isToday: Bool) -> String {
+        "Before the pause: \(usedLine(wording))\(isToday ? " today" : "")."
     }
 
     /// How the day's allowance was worked out, for the gauge's help tag. Nil without the period figures.

@@ -41,6 +41,12 @@ struct WordingTests {
         #expect(try #require(sample.digest(nil, configuration)).headerLine(w) == "Wi\u{2011}Fi · renews 14 Dec")
     }
 
+    @Test func aPauseSaysWhatWasUsedBeforeIt() throws {
+        let digest = try #require(sample.digest())
+        #expect(digest.beforePauseLine(w, isToday: true) == "Before the pause: 600 MB of 1 GB used today.")
+        #expect(digest.beforePauseLine(w, isToday: false) == "Before the pause: 600 MB of 1 GB used.")
+    }
+
     @Test func leftLineSaysHowLongTheDataLasts() throws {
         #expect(try #require(sample.digest()).leftLine(w) == "left of 1 GB until midnight")
         var snapshot = sample.snapshot

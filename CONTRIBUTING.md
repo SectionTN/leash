@@ -13,20 +13,21 @@ The build checks the sample usage totals and creates `build/Leash Preview.app`. 
 
 ## Check the plan window
 
-Quit any running copy of Leash Preview. Start the smaller window in Dark Mode and keep its process ID in the same terminal.
+Quit any running copy of Leash Preview. Start the smaller window in Dark Mode and keep its process ID in the same terminal. The preview reopens at the size you left it, so the first command clears that size.
 
 ```sh
+defaults delete me.sectiontn.leash.preview "NSWindow Frame main"
 "build/Leash Preview.app/Contents/MacOS/Leash" -LeashDemoScreen other -LeashDemoSmall -LeashDemoDark &
 previewPID=$!
 ```
 
-Wait for **Home router** to appear. Keep the sidebar visible and close any sheets. The [layout check](scripts/check-preview-layout.swift) needs Accessibility permission for your terminal. It reads the preview window without taking screenshots or sending input.
+Wait for **Home router** to appear and close any sheets. The [layout check](scripts/check-preview-layout.swift) needs Accessibility permission for your terminal. It reads the preview window without taking screenshots or sending input.
 
 ```sh
-swift scripts/check-preview-layout.swift "$previewPID"
+swift scripts/check-preview-layout.swift "$previewPID" 760x520
 ```
 
-Select **iPhone hotspot** and run the check again. It checks that the plan names, usage figures, column headers and app count fit below the toolbar. Check the sort arrows and long names by eye.
+The last argument is the size the window has to have, and you can leave it out. Select **iPhone hotspot** and run the check again. It checks that the scene fills the top of the window, that its figures fit below the toolbar without covering each other, and that the filters, column headers and app count fit under it. Hide the sidebar and add `nosidebar` to check the wider page. Check the sort arrows and long names by eye.
 
 Quit the preview and open a saved plan with Leash off.
 
@@ -35,7 +36,7 @@ Quit the preview and open a saved plan with Leash off.
 previewPID=$!
 ```
 
-Wait for **Leash is off**. Run the check at the smallest window size and again after widening the window. The banner and **Turn On Leash** must stay below the toolbar. The sidebar and app count must fit inside the window.
+Wait for **Leash is off**. Run the check at the smallest window size and again after widening the window. The title, its sentence and **Turn On Leash** must stay on the scene, below the toolbar. The sidebar and app count must fit inside the window.
 
 ```sh
 swift scripts/check-preview-layout.swift "$previewPID" off
@@ -43,7 +44,7 @@ swift scripts/check-preview-layout.swift "$previewPID" off
 
 Quit the preview between launches. Use `-LeashDemoLight` for light mode or omit the appearance option to follow macOS. Other values for `-LeashDemoScreen` include `setup`, `plans`, `edit`, `add`, `history`, `hours`, `settings` and `notifications`.
 
-Add `-LeashDemoState` to choose how the sample day stands. Without it the preview shows `room`, a day with data left, or `off` with `-LeashDemoScreen off`. The other values are `low`, `spent`, `over`, `paused`, `countOnly`, `firstUse`, `noPlan`, `offline`, `off`, `unreachable` and `setupNeeded`.
+Add `-LeashDemoState` to choose how the sample day stands. Without it the preview shows `room`, a day with data left, or `off` with `-LeashDemoScreen off`. The other values are `low`, `spent`, `over`, `paused`, `countOnly`, `firstUse`, `long`, `noPlan`, `offline`, `off`, `unreachable` and `setupNeeded`. `long` has a long plan name and the longest figures.
 
 Add `-LeashDemoRoom` with a height in points to see the popover as on a smaller screen. `525` is the room on a screen 665 points tall and `660` on one of 800. Content that needs more scrolls, and the buttons under it stay in place.
 

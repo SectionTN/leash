@@ -172,14 +172,15 @@ struct AppsTable: View {
 
     // MARK: Columns
 
+    /// The ideal widths fit the narrowest table with these columns, since a table never shrinks them once it shows.
     @TableColumnBuilder<AppRowItem, AppComparator>
     private func columns(compact: Bool) -> some TableColumnContent<AppRowItem, AppComparator> {
         TableColumn("App", sortUsing: AppComparator(key: .name)) { item in appCell(item, compact: compact) }
-            .width(min: 150, ideal: compact ? 150 : 225)
+            .width(min: 150, ideal: compact ? 150 : 170)
         TableColumn("State", sortUsing: AppComparator(key: .state)) { item in stateCell(item) }
-            .width(min: 132, ideal: compact ? 132 : 140, max: 190)
+            .width(min: 132, ideal: 132, max: 190)
         TableColumn("Daily limit", sortUsing: AppComparator(key: .limit)) { item in limitCell(item) }
-            .width(min: 98, ideal: compact ? 98 : 104, max: 140)
+            .width(min: 98, ideal: 98, max: 140)
         // The first click on Today or Status puts the most first.
         if apps.today != nil {
             TableColumn("Today", sortUsing: AppComparator(key: .today, order: .reverse)) { item in todayCell(item) }
@@ -189,17 +190,18 @@ struct AppsTable: View {
                 TableColumn("Status", sortUsing: AppComparator(key: .status, order: .reverse)) { item in
                     statusCell(item)
                 }
-                .width(min: 146, ideal: 180)
+                .width(min: 146, ideal: 146)
             }
         }
     }
 
     /// The first cell speaks for the whole row: the app, today's use, its state and what happened to it.
     private func appCell(_ item: AppRowItem, compact: Bool) -> some View {
-        HStack(spacing: 10) {
-            Image(nsImage: item.icon).resizable().frame(width: 24, height: 24)
+        HStack(spacing: 7) {
+            // The images macOS gives have an empty margin, so this one looks 26 points wide.
+            Image(nsImage: item.icon).resizable().frame(width: 32, height: 32)
             VStack(alignment: .leading, spacing: 1) {
-                Text(item.name).fontWeight(.medium).lineLimit(1).help(item.name)
+                Text(item.name).fontWeight(.semibold).lineLimit(1).help(item.name)
                 let status = compact ? item.line?.status(over: over, wording: wording, compact: true) : nil
                 Text(status ?? item.detail)
                     .font(.callout)
@@ -209,7 +211,6 @@ struct AppsTable: View {
                     .help(compact ? item.line?.status(over: over, wording: wording) ?? item.detail : item.detail)
             }
         }
-        .padding(.vertical, 2)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(rowLabel(item))
     }
@@ -224,7 +225,6 @@ struct AppsTable: View {
                     onLimit: { askLimit(for: [line.app]) },
                     onTopUp: isCurrent ? { addData(to: line.app) } : nil
                 )
-                .controlSize(.small)
                 .accessibilityLabel(line.stateAccessibilityLabel(name: item.name))
             } else if line.app != .other, let state = line.rule?.state {
                 // What macOS needs shows its state and offers no way to change it.
@@ -256,9 +256,9 @@ struct AppsTable: View {
     }
 
     private func todayCell(_ item: AppRowItem) -> some View {
-        Text(wording.bytes(item.today))
-            .monospacedDigit()
+        RowFigure(bytes: item.today)
             .frame(maxWidth: .infinity, alignment: .trailing)
+            .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(wording.forVoiceOver.bytes(item.today)) today")
     }
 

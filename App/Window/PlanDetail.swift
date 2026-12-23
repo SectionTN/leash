@@ -1,7 +1,7 @@
 import LeashCore
 import SwiftUI
 
-/// One plan in the window: its numbers, the filter over its apps, the apps, and the toolbar that acts on the plan.
+/// One plan in the window: the filter over its apps, the apps, and the toolbar that acts on the plan.
 struct PlanDetail: View {
     let control: FilterControl
     let plan: Plan
@@ -20,23 +20,17 @@ struct PlanDetail: View {
             snapshot: control.reachable == true ? control.snapshot : nil, now: control.now, calendar: .leash)
         let digest = isCurrent ? control.lastDigest : nil
         VStack(alignment: .leading, spacing: 0) {
-            PeriodReader(control: control, plan: plan) { reading in
-                NumbersStrip(
-                    digest: digest, plan: plan, reading: reading,
-                    renewal: wording.renewalFigure(plan, on: control.now), note: note)
-            }
-            .padding(.horizontal, 18)
-            .padding(.top, 12)
-            .padding(.bottom, 14)
             if let note = digest?.newAppsLine {
                 Text(note).font(.callout).foregroundStyle(.secondary)
-                    .padding(.horizontal, 18).padding(.bottom, 8)
+                    .padding(.horizontal, 18).padding(.top, 12)
             }
             ViewThatFits(in: .horizontal) {
                 filters(apps).pickerStyle(.segmented).labelsHidden().fixedSize()
                 filters(apps).pickerStyle(.menu).fixedSize()
             }
+            .controlSize(.large)
             .padding(.horizontal, 18)
+            .padding(.top, 11)
             .padding(.bottom, 10)
             if control.reachable == nil {
                 LoadingApps()
@@ -51,11 +45,13 @@ struct PlanDetail: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button(AddDataAmount.title) { Task { await control.addTopUp(plan: plan.id) } }
+                    .environment(\.colorScheme, .light)
                     .accessibilityLabel(AddDataAmount.accessibilityTitle)
                     .disabled(!isCurrent)
             }
             ToolbarItem(placement: .primaryAction) {
                 Button("Edit Data Plan…") { edit() }
+                    .environment(\.colorScheme, .light)
             }
         }
         .searchable(text: $search, placement: .toolbar, prompt: "Search apps")
@@ -67,12 +63,6 @@ struct PlanDetail: View {
             ForEach(AppFilter.allCases, id: \.self) { Text(apps.title(of: $0)).tag($0) }
         }
     }
-
-    /// Said only while Leash responds. Any other state has its banner above.
-    private var note: String? {
-        guard control.reachable == true, !isCurrent else { return nil }
-        return "Today's use shows when your Mac is on this data plan's network."
-    }
 }
 
 /// Stands in for the apps until Leash first answers. It waits 300 ms, so a quick answer never flashes it.
@@ -80,7 +70,8 @@ private struct LoadingApps: View {
     @State private var shown = false
 
     var body: some View {
-        Group {
+        // An empty group would never start the task.
+        ZStack {
             if shown {
                 ContentUnavailableView {
                     Label {

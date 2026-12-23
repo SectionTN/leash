@@ -22,7 +22,8 @@
 
         /// How the day and Leash stand.
         enum State: String {
-            case room, low, spent, paused, countOnly, over, firstUse, noPlan, offline, off, unreachable, setupNeeded
+            case room, low, spent, paused, countOnly, over, firstUse, long, noPlan, offline, off, unreachable,
+                setupNeeded
 
             /// The day is nearly over, so every request is answered and no app has a limit of its own.
             fileprivate var isLate: Bool { self == .low || self == .spent || self == .over }
@@ -99,6 +100,9 @@
         private static let attempts: [(app: AppKey, minutesAgo: Double)] =
             state.isLate || state == .firstUse ? [] : [(podcasts, 5), (xcode, 16), (tv, 34)]
         private static let homeDays = 5
+        private static let longName = "The hotspot of my old phone, kept for the train and the summer house"
+        /// Leaves 1,023.9 GB today, as long as a figure gets.
+        private static let longSize: Bytes = 13_335_500 * .megabyte
 
         /// A 30 GB plan 17 days in, so today's allowance is 1 GB, and a second plan the Mac isn't on.
         static var configuration: FilterConfiguration {
@@ -108,7 +112,8 @@
                 CalendarDay(calendar.date(byAdding: .day, value: -daysAgo, to: started) ?? started, calendar: calendar)
             }
             let hotspot = Plan(
-                id: hotspotID, name: "iPhone hotspot", size: 30 * .gigabyte, periodDays: 30,
+                id: hotspotID, name: state == .long ? longName : "iPhone hotspot",
+                size: state == .long ? longSize : 30 * .gigabyte, periodDays: 30,
                 startDay: day(dayUnits.count),
                 networks: [hotspotNetwork])
             let home = Plan(

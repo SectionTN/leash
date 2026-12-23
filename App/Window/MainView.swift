@@ -29,23 +29,38 @@ struct MainView: View {
             )
             .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 300)
         } detail: {
-            VStack(spacing: 0) {
-                WindowBanners(control: control)
+            // The page's own minimum is the window's, whatever its words ask for.
+            GeometryReader { window in
                 if showsHistory, !plans.isEmpty {
-                    HistoryView(control: control, sidebarPlan: shown)
-                } else if let plan = plans.first(where: { $0.id == shown }) {
-                    PlanDetail(control: control, plan: plan, filter: $filter, search: $search) {
-                        sheet = .edit(plan.id)
+                    VStack(spacing: 0) {
+                        WindowWarnings(control: control)
+                        StateBanner(control: control)
+                        HistoryView(control: control, sidebarPlan: shown)
                     }
                 } else {
-                    noPlans(offer)
+                    let plan = plans.first { $0.id == shown }
+                    VStack(spacing: 0) {
+                        PlanHero(
+                            control: control, plan: plan,
+                            measures: .plan(height: window.size.height + window.safeAreaInsets.top))
+                        WindowWarnings(control: control)
+                        if let plan {
+                            PlanDetail(control: control, plan: plan, filter: $filter, search: $search) {
+                                sheet = .edit(plan.id)
+                            }
+                        } else {
+                            noPlans(offer)
+                        }
+                    }
+                    .ignoresSafeArea(.container, edges: .top)
                 }
             }
-            // Keep wrapping banners at the narrowest usable width during split view measurement.
+            .sceneUnderToolbar(!showsHistory)
             .frame(minWidth: AppsTable.minimumWidth)
             .navigationSplitViewColumnWidth(min: AppsTable.minimumWidth, ideal: AppsTable.minimumWidth)
         }
-        .frame(minWidth: 760, minHeight: 520)
+        // The toolbar adds 52 points, so the window is at least 760 by 520.
+        .frame(minWidth: 760, minHeight: 468)
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .edit(let plan): EditPlanSheet(control: control, plan: plan)

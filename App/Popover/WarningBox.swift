@@ -2,12 +2,14 @@ import SwiftUI
 
 /// A box that says what went wrong, what it means and, when there is one, the way out.
 struct WarningBox<Action: View>: View {
-    let title: String
+    var title = ""
     let text: String
+    /// In a window the way out stands beside the words, and the box takes the colour of its mark.
+    var isWide = false
     @ViewBuilder let action: () -> Action
 
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
+        HStack(alignment: isWide ? .center : .top, spacing: isWide ? 12 : 8) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .symbolRenderingMode(.palette)
                 .foregroundStyle(DayColour.ink, DayColour.field(.low))
@@ -15,12 +17,16 @@ struct WarningBox<Action: View>: View {
                 .frame(width: 24)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).bold()
+                if !title.isEmpty { Text(title).bold() }
                 Text(text).font(.callout).foregroundStyle(.secondary)
-                action().lightPill().padding(.top, 5)
+                if !isWide { action().lightPill().padding(.top, 5) }
             }
             .fixedSize(horizontal: false, vertical: true)
+            if isWide {
+                Spacer(minLength: 12)
+                action().lightPill()
+            }
         }
-        .modifier(Boxed())
+        .modifier(Boxed(tint: isWide ? DayColour.field(.low).opacity(0.12) : nil))
     }
 }

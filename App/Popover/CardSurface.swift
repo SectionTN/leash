@@ -7,7 +7,6 @@ struct CardSurface: ViewModifier {
     var stage = DayStage.Style()
     /// Shown over the scene, since a tag on the whole card also names its buttons.
     var help = ""
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
     /// Light along the top edge.
@@ -19,12 +18,7 @@ struct CardSurface: ViewModifier {
         content
             .foregroundStyle(DayColour.ink)
             .background { DayScene(day: day, stage: stage).help(help) }
-            .background {
-                // Only the colour takes this pace. The size of the field stays with the card.
-                Rectangle().animation(reduceMotion ? nil : .easeInOut(duration: 0.42)) {
-                    $0.foregroundStyle(DayColour.field(day.mood))
-                }
-            }
+            .background { DayField(mood: day.mood) }
             .clipShape(Self.shape)
             .overlay {
                 ZStack {

@@ -100,7 +100,11 @@ struct SavedPeriodTests {
         let wording = Wording(locale: Locale(identifier: "en_GB"), timeZone: calendar.timeZone)
         let current = try #require(sample.digest())
         #expect(reading.used(for: plan) == 17_600 * .megabyte)
-        #expect(reading.figure(for: plan, wording: wording) == current.periodFigure(wording))
+        let saved = reading.figure(for: plan, on: now, wording: wording)
+        let live = try #require(current.periodFigure(wording))
+        #expect(saved.left == live.left)
+        #expect(saved.spoken == live.spoken)
+        #expect(saved.lines == ["left of 30 GB", "renews 14 Dec"])
         let previous = UsageCorrection(periodStart: plan.startDay, bytes: 3 * .gigabyte)
         let corrected = plan.with(correction: previous)
         let historyView = PlanHistory(

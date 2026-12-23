@@ -83,6 +83,8 @@ public struct PlanHistory: Equatable, Sendable {
     public let days: [DayUsage]
     public let firstDay: CalendarDay
     public let lastDay: CalendarDay
+    /// The days of the period after today, which have no bar yet.
+    public var daysToCome: Int { max(0, plan.periodDays - days.count) }
     /// The plan's size spread evenly over its days.
     public let evenPace: Bytes
     /// What the total line shows. It can differ from the bars, since a correction has no day.
