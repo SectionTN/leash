@@ -48,7 +48,7 @@ Add `-LeashDemoState` to choose how the sample day stands. Without it the previe
 
 Add `-LeashDemoSize` with a width and a height, such as `760x950`, to open the window at any size. `760x660`, `760x950` and `860x950` are narrow for their height, where the main number is the first to run out of room.
 
-Add `-LeashDemoDays` with a number from 1 to 365 to change how long the periods of **iPhone hotspot** are. The plan then also has an earlier period to go back to in History. Add `-LeashDemoHistory` with `empty`, `slow`, `failed` or `unsupported` to see History while its hours are missing, or while a read takes six seconds. `empty` needs `-LeashDemoState firstUse`.
+Add `-LeashDemoDays` with a number from 1 to 365 to change how long the periods of **iPhone hotspot** are. The plan then also has an earlier period to go back to in History. Add `-LeashDemoHistory` with `empty`, `slow`, `failed` or `unsupported` to see History while its hours are missing, or while a read takes six seconds. `empty` needs `-LeashDemoState firstUse`. Add `-LeashDemoCorrected` for a period with 2 GB added to match the carrier.
 
 ```sh
 "build/Leash Preview.app/Contents/MacOS/Leash" -LeashDemoScreen history -LeashDemoDays 365

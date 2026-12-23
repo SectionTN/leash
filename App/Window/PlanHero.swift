@@ -16,7 +16,7 @@ struct PlanHero: View {
         let notice = StateNotice(control: control) { WindowPresenter.show(.setup, using: openWindow) }
         // Today's use is known only for the plan the Mac is on, while Leash responds.
         let digest = plan.flatMap { $0.id == control.currentPlanID ? control.lastDigest : nil }
-        let day = picture(notice: notice, digest: digest)
+        let day = control.picture(of: plan)
         GeometryReader { hero in
             WindowScene(mood: day.mood, style: measures.style, height: measures.hero) { playing in
                 DayScene(day: day, stage: style(for: day, notice: notice, width: hero.size.width), playing: playing)
@@ -50,20 +50,6 @@ struct PlanHero: View {
 
     // MARK: The scene
 
-    private func picture(notice: StateNotice?, digest: PlanDigest?) -> DayPicture {
-        let clock = DayClock.fraction(of: control.now, calendar: .leash)
-        if notice == nil, let digest {
-            var day = LeashStatus.onPlan(digest).picture(at: clock)
-            // The waves of a new app would cross the bars of the period.
-            day.asks = false
-            return day
-        }
-        if notice != nil || plan == nil || control.reachable == nil {
-            return control.status.picture(at: clock, before: digest)
-        }
-        return DayPicture(clock: clock, mood: .noPlan, pose: .sit, face: nil)
-    }
-
     /// Words take the left side, so a dog that doesn't walk the day keeps to the right.
     private func style(for day: DayPicture, notice: StateNotice?, width: Double) -> DayStage.Style {
         if notice != nil { return measures.style(past: 0.6, of: width, scaled: 0.9) }
@@ -73,11 +59,10 @@ struct PlanHero: View {
 
     // MARK: The words
 
-    /// The line the large figure stands on, and a title in its place.
-    private func baseline(of size: Double) -> Double { measures.top + size * 0.76 }
-
     /// Where smaller words start, level with the top of the large figure's digits.
-    private func top(_ size: Double) -> Double { baseline(of: measures.number) - (measures.number - size) * 0.705 }
+    private func top(_ size: Double) -> Double {
+        measures.baseline(of: measures.number) - (measures.number - size) * 0.705
+    }
 
     private func today(_ digest: PlanDigest, reading: PeriodReading, days: PeriodDays) -> some View {
         row(digest.todayFigure(wording)) { isNarrow in
@@ -121,9 +106,12 @@ struct PlanHero: View {
                 // Holds the top of the scene, which the others count their baselines from.
                 Color.clear.frame(width: 0, height: measures.hero)
                 if let figure {
-                    SceneFigure(bytes: figure.left, lines: figure.lines, size: measures.number, linesWrap: linesWrap)
-                        .standing(on: baseline(of: measures.number), by: .lastTextBaseline)
-                        .spoken(figure.spoken, help: figure.help)
+                    SceneFigure(
+                        figure: LargeFigure(left: figure.left, size: measures.number), lines: figure.lines,
+                        linesWidth: linesWrap ? 132 : .infinity
+                    )
+                    .standing(on: measures.baseline(of: measures.number), by: .lastTextBaseline)
+                    .spoken(figure.spoken, help: figure.help)
                 } else {
                     missing()
                 }
@@ -144,7 +132,7 @@ struct PlanHero: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
             : AnyLayout(HStackLayout(alignment: .lastTextBaseline, spacing: 8))
         return layout {
-            LargeFigure(bytes: figure.left, size: measures.secondNumber).foregroundStyle(DayColour.ink)
+            LargeFigure(left: figure.left, size: measures.secondNumber).foregroundStyle(DayColour.ink)
             Text(figure.lines.joined(separator: " ")).sceneWords()
         }
         .spoken(figure.spoken, help: figure.help)
@@ -169,20 +157,11 @@ struct PlanHero: View {
         // A pause has the shortest title, so it takes a larger one.
         let isPause = if case .paused = control.status { true } else { false }
         let size = (measures.number * (isPause ? 0.5 : 0.44)).rounded()
-        return HStack(alignment: .top, spacing: 0) {
-            Color.clear.frame(width: 0, height: measures.hero)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(notice.title).sceneTitle(size: size).foregroundStyle(DayColour.ink)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityValue(before(wording.forVoiceOver))
-                    .help(before(wording))
-                Text(notice.text).sceneWords()
-                Button(action: notice.action) { PillTitle(title: notice.button) }
-                    .inkPill()
-                    .controlSize(.large)
-                    .padding(.top, 9)
-            }
-            .standing(on: baseline(of: size))
+        return SceneNotice(
+            title: notice.title, text: notice.text, size: size, measures: measures, help: before(wording),
+            spokenHelp: before(wording.forVoiceOver)
+        ) {
+            Button(action: notice.action) { PillTitle(title: notice.button) }.inkPill()
         }
     }
 }

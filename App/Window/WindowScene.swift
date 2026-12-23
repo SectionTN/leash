@@ -23,6 +23,10 @@ struct ScenePage<Content: View>: View {
             if #available(macOS 26, *) {
                 content(PageRoom(width: page.size.width, height: height, toolbar: 0))
                     .ignoresSafeArea(.container, edges: .top)
+                    .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+                    // The sidebar's button moves onto the scene with the sidebar hidden, where a dark mode icon is lost.
+                    .toolbarColorScheme(page.safeAreaInsets.leading > 0 ? nil : .light, for: .windowToolbar)
+                    .background { LightTitleBar().accessibilityHidden(true) }
             } else {
                 content(PageRoom(width: page.size.width, height: height, toolbar: toolbar))
             }
@@ -67,16 +71,6 @@ private struct BehindSidebar: ViewModifier {
 }
 
 extension View {
-    /// Clears the toolbar over a scene that runs on behind it, and gives its title the light look.
-    @ViewBuilder func toolbarOverScene(_ isOn: Bool) -> some View {
-        if #available(macOS 26, *) {
-            toolbarBackgroundVisibility(isOn ? .hidden : .automatic, for: .windowToolbar)
-                .background { TitleBarColours(isLight: isOn).accessibilityHidden(true) }
-        } else {
-            self
-        }
-    }
-
     /// The light look for a control of the toolbar over a scene.
     @ViewBuilder func inToolbarOverScene() -> some View {
         if #available(macOS 26, *) { environment(\.colorScheme, .light) } else { self }
@@ -84,27 +78,16 @@ extension View {
 }
 
 /// `toolbarColorScheme` leaves the window's title and the search field dark, so the title bar takes the light look.
-private struct TitleBarColours: NSViewRepresentable {
-    let isLight: Bool
-
+private struct LightTitleBar: NSViewRepresentable {
     func makeNSView(context: Context) -> TitleBarView { TitleBarView() }
 
-    func updateNSView(_ view: TitleBarView, context: Context) { view.isLight = isLight }
+    func updateNSView(_ view: TitleBarView, context: Context) {}
 
     final class TitleBarView: NSView {
-        var isLight = false {
-            didSet { if isLight != oldValue { apply() } }
-        }
-
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            apply()
-        }
-
-        private func apply() {
             // The title bar holds the close button, the title and the toolbar.
-            let bar = window?.standardWindowButton(.closeButton)?.superview
-            bar?.appearance = isLight ? NSAppearance(named: .aqua) : nil
+            window?.standardWindowButton(.closeButton)?.superview?.appearance = NSAppearance(named: .aqua)
         }
     }
 }

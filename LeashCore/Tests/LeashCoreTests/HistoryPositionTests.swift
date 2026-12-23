@@ -43,6 +43,45 @@ struct HistoryPositionTests {
         #expect(position.highlighted == nil)
     }
 
+    @Test func pointingNeverOpensADayAndLeavingReturnsToThePeriod() {
+        var position = HistoryPosition()
+        let bars = ["2026-11-30", "2026-12-01"].map { DayUsage(day: calendarDay($0), bytes: 0, isToday: false) }
+        position.point(at: bars[0].day, in: bars)
+        #expect(position.highlighted == bars[0].day)
+        #expect(position.openDay == nil)
+        position.point(at: calendarDay("2026-12-02"), in: bars)
+        #expect(position.highlighted == nil)
+        position.point(at: bars[1].day, in: bars)
+        position.point(at: nil, in: bars)
+        #expect(position.highlighted == nil)
+    }
+
+    @Test func aDaySelectedWithTheKeyboardStaysUntilThePointerMovesOverTheChart() {
+        var position = HistoryPosition()
+        let bars = ["2026-11-30", "2026-12-01"].map { DayUsage(day: calendarDay($0), bytes: 0, isToday: false) }
+        position.move(.earlier, in: bars)
+        position.open(bars[1].day, in: bars)
+        position.close()
+        #expect(position.highlighted == bars[1].day)
+        position.point(at: bars[0].day, in: bars)
+        #expect(position.highlighted == bars[0].day)
+        position.move(.later, in: bars)
+        #expect(position.highlighted == bars[1].day)
+        position.open(bars[1].day, in: bars)
+        position.close()
+        #expect(position.highlighted == bars[1].day)
+    }
+
+    @Test func aDayOpenedWithThePointerReturnsToThePeriod() {
+        var position = HistoryPosition()
+        let bars = ["2026-11-30", "2026-12-01"].map { DayUsage(day: calendarDay($0), bytes: 0, isToday: false) }
+        position.point(at: bars[0].day, in: bars)
+        position.open(bars[0].day, in: bars)
+        #expect(position.openDay == bars[0].day)
+        position.close()
+        #expect(position.highlighted == nil)
+    }
+
     @Test func anOpenDayUsesItsOwnRangeAcrossAClockChangeAndRenewal() throws {
         var calendar = sample.utc
         calendar.timeZone = try #require(TimeZone(identifier: "America/New_York"))

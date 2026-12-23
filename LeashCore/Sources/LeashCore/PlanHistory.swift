@@ -24,21 +24,16 @@ public struct DayUsage: Equatable, Sendable, Identifiable {
     }
 }
 
-/// One row of a ranking: an app, the Apple basics and Other as macOS, or the apps past the first five together.
+/// One row of a ranking: an app, or the Apple basics and Other as macOS.
 public struct RankLine: Equatable, Sendable, Identifiable {
     public enum Item: Hashable, Sendable {
         case app(AppKey)
         case macOS
-        /// How many apps the row sums.
-        case more(Int)
     }
-
-    /// How many apps a ranking names before macOS and the rest.
-    public static let shownApps = 5
 
     public var item: Item
     public var bytes: Bytes
-    /// The bar's length from 0 to 1, against the largest row, which is the first unless macOS or the rest outweigh it.
+    /// The bar's length from 0 to 1, against the largest row.
     public var fraction: Double
 
     public var id: Item { item }
@@ -49,29 +44,44 @@ public struct RankLine: Equatable, Sendable, Identifiable {
         self.fraction = fraction
     }
 
-    /// The app's name, "macOS", or "12 more apps".
+    /// The app's name, or "macOS".
     public func title(name: (AppKey) -> String) -> String {
         switch item {
         case .app(let app): name(app)
         case .macOS: "macOS"
-        case .more(let count): count == 1 ? "1 more app" : "\(count) more apps"
         }
     }
+}
 
-    /// The apps with the most bytes, then macOS, then the rest in one row. Rows with no bytes are left out.
-    static func ranking(_ apps: [(AppKey, Bytes)]) -> [RankLine] {
+/// The apps that used the most, largest first, and what the others used together.
+public struct Ranking: Equatable, Sendable {
+    /// At most six rows, with macOS always among them when it used data.
+    public let rows: [RankLine]
+    private let others: Int
+    private let othersBytes: Bytes
+
+    /// Apps with no bytes are left out.
+    init(_ apps: [(AppKey, Bytes)]) {
         let perApp = Dictionary(apps.map { ($0, max(0, $1)) }, uniquingKeysWith: { $0.saturatingAdd($1) })
         let system = AppleBasics.essentials.union([.other])
         let named = perApp.filter { !system.contains($0.key) && $0.value > 0 }.sorted {
             $0.value != $1.value ? $0.value > $1.value : String(describing: $0.key) < String(describing: $1.key)
         }
         let macOS = perApp.filter { system.contains($0.key) }.values.reduce(Bytes(0)) { $0.saturatingAdd($1) }
-        let rest = named.dropFirst(shownApps)
-        var rows = named.prefix(shownApps).map { (Item.app($0.key), $0.value) }
-        if macOS > 0 { rows.append((.macOS, macOS)) }
-        if !rest.isEmpty { rows.append((.more(rest.count), rest.reduce(Bytes(0)) { $0.saturatingAdd($1.value) })) }
-        let largest = rows.map(\.1).max() ?? 0
-        return rows.map { RankLine(item: $0, bytes: $1, fraction: largest > 0 ? Double($1) / Double(largest) : 0) }
+        let shown = named.prefix(macOS > 0 ? 5 : 6)
+        var items = shown.map { (item: RankLine.Item.app($0.key), bytes: $0.value) }
+        if macOS > 0 { items.insert((.macOS, macOS), at: items.firstIndex { $0.bytes < macOS } ?? items.count) }
+        let largest = Double(max(1, items.first?.bytes ?? 1))
+        rows = items.map { RankLine(item: $0.item, bytes: $0.bytes, fraction: Double($0.bytes) / largest) }
+        let rest = named.dropFirst(shown.count)
+        others = rest.count
+        othersBytes = rest.reduce(Bytes(0)) { $0.saturatingAdd($1.value) }
+    }
+
+    /// "12 more apps used 1.2 GB". Nil when the rows hold every app.
+    public func restLine(_ wording: Wording) -> String? {
+        guard others > 0 else { return nil }
+        return "\(others == 1 ? "1 more app" : "\(others) more apps") used \(wording.bytes(othersBytes))"
     }
 }
 
@@ -85,6 +95,12 @@ public struct PlanHistory: Equatable, Sendable {
     public let lastDay: CalendarDay
     /// The days of the period after today, which have no bar yet.
     public var daysToCome: Int { max(0, plan.periodDays - days.count) }
+    /// Where the dog rests: on today, or on the day with the most data once the period is over.
+    public var restingDay: Int {
+        if let today = days.lastIndex(where: \.isToday) { return today }
+        let most = days.map(\.bytes).max() ?? 0
+        return days.firstIndex { $0.bytes == most } ?? 0
+    }
     /// The plan's size spread evenly over its days.
     public let evenPace: Bytes
     /// What the total line shows. It can differ from the bars, since a correction has no day.
@@ -94,12 +110,12 @@ public struct PlanHistory: Equatable, Sendable {
     public let canGoBack: Bool
     /// No saved hours, live usage or carrier figure to show.
     public let isEmpty: Bool
-    public let ranking: [RankLine]
+    public let ranking: Ranking
     /// The plan's correction when the total includes it.
     private let correction: Bytes?
-    private let daysLeft: Int
+    let daysLeft: Int
     /// A past period outside this year names its years, so two periods never read the same.
-    private let showsYear: Bool
+    let showsYear: Bool
 
     /// Today's bar and the total come from `snapshot` while the Mac is on this plan, else from the saved hours.
     public init(
@@ -163,7 +179,7 @@ public struct PlanHistory: Equatable, Sendable {
             plan.period(before: period, calendar: calendar) != nil
             && history.firstHour.map { $0 < period.start } == true
         isEmpty = history.firstHour == nil && used == 0 && days.allSatisfy { $0.bytes == 0 }
-        ranking = RankLine.ranking(history.apps.map { ($0.app, $0.totals.total) })
+        ranking = Ranking(history.apps.map { ($0.app, $0.totals.total) })
         daysLeft = plan.daysLeft(on: now, calendar: calendar)
         showsYear = !isCurrent && (firstDay.year != today.year || lastDay.year != today.year)
     }
@@ -173,28 +189,14 @@ public struct PlanHistory: Equatable, Sendable {
         wording.range(from: firstDay, through: lastDay, withYear: showsYear)
     }
 
-    /// "17.6 GB"
-    public func totalFigure(_ wording: Wording) -> String {
-        wording.usedFigure(used, of: plan.size)
-    }
-
-    /// "of 30 GB used · 12.4 GB left · 13 days left", or "of 30 GB used" once the period is over.
-    public func totalCaption(_ wording: Wording) -> String {
-        let head = "of \(wording.bytes(plan.size)) used"
-        guard isCurrent else { return head }
-        let left = max(0, plan.size.saturatingAdd(-used))
-        return "\(head) · \(wording.bytes(left, rounding: .down)) left · \(wording.dayCount(daysLeft)) left"
-    }
-
-    public func totalLine(_ wording: Wording) -> String {
-        "\(totalFigure(wording)) \(totalCaption(wording))"
-    }
-
     public var rankingTitle: String { "Top apps this period" }
+
+    /// "1 GB a day", over the dashed line.
+    public func paceLabel(_ wording: Wording) -> String { "\(wording.bytes(evenPace)) a day" }
 
     /// Explain the target without relying on the chart's colors.
     public func paceLine(_ wording: Wording) -> String {
-        let pace = "The dashed line marks \(wording.bytes(evenPace)) a day"
+        let pace = "The dashed line marks \(paceLabel(wording))"
         guard let today = days.last, today.isToday else { return pace }
         return pace + " · \(wording.bytes(today.bytes)) today"
     }
@@ -222,9 +224,15 @@ public struct DayHistory: Equatable, Sendable {
     public let isToday: Bool
     /// Every local hour of the day in order, including short and repeated hours.
     public let hours: [HourUsage]
-    public let ranking: [RankLine]
+    public let used: Bytes
+    public let ranking: Ranking
+    /// The hour with the most data, nil on a day without any.
+    public var busiest: Int? {
+        let most = hours.map(\.totals.total).max() ?? 0
+        return most > 0 ? hours.firstIndex { $0.totals.total == most } : nil
+    }
 
-    /// Today's ranking comes from `snapshot` while the Mac is on this plan, else from the saved apps.
+    /// Today's total and ranking come from `snapshot` while the Mac is on this plan, else from what was saved.
     public init(
         day: CalendarDay, plan: Plan, history: UsageHistory, snapshot: FilterSnapshot?, now: Date, calendar: Calendar
     ) {
@@ -236,9 +244,11 @@ public struct DayHistory: Equatable, Sendable {
         isToday = day == CalendarDay(now, calendar: calendar)
         hours = HourlyHistory(request: request, history: history, now: end, calendar: calendar).hours
         if isToday, let snapshot, snapshot.planID == plan.id {
-            ranking = RankLine.ranking(snapshot.apps.map { ($0.app, $0.today.total) })
+            used = max(0, snapshot.todayTotal.total)
+            ranking = Ranking(snapshot.apps.map { ($0.app, $0.today.total) })
         } else {
-            ranking = RankLine.ranking(history.apps.map { ($0.app, $0.totals.total) })
+            used = hours.reduce(Bytes(0)) { $0.saturatingAdd($1.totals.total) }
+            ranking = Ranking(history.apps.map { ($0.app, $0.totals.total) })
         }
     }
 

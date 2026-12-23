@@ -74,7 +74,7 @@ struct DayCard: View {
     @ViewBuilder
     private func left(_ digest: PlanDigest) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            LargeFigure(bytes: digest.left, size: 84)
+            LargeFigure(left: digest.left, size: 84)
                 // A long figure shrinks onto the line under it, and that line stays in its place.
                 .frame(height: 98, alignment: .bottomLeading)
                 .padding(.top, -5.5)

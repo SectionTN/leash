@@ -25,7 +25,7 @@ struct WindowWarnings: View {
     }
 }
 
-/// Why Leash isn't counting as usual, above a page that has no scene to say it.
+/// Why Leash isn't counting as usual, under the scene of History, which says it only with its colour.
 struct StateBanner: View {
     let control: FilterControl
     @Environment(\.openWindow) private var openWindow

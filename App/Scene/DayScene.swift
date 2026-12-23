@@ -56,6 +56,8 @@ struct DayStage: Equatable {
 struct WindowMeasures {
     /// Too low for the bars of the period.
     let isSmall: Bool
+    /// The width makes the number smaller than the height would.
+    let isNarrow: Bool
     /// Height of the scene.
     let hero: Double
     /// Size of the big number.
@@ -65,38 +67,50 @@ struct WindowMeasures {
     /// Top of the number, from the top of the scene.
     let top: Double
     let style: DayStage.Style
+    /// The height between the number and the ground. A number made smaller by the width leaves it as it is.
+    private let free: Double
 
     static func plan(in room: PageRoom) -> WindowMeasures {
         let small = isSmall(room.height)
         let hero = (room.height * 0.44).rounded()
         return WindowMeasures(
-            isSmall: small, hero: hero, number: hero * (small ? 0.28 : 0.3), widest: 0.118, band: small ? 32 : 38,
+            isSmall: small, hero: hero, number: hero * (small ? 0.28 : 0.3), limit: room.width * 0.118,
+            band: small ? 32 : 38,
             icon: small ? 20 : 24, room: room)
     }
+
+    /// The line a large figure stands on, and a title in its place.
+    func baseline(of size: Double) -> Double { top + size * 0.76 }
+
+    /// The size of the dog on the bars of History.
+    var chartDog: Double { isSmall ? 0.36 : 0.42 }
+    /// The height of the tallest bar of History, which leaves room for the dog on top of it.
+    var tallestBar: Double { free - 186 * chartDog - 4 }
 
     /// The list under the chart keeps two rows of apps, or one in a small window.
     static func history(in room: PageRoom) -> WindowMeasures {
         let small = isSmall(room.height)
         return WindowMeasures(
-            isSmall: small, hero: room.height - (small ? 126 : 206), number: small ? 56 : 84, widest: 0.114, band: 30,
+            isSmall: small, hero: room.height - (small ? 126 : 206), number: small ? 56 : 84,
+            limit: room.width * 0.14 - 21, band: 30,
             icon: 0, room: room)
     }
 
     private static func isSmall(_ height: Double) -> Bool { height < 600 }
 
-    /// `number` is its size where the width allows it, and `widest` how much of the width it may take.
+    /// `number` is its size where the width allows it, and `limit` the largest one that leaves its lines their room.
     private init(
-        isSmall: Bool, hero: Double, number: Double, widest: Double, band: Double, icon: Double, room: PageRoom
+        isSmall: Bool, hero: Double, number: Double, limit: Double, band: Double, icon: Double, room: PageRoom
     ) {
         let top = isSmall ? 60.0 : 64
         self.isSmall = isSmall
         // A scene that starts under the toolbar keeps its lower edge, with everything on it at the same place.
         self.hero = hero - room.toolbar
         self.top = top - room.toolbar
-        self.number = min(number, room.width * widest).rounded()
+        self.number = min(number, limit).rounded()
+        isNarrow = self.number < number.rounded()
         secondNumber = isSmall ? 22 : min(32, room.width * 0.043).rounded()
-        // The height left between the number and the ground. A number made smaller by the width leaves it as it is.
-        let free = hero - band - top - number * 0.84
+        free = hero - band - top - number * 0.84
         // The meter is the tallest thing in the scene, 191 at full size.
         let scale = min(0.78, (free - 8) / 191)
         let sunRadius = min(44, free * 0.23)

@@ -1,17 +1,29 @@
 import LeashCore
 import SwiftUI
 
-/// What is left, as the largest thing on a scene. A long figure shrinks before it is cut.
+/// The largest thing on a scene. A long figure shrinks before it is cut.
 struct LargeFigure: View {
+    let text: String
+    /// What the figure counts, which decides the way its digits roll.
     let bytes: Bytes
     let size: Double
+    var rolls: Double = 0.75
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var still: Bool { reduceMotion || !DogSettings.shared.walks }
+
     var body: some View {
-        Text(Wording.current.bytes(bytes, rounding: .down))
+        Text(text)
             .sceneTitle(size: size)
-            .contentTransition(reduceMotion ? .identity : .numericText(value: Double(bytes)))
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.75), value: bytes)
+            .contentTransition(still ? .identity : .numericText(value: Double(bytes)))
+            .animation(still ? nil : .easeOut(duration: rolls), value: text)
+    }
+}
+
+extension LargeFigure {
+    /// What is left, rounded down.
+    init(left bytes: Bytes, size: Double) {
+        self.init(text: Wording.current.bytes(bytes, rounding: .down), bytes: bytes, size: size)
     }
 }
 

@@ -7,6 +7,8 @@ public struct HistoryPosition: Equatable, Sendable {
     private var anchor: CalendarDay?
     public private(set) var highlighted: CalendarDay?
     public private(set) var openDay: CalendarDay?
+    /// The pointer chose the highlighted day, so it goes when the pointer leaves the chart.
+    private var isPointed = false
 
     public init() {}
 
@@ -39,7 +41,14 @@ public struct HistoryPosition: Equatable, Sendable {
         if shown.end < current.start { anchor = CalendarDay(shown.end, calendar: calendar) }
     }
 
+    /// Highlights the day under the pointer without opening it. Nil, or a day outside `days`, is the whole period.
+    public mutating func point(at day: CalendarDay?, in days: [DayUsage]) {
+        highlighted = days.first { $0.day == day }?.day
+        isPointed = highlighted != nil
+    }
+
     public mutating func move(_ direction: Direction, in days: [DayUsage]) {
+        isPointed = false
         guard let index = days.firstIndex(where: { $0.day == highlighted }) else {
             highlighted = days.last?.day
             return
@@ -56,5 +65,6 @@ public struct HistoryPosition: Equatable, Sendable {
 
     public mutating func close() {
         openDay = nil
+        if isPointed { point(at: nil, in: []) }
     }
 }

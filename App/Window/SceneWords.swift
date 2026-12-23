@@ -3,24 +3,51 @@ import SwiftUI
 
 /// The large figure of a window's scene with its lines beside it, standing on the figure's baseline.
 struct SceneFigure: View {
-    let bytes: Bytes
+    let figure: LargeFigure
     let lines: [String]
-    let size: Double
-    /// A narrow window wraps the lines before the figure shrinks.
-    let linesWrap: Bool
+    /// Where a narrow window wraps the lines, before the figure shrinks.
+    var linesWidth = Double.infinity
 
     var body: some View {
         HStack(alignment: .lastTextBaseline, spacing: 13) {
-            LargeFigure(bytes: bytes, size: size).foregroundStyle(DayColour.ink)
+            figure.foregroundStyle(DayColour.ink)
                 // The room over the digits would reach into the toolbar. Only the width shrinks the figure.
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(height: size * 0.96, alignment: .bottom)
-            WidthLimit(width: linesWrap ? 132 : .infinity) {
+                .frame(height: figure.size * 0.96, alignment: .bottom)
+            WidthLimit(width: linesWidth) {
                 VStack(alignment: .leading, spacing: 1) {
                     ForEach(lines, id: \.self) { Text($0) }
                 }
             }
             .sceneWords()
+        }
+    }
+}
+
+/// A title in the place of the large figure, with its sentence and the way out.
+struct SceneNotice<Buttons: View>: View {
+    let title: String
+    let text: String
+    let size: Double
+    let measures: WindowMeasures
+    /// More about the title, for its help tag and for VoiceOver.
+    var help = ""
+    var spokenHelp = ""
+    @ViewBuilder let buttons: () -> Buttons
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            // Holds the top of the scene, which the title counts its baseline from.
+            Color.clear.frame(width: 0, height: measures.hero)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).sceneTitle(size: size).foregroundStyle(DayColour.ink)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityValue(spokenHelp)
+                    .help(help)
+                Text(text).sceneWords()
+                HStack(spacing: 8) { buttons() }.controlSize(.large).padding(.top, 9)
+            }
+            .standing(on: measures.baseline(of: size))
         }
     }
 }

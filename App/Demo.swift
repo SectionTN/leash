@@ -46,6 +46,9 @@
         /// The length of the hotspot plan's periods. A plan with its own length also has an earlier period.
         private static let days: Int? = text(after: "-LeashDemoDays").flatMap { Int($0) }.map { min(365, max(1, $0)) }
 
+        /// The user added 2 GB to the hotspot plan's period to match the carrier.
+        private static let isCorrected = isOn && ProcessInfo.processInfo.arguments.contains("-LeashDemoCorrected")
+
         /// How a read of the saved hours ends.
         private enum Reads: String {
             case empty, slow, failed, unsupported
@@ -116,8 +119,8 @@
             state.isLate || state == .firstUse ? [] : [(podcasts, 5), (xcode, 16), (tv, 34)]
         private static let homeDays = 5
         private static let longName = "The hotspot of my old phone, kept for the train and the summer house"
-        /// Leaves 1,023.9 GB today, as long as a figure gets.
-        private static let longSize: Bytes = 13_335_500 * .megabyte
+        /// Leaves 1,023.9 GB today after 1,020 GB in the days before, as long as the figures get.
+        private static let longSize: Bytes = 14_338_500 * .megabyte
 
         /// A 30 GB plan 17 days in, so today's allowance is 1 GB, and a second plan the Mac isn't on.
         static var configuration: FilterConfiguration {
@@ -129,8 +132,9 @@
             let hotspot = Plan(
                 id: hotspotID, name: state == .long ? longName : "iPhone hotspot",
                 size: state == .long ? longSize : Bytes(days ?? 30) * .gigabyte, periodDays: days ?? 30,
-                startDay: day(hotspotDays),
-                networks: [hotspotNetwork])
+                startDay: day(hotspotDays), networks: [hotspotNetwork],
+                correction: isCorrected
+                    ? UsageCorrection(periodStart: day(hotspotDays % (days ?? 30)), bytes: 2 * .gigabyte) : nil)
             let home = Plan(
                 id: homeID, name: "Home router", size: 100 * .gigabyte, periodDays: 30, startDay: day(homeDays),
                 networks: [homeNetwork])
@@ -168,9 +172,9 @@
         private static let dayUnits: [Bytes] = [56, 84, 42, 98, 63, 70, 77, 49, 91, 70, 63, 84, 56, 77, 70, 63, 77]
         /// The days before today: 17, or 17 thirtieths of a period with a whole period before it.
         private static let hotspotDays = days.map { $0 + $0 * dayUnits.count / 30 } ?? dayUnits.count
-        /// The hours of a sample day that carry its bytes, with their eighteenths.
-        private static let hourShares: [(hour: Int, share: Bytes)] = [
-            (9, 2), (11, 3), (14, 4), (16, 2), (20, 5), (22, 2),
+        /// How a sample day fills up by hour: quiet at night, busiest in the afternoon.
+        private static let hourShares: [Bytes] = [
+            1, 1, 1, 1, 1, 2, 9, 31, 44, 62, 84, 68, 41, 52, 93, 104, 71, 59, 46, 65, 62, 51,
         ]
         private static let tools = [
             "curl", "git", "brew", "python3", "ruby", "ssh", "npm", "swift", "pod", "gradle", "adb", "ffmpeg",
@@ -204,9 +208,9 @@
 
         /// Editing the billing dates changes which days count, never the traffic on those days.
         private static func pastDays(for id: UUID, before today: Date, calendar: Calendar) -> [(Date, Bytes)] {
-            guard id == hotspotID || id == homeID else { return [] }
+            guard id == hotspotID || id == homeID, reads != .empty else { return [] }
             let count = id == hotspotID ? hotspotDays : homeDays
-            let scale: Bytes = id == hotspotID ? 1 : 3
+            let scale: Bytes = id == homeID ? 3 : state == .long ? 60 : 1
             return (0..<count).compactMap { index in
                 guard let date = calendar.date(byAdding: .day, value: index - count, to: today) else { return nil }
                 let units = dayUnits[index % dayUnits.count]
@@ -243,19 +247,28 @@
             var ledger = UsageLedger()
             let weights = appShares.map(\.share)
 
-            func record(_ start: Date, apps: @autoclosure () -> [AppUsage]) {
-                if firstHour == nil { firstHour = start }
-                guard start >= request.from, start < request.to else { return }
+            /// Records a day by app, and its bytes by hour up to `hour`. The date moves the busy hours a little.
+            func record(_ day: Date, through hour: Int = hourShares.count - 1, apps: @autoclosure () -> [AppUsage]) {
+                if firstHour == nil { firstHour = day }
+                guard day >= request.from, day < request.to else { return }
                 var totals = UsageTotals.zero
                 for entry in apps() where entry.totals.total > 0 {
-                    let usage = entry.totals
                     ledger.record(
-                        app: entry.app, planID: plan.id, bytesIn: usage.bytesIn, bytesOut: usage.bytesOut,
-                        at: start, calendar: calendar)
-                    totals.bytesIn += usage.bytesIn
-                    totals.bytesOut += usage.bytesOut
+                        app: entry.app, planID: plan.id, bytesIn: entry.totals.bytesIn,
+                        bytesOut: entry.totals.bytesOut, at: day, calendar: calendar)
+                    totals.bytesIn += entry.totals.bytesIn
+                    totals.bytesOut += entry.totals.bytesOut
                 }
-                hours.append(HourUsage(start: start, totals: totals))
+                let date = calendar.component(.day, from: day)
+                let shares = hourShares.prefix(hour + 1).enumerated().map { index, share in
+                    share * [3, 6, 1, 5, 2][(date * 3 + index * 2) % 5]
+                }
+                let received = portions(of: totals.bytesIn, weights: shares)
+                let sent = portions(of: totals.bytesOut, weights: shares)
+                for (index, bytes) in zip(received, sent).enumerated() {
+                    guard let start = calendar.date(byAdding: .hour, value: index, to: day) else { continue }
+                    hours.append(HourUsage(start: start, totals: UsageTotals(bytesIn: bytes.0, bytesOut: bytes.1)))
+                }
             }
 
             func pastApps(_ bytes: Bytes) -> [AppUsage] {
@@ -265,14 +278,10 @@
             }
 
             for (day, bytes) in pastDays(for: plan.id, before: today, calendar: calendar) {
-                let amounts = portions(of: bytes, weights: hourShares.map(\.share))
-                for (slot, amount) in zip(hourShares, amounts) {
-                    guard let start = calendar.date(byAdding: .hour, value: slot.hour, to: day) else { continue }
-                    record(start, apps: pastApps(amount))
-                }
+                record(day, apps: pastApps(bytes))
             }
-            if plan.id == hotspotID, let hour = calendar.usageHour(containing: now)?.start {
-                record(hour, apps: todayApps)
+            if plan.id == hotspotID {
+                record(today, through: calendar.component(.hour, from: now), apps: todayApps)
             }
             let apps = ledger.ranking(planID: plan.id, from: request.from, to: request.to)
             return UsageHistory(hours: hours, apps: apps, firstHour: firstHour)

@@ -29,33 +29,24 @@ struct MainView: View {
             )
             .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 300)
         } detail: {
-            Group {
+            ScenePage { room in
                 if showsHistory, !plans.isEmpty {
-                    GeometryReader { _ in
-                        VStack(spacing: 0) {
-                            WindowWarnings(control: control)
-                            StateBanner(control: control)
-                            HistoryView(control: control, sidebarPlan: shown)
-                        }
-                    }
+                    HistoryView(control: control, sidebarPlan: shown, measures: .history(in: room))
                 } else {
-                    ScenePage { room in
-                        let plan = plans.first { $0.id == shown }
-                        VStack(spacing: 0) {
-                            PlanHero(control: control, plan: plan, measures: .plan(in: room))
-                            WindowWarnings(control: control)
-                            if let plan {
-                                PlanDetail(control: control, plan: plan, filter: $filter, search: $search) {
-                                    sheet = .edit(plan.id)
-                                }
-                            } else {
-                                noPlans(offer)
+                    let plan = plans.first { $0.id == shown }
+                    VStack(spacing: 0) {
+                        PlanHero(control: control, plan: plan, measures: .plan(in: room))
+                        WindowWarnings(control: control)
+                        if let plan {
+                            PlanDetail(control: control, plan: plan, filter: $filter, search: $search) {
+                                sheet = .edit(plan.id)
                             }
+                        } else {
+                            noPlans(offer)
                         }
                     }
                 }
             }
-            .toolbarOverScene(!showsHistory)
             .frame(minWidth: AppsTable.minimumWidth)
             .navigationSplitViewColumnWidth(min: AppsTable.minimumWidth, ideal: AppsTable.minimumWidth)
         }

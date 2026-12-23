@@ -4,6 +4,7 @@ import SwiftUI
 struct HistoryView: View {
     let control: FilterControl
     let sidebarPlan: UUID?
+    let measures: WindowMeasures
     @State private var selection = PlanSelection()
 
     var body: some View {
@@ -11,9 +12,8 @@ struct HistoryView: View {
         let current = control.currentPlanID ?? sidebarPlan
         let shown = selection.resolved(plans: plans, current: current)
         if let plan = plans.first(where: { $0.id == shown }) {
-            HistoryTimeline(control: control, plan: plan)
+            HistoryTimeline(control: control, plan: plan, measures: measures)
                 .id(PeriodSchedule(id: plan.id, start: plan.startDay, days: plan.periodDays))
-                .navigationTitle("History")
                 // With more than one plan, the picker names the plan.
                 .navigationSubtitle(plans.count > 1 ? "" : plan.name)
                 .toolbar {
@@ -28,6 +28,9 @@ struct HistoryView: View {
                                 ForEach(plans) { Text($0.name).tag($0.id) }
                             }
                             .labelsHidden()
+                            // A longer name would push the other buttons out of a narrow toolbar.
+                            .frame(maxWidth: 180)
+                            .inToolbarOverScene()
                         }
                     }
                 }
