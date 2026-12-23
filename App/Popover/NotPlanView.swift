@@ -20,7 +20,6 @@ struct NotPlanView: View {
                 SceneStrip(control: control, actions: actions)
                 PopoverWarnings(control: control)
                 MarkPlanFields(control: control, network: network, draft: $draft)
-                    .buttonBorderShape(.capsule)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 16)
                     .padding(.horizontal, PopoverView.inset)
@@ -51,7 +50,6 @@ struct NotPlanView: View {
                 ) {
                     showsForm = false
                 }
-                .buttonBorderShape(.capsule)
                 .padding(.horizontal, PopoverView.inset)
                 .padding(.top, 10)
                 .padding(.bottom, 16)

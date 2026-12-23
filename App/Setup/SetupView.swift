@@ -10,6 +10,8 @@ struct SetupView: View {
     static let checklistKey = "setupShowsChecklist"
     /// A skipped plan counts as added, so step 3 stays done at the next launch.
     static let skippedPlanKey = "setupSkippedPlan"
+    /// Every page but the welcome.
+    private static let width: CGFloat = 380
 
     let control: FilterControl
     let notifier: Notifier
@@ -54,27 +56,29 @@ struct SetupView: View {
                 let plan = control.configuration.plans.first(where: { $0.id == choosingFor }),
                 checklist.isDone
             {
-                ChooseAppsView(control: control, planID: plan.id, planName: plan.name, chosen: $chosenApps) {
-                    self.choosingFor = nil
-                }.id(plan.id)
+                page(.asks) {
+                    ChooseAppsView(control: control, planID: plan.id, planName: plan.name, chosen: $chosenApps) {
+                        self.choosingFor = nil
+                    }.id(plan.id)
+                }
             } else if checklist.isDone {
-                SetupDoneView(
-                    glyph: control.status.glyph,
-                    openAtLogin: Binding(
-                        get: { loginChoice ?? (!finishedBefore || SMAppService.mainApp.status == .enabled) },
-                        set: { loginChoice = $0 }),
-                    wantsNotifications: Binding(
-                        get: { notifications.selection(notificationChoice, firstSetup: !finishedBefore) },
-                        set: { notificationChoice = $0 }),
-                    notifications: notifications, done: finish)
+                page(.walks) {
+                    SetupDoneView(
+                        glyph: control.status.glyph,
+                        openAtLogin: Binding(
+                            get: { loginChoice ?? (!finishedBefore || SMAppService.mainApp.status == .enabled) },
+                            set: { loginChoice = $0 }),
+                        wantsNotifications: Binding(
+                            get: { notifications.selection(notificationChoice, firstSetup: !finishedBefore) },
+                            set: { notificationChoice = $0 }),
+                        notifications: notifications, done: finish)
+                }
             } else if !started, !showsChecklist, !control.setup.isStarted, !needsFilterRecovery, !checklist.isUnderWay {
                 WelcomeView(notNow: postpone) { started = true }
             } else {
-                steps(checklist.steps)
+                steps(checklist.steps).padding([.horizontal, .bottom], 22).padding(.top, 5).frame(width: Self.width)
             }
         }
-        .padding(20)
-        .frame(width: 380)
         .fixedSize(horizontal: false, vertical: true)
         .onAppear { control.surface(.setup, visible: true) }
         .onDisappear {
@@ -91,14 +95,23 @@ struct SetupView: View {
         }
     }
 
+    private func page<Content: View>(_ moment: SetupScene.Moment, @ViewBuilder content: () -> Content) -> some View {
+        let content = content()
+        return SetupPage(width: Self.width, sceneHeight: 168) {
+            SetupScene(moment: moment, now: control.now)
+        } content: {
+            content.padding(22)
+        }
+    }
+
     private func steps(_ steps: [SetupChecklist.Step]) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 0) {
             StepRow(step: steps[0]) {
-                ExtensionStep(setup: control.setup, later: postpone)
+                ExtensionStep(setup: control.setup, later: postpone).padding(.bottom, 16)
             }
             Divider()
             StepRow(step: steps[1]) {
-                FilterStep(control: control, later: postpone)
+                FilterStep(control: control, later: postpone).padding(.bottom, 16)
             }
             Divider()
             StepRow(step: steps[2]) {

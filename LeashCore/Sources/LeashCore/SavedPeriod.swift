@@ -72,7 +72,8 @@ public struct PeriodQuery: Equatable, Sendable {
 public struct SavedPeriod: Equatable, Sendable {
     public let query: PeriodQuery
     fileprivate let before: Bytes
-    fileprivate let today: Bytes
+    /// The part of the total since midnight.
+    public let today: Bytes
 
     public func used(for plan: Plan) -> Bytes {
         plan.usedBeforeToday(counted: before, start: query.start).saturatingAdd(today)

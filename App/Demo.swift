@@ -27,14 +27,46 @@
 
             /// The day is nearly over, so every request is answered and no app has a limit of its own.
             fileprivate var isLate: Bool { self == .low || self == .spent || self == .over }
-            /// The filter has its permission.
             var isSetUp: Bool { self != .setupNeeded }
         }
 
         static let state: State =
             isOn ? value(after: "-LeashDemoState", else: nil) ?? (screen == .off ? .off : .room) : .room
 
-        /// The height the popover may take, as on a smaller screen.
+        /// Where setup stands when its window opens. Without one the extension and the filter are on.
+        enum Setup: String {
+            case welcome, checkFailed, installing, stillWaiting, restart, wrongFolder, failed, recovery, declined,
+                connecting, unidentified, owned
+        }
+
+        static let setup: Setup? = value(after: "-LeashDemoSetup", else: nil)
+
+        /// What macOS says about the extension.
+        static var phase: ExtensionPhase {
+            switch setup {
+            case .welcome, .recovery: .notInstalled
+            case .checkFailed: .checkFailed
+            case .installing: .installing
+            case .stillWaiting: .waitingForApproval(since: started - 120)
+            case .restart: .needsRestart
+            case .wrongFolder: .wrongFolder
+            case .failed: .failed("The sample request was refused.")
+            case .declined, .connecting, .unidentified, .owned, nil: .active
+            }
+        }
+
+        /// The filter has its permission.
+        static var isAllowed: Bool {
+            state.isSetUp && setup != .declined && (phase == .active || setup == .recovery)
+        }
+
+        /// Holds the welcome at a moment, in seconds.
+        static let welcomeSeconds: Double? = text(after: "-LeashDemoWelcome").flatMap(Double.init)
+
+        /// Every save fails, as on a full disk.
+        static let savesFail = isOn && ProcessInfo.processInfo.arguments.contains("-LeashDemoSaveFails")
+
+        /// The height the popover may take, as on a smaller screen. Setup leaves its card out when it is too low.
         static let room: CGFloat? = text(after: "-LeashDemoRoom").flatMap(Double.init).map { CGFloat($0) }
 
         /// The size the main window opens at, written as 760x950.
@@ -80,6 +112,7 @@
         private static let network: NetworkID? =
             switch state {
             case .offline: nil
+            case _ where setup == .unidentified: nil
             case .noPlan: cafeNetwork
             default: hotspotNetwork
             }
@@ -291,8 +324,9 @@
         static func snapshot(for configuration: FilterConfiguration, at now: Date) -> FilterSnapshot {
             guard let network, let plan = configuration.plans.first(where: { $0.covers(network) }) else {
                 return FilterSnapshot(
-                    configured: true, network: network, planID: nil, counting: .off, todayTotal: .zero,
-                    todayLimit: nil, apps: [], blockedAttempts: [:], isExpensive: true, historyStatus: historyStatus)
+                    configured: true, network: network, planID: setup == .owned ? hotspotID : nil, counting: .off,
+                    todayTotal: .zero, todayLimit: nil, apps: [], blockedAttempts: [:], isExpensive: true,
+                    historyStatus: historyStatus)
             }
             let calendar = Calendar.leash
             let today = CalendarDay(now, calendar: calendar)

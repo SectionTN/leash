@@ -36,11 +36,11 @@ struct PopoverView: View {
                 let plan = control.configuration.plans.first(where: { $0.id == id })
             {
                 VStack(alignment: .leading, spacing: 0) {
+                    SceneStrip(control: control, actions: actions)
                     PopoverWarnings(control: control)
                     ChooseAppsView(control: control, planID: id, planName: plan.name, chosen: $chosenApps) {
                         choosingFor = nil
                     }
-                    .buttonBorderShape(.capsule)
                     .padding(Self.inset)
                 }
                 .padding(Self.padding)

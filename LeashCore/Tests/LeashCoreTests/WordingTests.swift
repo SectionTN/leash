@@ -208,7 +208,7 @@ struct WordingTests {
 
     @Test func setupSumLine() {
         #expect(
-            w.setupSumLine(left: 13 * .gigabyte, days: 13, perDay: .gigabyte)
+            PlanSum(left: 13 * .gigabyte, days: 13, perDay: .gigabyte).sentence(w)
                 == "13 GB left for 13 days. About 1 GB a day.")
     }
 

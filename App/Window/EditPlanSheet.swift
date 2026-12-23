@@ -38,6 +38,8 @@ private struct PlanEditor: View {
     @State private var review = false
     @State private var saving = false
     @State private var saveFailure: PlanEditFailure?
+    /// The fields and networks need more room than the sheet gives them.
+    @State private var scrolls = false
 
     init(control: FilterControl, planID: UUID, close: @escaping () -> Void) {
         self.control = control
@@ -65,6 +67,11 @@ private struct PlanEditor: View {
         }
     }
 
+    /// Today's part of the plan's data, for the plan the Mac is on and for a saved one.
+    private func usedToday(_ reading: PeriodReading) -> Bytes? {
+        reading.source == .live ? control.lastDigest?.used : reading.saved?.today
+    }
+
     private func usage(for plan: Plan, reading: PeriodReading) -> Bytes? {
         guard reading.source == .live else { return reading.saved?.used(for: plan) }
         guard let digest = control.lastDigest, let period = digest.period,
@@ -78,17 +85,18 @@ private struct PlanEditor: View {
         let current = draft.usageMatches(edited, at: control.now, calendar: .leash)
         let canSave = draft.isValid() && current && (draft.used() == nil || reading.canCorrect)
         return VStack(alignment: .leading, spacing: 0) {
-            Text("Edit Data Plan")
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
-                .padding([.horizontal, .top], 20)
+            PlanStrip(
+                title: "Edit Data Plan",
+                sum: draft.sum(editing: plan, counted: used, today: usedToday(reading), now: control.now), pose: .sit
+            )
+            .padding([.horizontal, .top], 20)
             Form {
                 PlanForm(
                     draft: $draft, now: control.now,
                     defaultPolicy: control.snapshot?.followsPlanPolicy == true ? control.newAppPolicy : nil,
                     usedEnabled: reading.canCorrect || !draft.usedText.isEmpty,
                     usedPrompt: used.map { PlanDraft.usedHint($0) },
-                    usedNote: reading.note ?? "Change this figure to match your carrier's number if it differs."
+                    note: reading.note ?? "Change this figure to match your carrier's number if it differs."
                 )
                 if reading.state == .failed {
                     Button("Try Again") { reading.retry() }
@@ -111,7 +119,17 @@ private struct PlanEditor: View {
                 }
             }
             .formStyle(.grouped)
-            .frame(height: min(470, 384 + 52 * CGFloat(rows.count)))
+            .textFieldStyle(.roundedBorder)
+            .scrollContentBackground(.hidden)
+            // Two networks fit. More of them scroll, so the buttons stay on a small screen.
+            .frame(maxHeight: 470)
+            .fixedSize(horizontal: false, vertical: true)
+            .onScrollGeometryChange(for: Bool.self) {
+                $0.contentSize.height > $0.containerSize.height + 1
+            } action: {
+                scrolls = $1
+            }
+            .overlay(alignment: .bottom) { if scrolls { Divider() } }
             if let saveFailure {
                 Label {
                     Text(saveFailure.message).fixedSize(horizontal: false, vertical: true)
@@ -119,23 +137,13 @@ private struct PlanEditor: View {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
                 }
                 .font(.callout)
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 24)
                 .padding(.bottom, 12)
             }
-        }
-        .onChange(of: draft) { saveFailure = nil }
-        .onChange(of: removed) { saveFailure = nil }
-        .disabled(saving)
-        .frame(width: 440)
-        .toolbar {
-            ToolbarItem(placement: .destructiveAction) {
-                Button("Remove Data Plan…", role: .destructive) { confirmingRemoval = true }
-                    .disabled(saving)
-            }
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel") { close() }.disabled(saving)
-            }
-            ToolbarItem(placement: .confirmationAction) {
+            HStack(spacing: 8) {
+                Button("Remove Data Plan…", role: .destructive) { confirmingRemoval = true }.foregroundStyle(.red)
+                Spacer()
+                Button("Cancel") { close() }.keyboardShortcut(.cancelAction)
                 Button("Save") {
                     if control.policy(for: plan.id) == .allowAndCount,
                         (draft.newApps ?? control.newAppPolicy) == .block, draft.newApps != plan.newApps
@@ -144,9 +152,20 @@ private struct PlanEditor: View {
                     } else {
                         save(plan, source: reading.source)
                     }
-                }.disabled(!canSave || saving)
+                }
+                .keyboardShortcut(.defaultAction)
+                .inkPill()
+                .disabled(!canSave)
             }
+            .lightPill()
+            .controlSize(.large)
+            .padding([.horizontal, .bottom], 20)
+            .padding(.top, scrolls ? 14 : 0)
         }
+        .onChange(of: draft) { saveFailure = nil }
+        .onChange(of: removed) { saveFailure = nil }
+        .disabled(saving)
+        .frame(width: PlanStrip.sheetWidth)
         .sheet(isPresented: $review) {
             PolicyReview(control: control, plans: [plan]) { choices in
                 save(plan, source: reading.source, allowing: choices)

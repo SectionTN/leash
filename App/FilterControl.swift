@@ -204,8 +204,9 @@ final class FilterControl {
         #if DEBUG
             if Demo.isOn {
                 setup.showDemo()
-                filterEnabled = Demo.state != .off && Demo.state.isSetUp
-                filterConfigured = Demo.state.isSetUp
+                filterEnabled = Demo.state != .off && Demo.isAllowed
+                filterConfigured = Demo.isAllowed
+                filterDeclined = Demo.setup == .declined
                 connected = Demo.state != .offline
                 if Demo.state == .unreachable {
                     snapshot = Demo.snapshot(for: configuration, at: now)
@@ -438,6 +439,7 @@ final class FilterControl {
         #if DEBUG
             if Demo.isOn {
                 let check = connection.beginCheck()
+                if Demo.setup == .connecting { return }
                 if demoUnreachable {
                     _ = connection.finish(check, reachable: false)
                     return
@@ -801,6 +803,10 @@ final class FilterControl {
     private func apply(_ next: FilterConfiguration, saved: () -> Void = {}) async {
         #if DEBUG
             if Demo.isOn {
+                if Demo.savesFail {
+                    saveProblem = "The sample disk is full."
+                    return
+                }
                 configuration = next
                 saved()
                 return

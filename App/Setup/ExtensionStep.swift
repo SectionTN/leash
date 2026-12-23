@@ -13,28 +13,7 @@ struct ExtensionStep: View {
     var body: some View {
         switch setup.phase {
         case .unknown, .notInstalled, .installing, .active: before
-        case .checkFailed:
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Leash couldn't check whether its extension is on. If this keeps happening, choose Install.")
-                HStack {
-                    Button("Set Up Later", action: later).keyboardShortcut(.cancelAction)
-                    Spacer()
-                    if checking { ProgressView().controlSize(.small) }
-                    Button("Install") { Task { await setup.install() } }
-                        .disabled(checking || setup.isChanging)
-                    Button(SetupCheck.Action.retryExtensionCheck.title) {
-                        checking = true
-                        Task {
-                            await setup.check()
-                            checking = false
-                        }
-                    }
-                    .accessibilityLabel(SetupCheck.Action.retryExtensionCheck.accessibilityLabel)
-                    .disabled(checking || setup.isChanging)
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                }
-            }
+        case .checkFailed: checkFailed
         case .waitingForApproval(let since): waiting(since: since)
         case .needsRestart: restart
         case .wrongFolder: wrongFolder
@@ -43,24 +22,44 @@ struct ExtensionStep: View {
     }
 
     private var before: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(
-                "Leash needs a part that runs inside macOS. macOS asks you to turn it on in System Settings."
-            )
-            HStack {
-                Button("Set Up Later", action: later).keyboardShortcut(.cancelAction)
-                Spacer()
-                if busy { ProgressView().controlSize(.small) }
-                Button("Install") { Task { await setup.install() } }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(busy)
-            }
+        StepBody {
+            Text("Leash needs a part that runs inside macOS. macOS asks you to turn it on in System Settings.")
+        } buttons: {
+            laterButton("Set Up Later")
+            Spacer()
+            if busy { ProgressView().controlSize(.small) }
+            Button("Install") { Task { await setup.install() } }
+                .keyboardShortcut(.defaultAction)
+                .inkPill()
+                .disabled(busy)
         }
     }
 
     /// The first check is still out, or an install is under way.
     private var busy: Bool { setup.phase == .unknown || setup.phase == .installing }
+
+    private var checkFailed: some View {
+        StepBody {
+            Text("Leash couldn't check whether its extension is on. If this keeps happening, choose Install.")
+        } buttons: {
+            laterButton("Set Up Later")
+            Spacer()
+            if checking { ProgressView().controlSize(.small) }
+            Button("Install") { Task { await setup.install() } }
+                .disabled(checking || setup.isChanging)
+            Button(SetupCheck.Action.retryExtensionCheck.title) {
+                checking = true
+                Task {
+                    await setup.check()
+                    checking = false
+                }
+            }
+            .accessibilityLabel(SetupCheck.Action.retryExtensionCheck.accessibilityLabel)
+            .keyboardShortcut(.defaultAction)
+            .inkPill()
+            .disabled(checking || setup.isChanging)
+        }
+    }
 
     /// Still waiting shows after a minute, or once the user comes back to this window without approving.
     private func waiting(since: Date) -> some View {
@@ -75,7 +74,7 @@ struct ExtensionStep: View {
     }
 
     private var firstWait: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        StepBody {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
                 Text("Waiting for you in System Settings").bold()
@@ -86,72 +85,71 @@ struct ExtensionStep: View {
                 Text("3. Turn on Leash, then enter your password.")
             }
             Text("This window updates on its own.").foregroundStyle(.secondary)
-            HStack {
-                Button("Set Up Later", action: later).keyboardShortcut(.cancelAction)
-                Spacer()
-                openSettings
-            }
+        } buttons: {
+            laterButton("Set Up Later")
+            Spacer()
+            openSettings
         }
     }
 
     private var stillWaiting: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        StepBody {
             Text("Still waiting for approval").bold()
             Text(
                 "Leash can't count or block until it's turned on. It's under General > Login Items & Extensions > Network Extensions."
             )
-            HStack {
-                Button("Later", action: later).keyboardShortcut(.cancelAction)
-                Spacer()
-                openSettings
-            }
+        } buttons: {
+            laterButton("Later")
+            Spacer()
+            openSettings
         }
     }
 
     private var openSettings: some View {
         Button("Open System Settings") { SystemSettingsLink.openNetworkExtensions() }
             .keyboardShortcut(.defaultAction)
-            .buttonStyle(.borderedProminent)
+            .inkPill()
     }
 
     private var restart: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        StepBody {
             Text("Restart to finish").bold()
             Text("Choose Restart from the Apple menu to finish changing the Leash extension.")
-            HStack {
-                Spacer()
-                Button("Later", action: later).keyboardShortcut(.cancelAction)
-            }
+        } buttons: {
+            Spacer()
+            laterButton("Later")
         }
     }
 
     private var wrongFolder: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        StepBody {
             Text("Move Leash to Applications").bold()
             Text("macOS only turns Leash on from the Applications folder. Move Leash there, then open it again.")
-            HStack {
-                Spacer()
-                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL]) }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-            }
+        } buttons: {
+            Spacer()
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL]) }
+                .keyboardShortcut(.defaultAction)
+                .inkPill()
         }
     }
 
     private func failed(_ details: String) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        StepBody {
             Text("macOS didn't turn Leash on").bold()
             Text("Try again. If your work or school manages this Mac, it may not allow apps like Leash.")
-            HStack {
-                Button("Copy Details") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(details, forType: .string)
-                }
-                Spacer()
-                Button("Try Again") { Task { await setup.install() } }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
+        } buttons: {
+            Button("Copy Details") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(details, forType: .string)
             }
+            Spacer()
+            Button("Try Again") { Task { await setup.install() } }
+                .keyboardShortcut(.defaultAction)
+                .inkPill()
         }
+    }
+
+    private func laterButton(_ title: String) -> some View {
+        Button(title, action: later).keyboardShortcut(.cancelAction)
     }
 }

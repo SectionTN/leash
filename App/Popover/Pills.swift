@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension View {
-    /// A standard prominent button as an ink capsule, or a white one in dark mode.
+    /// A standard prominent button as an ink capsule, or a white one in dark mode. `disabled` goes after it.
     func inkPill() -> some View { modifier(InkPill()) }
 
     /// A standard bordered button or menu as a capsule.
@@ -20,6 +20,7 @@ private struct InkPill: ViewModifier {
     @Environment(\.colorScheme) private var scheme
     /// A window in the background draws the button grey, where the title has the usual colour.
     @Environment(\.appearsActive) private var active
+    @Environment(\.isEnabled) private var enabled
 
     func body(content: Content) -> some View {
         let isDark = scheme == .dark
@@ -27,7 +28,8 @@ private struct InkPill: ViewModifier {
             .buttonStyle(.borderedProminent)
             .buttonBorderShape(.capsule)
             .tint(isDark ? .white : DayColour.ink)
-            .foregroundStyle(active ? isDark ? DayColour.ink : .white : .primary)
+            // A button that is off is grey too, where a white title is lost.
+            .foregroundStyle(active && enabled ? isDark ? DayColour.ink : .white : .primary)
     }
 }
 

@@ -2,6 +2,7 @@ import SwiftUI
 
 /// A white box, lighter than its surroundings in dark mode, with a darker edge when Increase Contrast is on. Never a material.
 struct Boxed: ViewModifier {
+    var horizontal: CGFloat = 11
     var vertical: CGFloat = 11
     /// Colours the box in place of the white.
     var tint: Color?
@@ -13,7 +14,7 @@ struct Boxed: ViewModifier {
     func body(content: Content) -> some View {
         let isDark = scheme == .dark
         content
-            .padding(.horizontal, 11)
+            .padding(.horizontal, horizontal)
             .padding(.vertical, vertical)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
