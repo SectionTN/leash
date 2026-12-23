@@ -128,6 +128,18 @@ struct DogMotionTests {
         #expect(motion.next == nil)
     }
 
+    @Test func nothingIsDrawnAgainWhenTheSceneGoesStillOnAnyFrame() {
+        let day = Self.day(.room, used: 0.9)
+        var motion = Self.opened(Self.day(.room, used: 0.05))
+        for _ in 0..<600 {
+            motion.advance(by: 1.0 / 60, on: day, track: Self.popover)
+            var background = motion
+            background.advance(by: 1.0 / 60, on: day, track: Self.popover, still: true)
+            #expect(background.next == nil)
+        }
+        #expect(motion.isSettled)
+    }
+
     @Test func aResizedSceneTakesTheDogAlong() {
         let day = Self.day(.room, used: 0.6)
         var motion = Self.opened(day)
