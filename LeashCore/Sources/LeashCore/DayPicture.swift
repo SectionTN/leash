@@ -47,7 +47,26 @@ public struct DayPicture: Equatable, Sendable {
     var isAlert: Bool { asks || pose == .stand }
 }
 
+extension DayPicture {
+    /// Half a day of apps every Mac has.
+    static func sample(at clock: Double) -> DayPicture {
+        func apple(_ name: String) -> AppKey { .signed(team: "apple", identifier: "com.apple.\(name)") }
+        let parts = [
+            DayPart(app: apple("Safari"), bytes: 250 * .megabyte, share: 0.25),
+            DayPart(app: apple("mail"), bytes: 200 * .megabyte, share: 0.2),
+            DayPart(app: apple("Music"), bytes: 80 * .megabyte, share: 0.08),
+            DayPart(app: nil, bytes: 70 * .megabyte, share: 0.07),
+        ]
+        return DayPicture(parts: parts, used: 0.6, clock: clock, mood: .room)
+    }
+}
+
 extension LeashStatus {
+    /// Today on the plan, or a sample when there is no data to show.
+    public func pictureWithData(at clock: Double) -> DayPicture {
+        if case .onPlan(let digest) = self, digest.used > 0 { picture(at: clock) } else { .sample(at: clock) }
+    }
+
     /// What the scene shows in this state. `digest` holds the day from before a pause.
     public func picture(at clock: Double, before digest: PlanDigest? = nil) -> DayPicture {
         func day(_ digest: PlanDigest?, asks: Bool = false, pose: DayPicture.Pose) -> DayPicture {

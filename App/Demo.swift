@@ -15,7 +15,7 @@
         }()
 
         enum Screen: String {
-            case plans, history, hours, other, off, edit, add, setup, settings, notifications
+            case plans, history, hours, other, off, edit, add, setup, settings, appearance, notifications
         }
 
         static let screen: Screen? = isOn ? value(after: "-LeashDemoScreen", else: isPreview ? .plans : nil) : nil

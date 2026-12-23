@@ -19,6 +19,20 @@ struct DayPictureTests {
         #expect(day.isTied)
     }
 
+    @Test func aDayWithoutDataBorrowsASample() throws {
+        let used = LeashStatus.onPlan(try digest())
+        #expect(used.pictureWithData(at: 0.4) == used.picture(at: 0.4))
+        let states: [LeashStatus] = [
+            .onPlan(try digest(used: 0)), .notConnected, .filterOff, .paused(Pause(mode: .full)),
+        ]
+        for status in states {
+            let day = status.pictureWithData(at: 0.4)
+            #expect(day == .sample(at: 0.4))
+            #expect(day.isTied && !day.isAsleep)
+            #expect(abs(day.parts.reduce(0) { $0 + $1.share } - day.used) < 0.001)
+        }
+    }
+
     @Test(arguments: [(1_000, 1_000), (1_300, 1_000), (0, 0)] as [(Bytes, Bytes)])
     func theDogStopsAtTheAllowance(used: Bytes, limit: Bytes) throws {
         #expect(LeashStatus.onPlan(try digest(used: used, of: limit)).picture(at: 0).used == 1)

@@ -2,7 +2,7 @@ import LeashCore
 import ServiceManagement
 import SwiftUI
 
-/// Open at login, the menu bar text, the Add Data amount and what Quit does with the filter.
+/// Open at login, the Add Data amount, new apps and what Quit does with the filter.
 struct GeneralSettingsView: View {
     let control: FilterControl
     @AppStorage(QuitChoice.key) private var quitChoice = QuitChoice.ask
@@ -17,14 +17,6 @@ struct GeneralSettingsView: View {
                     Text("Open Leash at login")
                     Text("Limits stay on even when Leash is closed.")
                 }
-                Picker(
-                    "Show in menu bar",
-                    selection: Binding(get: { MenuBarText.current }, set: { MenuBarText.current = $0 })
-                ) {
-                    ForEach(MenuBarText.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-            }
-            Section {
                 Picker(
                     "Add Data amount",
                     selection: Binding(get: { AddDataAmount.current }, set: { AddDataAmount.current = $0 })
@@ -62,11 +54,10 @@ struct GeneralSettingsView: View {
                 }
             }
             Section {
-                Text(Wording.current.unitsNote)
-                    .foregroundStyle(.secondary)
-                Button("Privacy Policy…") { privacy = true }
-                    .buttonStyle(.link)
-                    .sheet(isPresented: $privacy) { PrivacyPolicyView() }
+                LabeledContent(Wording.current.unitsNote) {
+                    Button("Privacy Policy…") { privacy = true }
+                        .sheet(isPresented: $privacy) { PrivacyPolicyView() }
+                }
             }
         }
         .formStyle(.grouped)

@@ -42,7 +42,7 @@ Wait for **Leash is off**. Run the check at the smallest window size and again a
 swift scripts/check-preview-layout.swift "$previewPID" off
 ```
 
-Quit the preview between launches. Use `-LeashDemoLight` for light mode or omit the appearance option to follow macOS. Other values for `-LeashDemoScreen` include `setup`, `plans`, `edit`, `add`, `history`, `hours`, `settings` and `notifications`.
+Quit the preview between launches. Use `-LeashDemoLight` for light mode or omit the appearance option to follow macOS. Other values for `-LeashDemoScreen` include `setup`, `plans`, `edit`, `add`, `history`, `hours`, `settings`, `appearance` and `notifications`.
 
 Add `-LeashDemoState` to choose how the sample day stands. Without it the preview shows `room`, a day with data left, or `off` with `-LeashDemoScreen off`. The other values are `low`, `spent`, `over`, `paused`, `countOnly`, `firstUse`, `long`, `noPlan`, `offline`, `off`, `unreachable` and `setupNeeded`. `long` has a long plan name and the longest figures.
 
