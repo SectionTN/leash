@@ -16,7 +16,7 @@ struct SetupNeededView: View {
 
     var body: some View {
         let checklist = control.setupChecklist(skippedPlan: skippedPlan)
-        VStack(alignment: .leading, spacing: 0) {
+        PopoverScroll(drawsEdge: true) {
             StatusCard(
                 title: "Finish setting up Leash", message: "Nothing is counted or blocked yet.", control: control,
                 actions: actions)
@@ -28,6 +28,7 @@ struct SetupNeededView: View {
             }
             .padding(.top, 16)
             .padding(.horizontal, PopoverView.inset)
+        } footer: {
             HStack {
                 Button("Open Leash", action: actions.openMain).keyboardShortcut("o").lightPill()
                 Spacer()

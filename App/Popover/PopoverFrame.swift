@@ -7,19 +7,10 @@ struct PopoverFrame<Content: View, Leading: View>: View {
     @ViewBuilder let leading: () -> Leading
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            content()
-            VStack(spacing: 10) {
-                Divider()
-                HStack {
-                    leading()
-                    Spacer()
-                    Button("Open Leash", action: actions.openMain).keyboardShortcut("o")
-                }
-                .lightPill()
-            }
-            .padding(.top, 16)
-            .padding([.horizontal, .bottom], PopoverView.inset)
+        PopoverScroll {
+            VStack(alignment: .leading, spacing: 0) { content() }.padding(.bottom, 16)
+        } footer: {
+            OpenLeashFooter(actions: actions, leading: leading)
         }
     }
 }

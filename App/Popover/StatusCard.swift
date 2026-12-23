@@ -36,6 +36,8 @@ struct StatusCard<Buttons: View>: View {
                             .font(.system(size: 24, weight: .black, design: .rounded))
                             .tracking(-0.7)
                             .accessibilityAddTraits(.isHeader)
+                            // Before More, which lies on the scene above it.
+                            .accessibilitySortPriority(1)
                         if busy { ProgressView().controlSize(.small) }
                     }
                     if !message.isEmpty { Text(message).foregroundStyle(.secondary) }

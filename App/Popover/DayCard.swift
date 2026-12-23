@@ -50,9 +50,14 @@ struct DayCard: View {
         .modifier(
             CardSurface(
                 day: status.picture(at: DayClock.fraction(of: control.now, calendar: .leash), before: digest),
-                help: digest?.helpTag(wording) ?? "")
+                help: allowance)
         )
         .accessibilityElement(children: .contain)
+    }
+
+    /// How today's data was worked out. A pause can pass midnight, and then the last day says nothing about today.
+    private var allowance: String {
+        if case .onPlan(let today) = status { today.helpTag(wording) } else { "" }
     }
 
     private var header: some View {

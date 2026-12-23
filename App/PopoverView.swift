@@ -35,18 +35,21 @@ struct PopoverView: View {
             if let id = choosingFor, control.policy(for: id) == .block,
                 let plan = control.configuration.plans.first(where: { $0.id == id })
             {
-                PopoverWarnings(control: control)
-                ChooseAppsView(control: control, planID: id, planName: plan.name, chosen: $chosenApps) {
-                    choosingFor = nil
+                VStack(alignment: .leading, spacing: 0) {
+                    PopoverWarnings(control: control)
+                    ChooseAppsView(control: control, planID: id, planName: plan.name, chosen: $chosenApps) {
+                        choosingFor = nil
+                    }
+                    .buttonBorderShape(.capsule)
+                    .padding(Self.inset)
                 }
-                .buttonBorderShape(.capsule)
-                .padding(Self.inset)
+                .padding(Self.padding)
             } else {
                 let status = control.status
                 switch status {
                 // One branch for both, so a pause keeps the card and the dog walks on it.
                 case .onPlan, .paused:
-                    OnPlanView(status: status, control: control, actions: actions, maxHeight: maxHeight)
+                    OnPlanView(status: status, control: control, actions: actions)
                 case .notPlan(let network):
                     NotPlanView(network: network, control: control, actions: actions) { id in
                         chosenApps = []
@@ -61,7 +64,8 @@ struct PopoverView: View {
                 }
             }
         }
-        .padding(Self.padding)
+        // Past this the content scrolls.
+        .frame(maxHeight: maxHeight)
         .frame(width: width, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGFloat.self, of: \.size.height) { new in

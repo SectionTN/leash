@@ -3,15 +3,11 @@ import SwiftUI
 
 /// What needs the user, the apps that used data today and the blocked ones that tried.
 struct PlanList: View {
-    /// Past this the list scrolls, and sooner on a small screen.
-    private static let tallest: CGFloat = 470
-    private static let shortest: CGFloat = 80
-
     let digest: PlanDigest
     let control: FilterControl
     let actions: PopoverActions
-    /// The height the screen leaves between the card and the footer.
-    let room: CGFloat
+    /// Of the popover's scroll view, for the arrow keys.
+    let reader: ScrollViewProxy
     /// A pause folds the list away.
     let isFolded: Bool
     @FocusState private var focused: AppKey?
@@ -22,27 +18,22 @@ struct PlanList: View {
     private var wording: Wording { .current }
 
     private var motion: Animation? { reduceMotion ? nil : PopoverView.resizing }
-    private var limit: CGFloat { min(Self.tallest, max(room, Self.shortest)) }
 
     var body: some View {
-        ScrollViewReader { reader in
-            ScrollView {
-                lists.onGeometryChange(for: CGFloat.self, of: \.size.height) { new in
-                    withAnimation(height == nil ? nil : motion) { height = new }
-                }
+        lists
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { new in
+                withAnimation(height == nil ? nil : motion) { height = new }
             }
-            .onKeyPress(phases: [.down, .repeat]) { key in navigate(key, reader: reader) }
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        // A list that grows into place would show a scroll bar on the way.
-        .scrollIndicators((height ?? 0) > limit ? .automatic : .never)
-        .frame(height: isFolded ? 0 : height.map { min($0, limit) }, alignment: .top)
-        .opacity(isFolded ? 0 : 1)
-        .disabled(isFolded)
-        .accessibilityHidden(isFolded)
+            .onKeyPress(phases: [.down, .repeat], action: navigate)
+            .frame(height: isFolded ? 0 : height, alignment: .top)
+            .clipped()
+            .opacity(isFolded ? 0 : 1)
+            .disabled(isFolded)
+            .accessibilityHidden(isFolded)
     }
 
-    private func navigate(_ key: KeyPress, reader: ScrollViewProxy) -> KeyPress.Result {
+    private func navigate(_ key: KeyPress) -> KeyPress.Result {
         guard let focused, key.modifiers.intersection([.command, .control, .option]).isEmpty else {
             return .ignored
         }

@@ -7,38 +7,56 @@ struct NotPlanView: View {
     let control: FilterControl
     let actions: PopoverActions
     let marked: (UUID) -> Void
-    @State private var marking = false
+    /// Add Data Plan… opens the form.
+    @State private var showsForm = false
+    @State private var marking = PlanMarking.editing
     @State private var draft = PlanDraft()
 
     private var wording: Wording { .current }
 
     var body: some View {
-        PopoverFrame(actions: actions) {
-            if marking {
+        PopoverScroll(drawsEdge: showsForm) {
+            if showsForm {
                 SceneStrip(control: control, actions: actions)
                 PopoverWarnings(control: control)
-                MarkPlanView(control: control, network: network, draft: $draft, cancelTitle: "Cancel", marked: marked) {
-                    marking = false
+                MarkPlanFields(control: control, network: network, draft: $draft, marking: marking)
+                    .buttonBorderShape(.capsule)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 16)
+                    .padding(.horizontal, PopoverView.inset)
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    StatusCard(
+                        title: "No data plan on this network", message: "Leash isn't counting or blocking here.",
+                        control: control, actions: actions
+                    ) {
+                        Button {
+                            draft = PlanDraft()
+                            marking = .editing
+                            showsForm = true
+                        } label: {
+                            PillTitle(title: "Add Data Plan…", height: 30)
+                        }
+                        .inkPill()
+                    }
+                    if !control.configuration.plans.isEmpty { plans }
+                }
+                .padding(.bottom, 16)
+            }
+        } footer: {
+            if showsForm {
+                MarkPlanButtons(
+                    control: control, network: network, draft: draft, marking: $marking, cancelTitle: "Cancel",
+                    marked: marked
+                ) {
+                    showsForm = false
                 }
                 .buttonBorderShape(.capsule)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 16)
                 .padding(.horizontal, PopoverView.inset)
-            } else {
-                StatusCard(
-                    title: "No data plan on this network", message: "Leash isn't counting or blocking here.",
-                    control: control, actions: actions
-                ) {
-                    Button {
-                        draft = PlanDraft()
-                        marking = true
-                    } label: {
-                        PillTitle(title: "Add Data Plan…", height: 30)
-                    }
-                    .inkPill()
-                }
-                if !control.configuration.plans.isEmpty { plans }
+                .padding(.top, 10)
+                .padding(.bottom, 16)
             }
+            OpenLeashFooter(actions: actions) {}
         }
     }
 

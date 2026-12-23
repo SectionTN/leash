@@ -33,6 +33,15 @@
         static let state: State =
             isOn ? value(after: "-LeashDemoState", else: nil) ?? (screen == .off ? .off : .room) : .room
 
+        /// The height the popover may take, as on a smaller screen.
+        static let room: CGFloat? = {
+            let arguments = ProcessInfo.processInfo.arguments
+            guard isOn, let flag = arguments.firstIndex(of: "-LeashDemoRoom"), flag + 1 < arguments.count else {
+                return nil
+            }
+            return Double(arguments[flag + 1]).map { CGFloat($0) }
+        }()
+
         /// A flag's value. `other` stands in for a missing flag, never for a misspelt value.
         private static func value<Value: RawRepresentable<String>>(after flag: String, else other: Value?) -> Value? {
             let arguments = ProcessInfo.processInfo.arguments

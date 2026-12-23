@@ -6,27 +6,22 @@ struct OnPlanView: View {
     let status: LeashStatus
     let control: FilterControl
     let actions: PopoverActions
-    let maxHeight: CGFloat
-    @State private var cardHeight: CGFloat = 0
-    @State private var footerHeight: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isPaused: Bool { if case .paused = status { true } else { false } }
 
     var body: some View {
         let digest = if case .onPlan(let digest) = status { digest } else { control.lastDigest }
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 0) {
+        ScrollViewReader { reader in
+            PopoverScroll {
                 DayCard(status: status, digest: digest, control: control, actions: actions)
                 PopoverWarnings(control: control)
+                if let digest {
+                    PlanList(digest: digest, control: control, actions: actions, reader: reader, isFolded: isPaused)
+                }
+            } footer: {
+                footer(digest)
             }
-            .onGeometryChange(for: CGFloat.self, of: \.size.height) { cardHeight = $0 }
-            if let digest {
-                PlanList(
-                    digest: digest, control: control, actions: actions,
-                    room: maxHeight - 2 * PopoverView.padding - cardHeight - footerHeight, isFolded: isPaused)
-            }
-            footer(digest).onGeometryChange(for: CGFloat.self, of: \.size.height) { footerHeight = $0 }
         }
         // The card, the list and the footer move as one.
         .animation(reduceMotion ? nil : PopoverView.resizing, value: DayCard.height(for: status))
