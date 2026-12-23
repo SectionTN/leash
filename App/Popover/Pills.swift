@@ -2,6 +2,7 @@ import SwiftUI
 
 extension View {
     /// A standard prominent button as an ink capsule, or a white one in dark mode. `disabled` goes after it.
+    /// Before macOS 26 a white button is grey in dark mode, so it has Leash's green there.
     func inkPill() -> some View { modifier(InkPill()) }
 
     /// A standard bordered button or menu as a capsule.
@@ -22,14 +23,20 @@ private struct InkPill: ViewModifier {
     @Environment(\.appearsActive) private var active
     @Environment(\.isEnabled) private var enabled
 
+    /// The tint of a button, or nil for the accent colour, and the colour of its title.
+    private var colours: (tint: Color?, title: Color) {
+        guard scheme == .dark else { return (DayColour.ink, .white) }
+        if #available(macOS 26, *) { return (.white, DayColour.ink) }
+        return (nil, .white)
+    }
+
     func body(content: Content) -> some View {
-        let isDark = scheme == .dark
         content
             .buttonStyle(.borderedProminent)
             .buttonBorderShape(.capsule)
-            .tint(isDark ? .white : DayColour.ink)
+            .tint(colours.tint)
             // A button that is off is grey too, where a white title is lost.
-            .foregroundStyle(active && enabled ? isDark ? DayColour.ink : .white : .primary)
+            .foregroundStyle(active && enabled ? colours.title : .primary)
     }
 }
 

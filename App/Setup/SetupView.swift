@@ -62,7 +62,7 @@ struct SetupView: View {
                     }.id(plan.id)
                 }
                 // Its list gives way on a low screen, so the buttons stay in place.
-                .frame(maxHeight: ScreenRoom.height - ScreenRoom.titleBar)
+                .fitsScreen(less: ScreenRoom.titleBar)
             } else if checklist.isDone {
                 page(.walks) {
                     SetupDoneView(
