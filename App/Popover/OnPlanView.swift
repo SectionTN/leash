@@ -52,15 +52,11 @@ struct OnPlanView: View {
     }
 
     private var statisticsBox: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Some usage may be missing").bold()
-                Text("Leash can miss short connections while packet counting is off.").foregroundStyle(.secondary)
-                Button("Try Again") { Task { await control.retryPacketCounting() } }
-                    .accessibilityLabel(SetupCheck.Action.retryCounting.accessibilityLabel)
-            }
+        WarningBox(
+            title: "Some usage may be missing", text: "Leash can miss short connections while packet counting is off."
+        ) {
+            Button("Try Again") { Task { await control.retryPacketCounting() } }
+                .accessibilityLabel(SetupCheck.Action.retryCounting.accessibilityLabel)
         }
-        .modifier(Boxed())
     }
 }

@@ -11,8 +11,17 @@ public enum ByteText {
         _ bytes: Bytes, rounding: FloatingPointRoundingRule = .toNearestOrAwayFromZero,
         locale: Locale = .autoupdatingCurrent
     ) -> String {
+        let figure = figure(bytes, rounding: rounding, locale: locale)
+        return "\(figure.number) \(figure.unit)"
+    }
+
+    /// The same figure in two parts, for a list that sets the number larger than its unit.
+    public static func figure(
+        _ bytes: Bytes, rounding: FloatingPointRoundingRule = .toNearestOrAwayFromZero,
+        locale: Locale = .autoupdatingCurrent
+    ) -> (number: String, unit: String) {
         let (value, unit) = measure(bytes, rounding: rounding)
-        return "\(number(value, locale: locale)) \(unit == .gigabytes ? "GB" : "MB")"
+        return (number(value, locale: locale), unit == .gigabytes ? "GB" : "MB")
     }
 
     /// The same figure with its unit as words, for VoiceOver.

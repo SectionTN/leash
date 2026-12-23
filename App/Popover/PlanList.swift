@@ -4,7 +4,7 @@ import SwiftUI
 /// What needs the user, the apps that used data today and the blocked ones that tried.
 struct PlanList: View {
     /// Past this the list scrolls, and sooner on a small screen.
-    private static let tallest: CGFloat = 440
+    private static let tallest: CGFloat = 470
     private static let shortest: CGFloat = 80
 
     let digest: PlanDigest
@@ -64,68 +64,108 @@ struct PlanList: View {
     }
 
     /// The card or a notice already says why the app stopped, so its row doesn't say it again.
-    private func appRow(_ line: AppLine) -> some View {
+    private func appRow(_ line: AppLine, menuWidth: CGFloat) -> some View {
         let said = line.cut == .allowance || digest.notices.contains { $0.app == line.app }
         return AppRow(
-            line: line, over: digest.isOver, showsStatus: !said, planName: digest.plan.name, control: control,
-            focus: $focused
+            line: line, over: digest.isOver, showsStatus: !said, menuWidth: menuWidth, planName: digest.plan.name,
+            control: control, focus: $focused
         )
         .id(line.app)
+        // A new row lands from a little above its place.
+        .transition(.opacity.combined(with: .offset(y: -8)))
+    }
+
+    private func menuWidth(for lines: [AppLine]) -> CGFloat {
+        StateMenu.compactWidth(marked: lines.contains { $0.rule?.state != .allowed })
     }
 
     private var lists: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if !digest.notices.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    heading("Needs you")
-                    ForEach(digest.notices) { NoticeRow(notice: $0, control: control) }
-                }
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    heading("Using data today")
-                    Spacer()
-                    Text(wording.bytes(digest.used)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                        .accessibilityLabel(wording.forVoiceOver.bytes(digest.used))
-                }
-                if let note = digest.newAppsLine {
-                    Text(note).font(.callout).foregroundStyle(.secondary)
-                }
-                ForEach(digest.apps) { appRow($0) }
-                systemRow
-            }
-            if !digest.blocked.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    heading("Blocked today")
-                    ForEach(digest.blocked) { appRow($0) }
-                }
-            }
+            if !digest.notices.isEmpty { notices }
+            using
+            if !digest.blocked.isEmpty { blocked }
             // Open Leash already opens the window, so the link shows only to name the blocked apps the list leaves out.
             if digest.moreBlocked > 0 {
-                Button("All Apps, \(digest.moreBlocked) More Blocked...") { actions.openApps(.blocked) }
+                Button("All Apps, \(digest.moreBlocked) More Blocked…") { actions.openApps(.blocked) }
                     .buttonStyle(.link)
+                    .padding(.horizontal, PopoverView.inset)
             }
         }
         .padding(.top, 16)
         .padding(.bottom, 14)
+        .animation(motion, value: digest.notices.map(\.app) + (digest.apps + digest.blocked).map(\.app))
+    }
+
+    /// The only box, since only these wait for an answer.
+    private var notices: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // The box needs no title to read, and VoiceOver still finds it by its heading.
+            Color.clear.frame(height: 1)
+                .accessibilityElement()
+                .accessibilityLabel("Needs you")
+                .accessibilityAddTraits(.isHeader)
+            ForEach(digest.notices) { notice in
+                if notice.id != digest.notices.first?.id { Divider() }
+                NoticeRow(notice: notice, control: control)
+            }
+        }
+        .modifier(Boxed(vertical: 2))
+        .accessibilityElement(children: .contain)
+        .padding(.horizontal, PopoverView.boxInset)
+        .transition(.opacity)
+    }
+
+    private var using: some View {
+        let menuWidth = menuWidth(for: digest.apps)
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline) {
+                heading("Using data today")
+                Spacer()
+                Text(wording.bytes(digest.used)).font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                    .accessibilityLabel(wording.forVoiceOver.bytes(digest.used))
+            }
+            if let note = digest.newAppsLine {
+                Text(note).font(.callout).foregroundStyle(.secondary)
+            }
+            VStack(spacing: 0) {
+                ForEach(digest.apps) { line in
+                    appRow(line, menuWidth: menuWidth).overlay(alignment: .bottom) { Divider() }
+                }
+                systemRow(menuWidth: menuWidth)
+            }
+        }
         .padding(.horizontal, PopoverView.inset)
+    }
+
+    private var blocked: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            heading("Blocked today")
+            VStack(spacing: 0) {
+                ForEach(digest.blocked) { line in
+                    appRow(line, menuWidth: menuWidth(for: digest.blocked))
+                        .overlay(alignment: .bottom) { if line.id != digest.blocked.last?.id { Divider() } }
+                }
+            }
+        }
+        .padding(.horizontal, PopoverView.inset)
+        .transition(.opacity)
     }
 
     private func heading(_ title: String) -> some View {
         Text(title)
-            .font(.caption.weight(.semibold))
-            .textCase(.uppercase)
+            .font(.callout.weight(.semibold))
             .foregroundStyle(.secondary)
             .accessibilityAddTraits(.isHeader)
     }
 
-    private var systemRow: some View {
+    private func systemRow(menuWidth: CGFloat) -> some View {
         HStack(spacing: 10) {
             Image(nsImage: NSImage(named: NSImage.computerName) ?? NSImage()).resizable().frame(width: 24, height: 24)
-            Text("macOS")
+            Text("macOS").fontWeight(.medium)
             Spacer(minLength: 8)
-            Text(wording.bytes(digest.systemAndOther)).monospacedDigit().foregroundStyle(.secondary)
+            RowFigure(bytes: digest.systemAndOther).padding(.trailing, menuWidth + 10 - AppRow.menuOverhang)
         }
+        .frame(minHeight: AppRow.height)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
             "macOS, \(wording.forVoiceOver.bytes(digest.systemAndOther)) today. What your Mac needs to stay online."

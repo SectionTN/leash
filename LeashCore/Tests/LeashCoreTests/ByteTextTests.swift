@@ -44,4 +44,15 @@ struct ByteTextTests {
         #expect(ByteText.spoken(1_000_000_000, locale: us) == "1 gigabyte")
         #expect(ByteText.spoken(1_200_000_000, locale: us) == "1.2 gigabytes")
     }
+
+    @Test(
+        arguments: [(0, "0", "MB"), (254, "254", "MB"), (999, "999", "MB"), (1_000, "1", "GB"), (1_340, "1.3", "GB")]
+            as [(Bytes, String, String)])
+    func aFigureSplitsIntoItsNumberAndUnit(megabytes: Bytes, number: String, unit: String) {
+        let english = Locale(identifier: "en_US")
+        let figure = ByteText.figure(megabytes * .megabyte, locale: english)
+        #expect(figure.number == number)
+        #expect(figure.unit == unit)
+        #expect(ByteText.short(megabytes * .megabyte, locale: english) == "\(number) \(unit)")
+    }
 }

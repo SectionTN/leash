@@ -1,16 +1,25 @@
 import SwiftUI
 
-/// Our own filled box: the secondary fill, and a separator edge when Increase Contrast is on. Never a material.
+/// A white box, lighter than its surroundings in dark mode, with a darker edge when Increase Contrast is on. Never a material.
 struct Boxed: ViewModifier {
+    var vertical: CGFloat = 11
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
 
+    private static let shape = RoundedRectangle(cornerRadius: 15, style: .continuous)
+
     func body(content: Content) -> some View {
+        let isDark = scheme == .dark
         content
-            .padding(10)
+            .padding(.horizontal, 11)
+            .padding(.vertical, vertical)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.fill.secondary, in: .rect(cornerRadius: 8))
+            .background {
+                Self.shape.fill(.white.opacity(isDark ? 0.08 : 1))
+                    .shadow(color: DayColour.ink.opacity(isDark ? 0 : 0.08), radius: 5, y: 3)
+            }
             .overlay {
-                if contrast == .increased { RoundedRectangle(cornerRadius: 8).stroke(.separator) }
+                Self.shape.strokeBorder(.primary.opacity(contrast == .increased ? 0.5 : 0.1), lineWidth: 0.5)
             }
     }
 }

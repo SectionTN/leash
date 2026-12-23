@@ -9,7 +9,7 @@ struct PopoverFooter: View {
     var offersPause = true
 
     var body: some View {
-        HStack {
+        HStack(spacing: 6) {
             if offersTopUp {
                 Button(AddDataAmount.title) { Task { await control.addTopUp() } }
                     .accessibilityLabel(AddDataAmount.accessibilityTitle)
@@ -18,5 +18,6 @@ struct PopoverFooter: View {
             Spacer()
             Button("Open Leash", action: actions.openMain).keyboardShortcut("o")
         }
+        .lightPill()
     }
 }

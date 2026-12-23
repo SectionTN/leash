@@ -1,7 +1,7 @@
 import LeashCore
 import SwiftUI
 
-/// A network that isn't a plan, the normal state at home: no warning colour, Add Data Plan..., and the plans Leash knows.
+/// A network that isn't a plan, the normal state at home: no warning colour, Add Data Plan…, and the plans Leash knows.
 struct NotPlanView: View {
     let network: NetworkID
     let control: FilterControl
@@ -20,6 +20,7 @@ struct NotPlanView: View {
                 MarkPlanView(control: control, network: network, draft: $draft, cancelTitle: "Cancel", marked: marked) {
                     marking = false
                 }
+                .buttonBorderShape(.capsule)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 16)
                 .padding(.horizontal, PopoverView.inset)
@@ -32,7 +33,7 @@ struct NotPlanView: View {
                         draft = PlanDraft()
                         marking = true
                     } label: {
-                        PillTitle(title: "Add Data Plan...", height: 30)
+                        PillTitle(title: "Add Data Plan…", height: 30)
                     }
                     .inkPill()
                 }

@@ -75,9 +75,9 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         popover.animates = true
     }
 
-    /// From the menu bar to the bottom of the usable screen, less the popover's arrow and a margin.
+    /// From the menu bar to the bottom of the usable screen, less the arrow and the edges AppKit adds around the content.
     private static func room(under button: NSView) -> CGFloat {
-        (button.window?.screen ?? NSScreen.main).map { $0.visibleFrame.height - 24 } ?? 700
+        (button.window?.screen ?? NSScreen.main).map { $0.visibleFrame.height - 30 } ?? 700
     }
 
     /// A fresh view for every open, so appear, disappear and tasks follow each open and close.

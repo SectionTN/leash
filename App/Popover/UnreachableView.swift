@@ -45,7 +45,7 @@ struct UnreachableView: View {
             .padding(.top, 11)
             .padding(.horizontal, PopoverView.inset)
         } leading: {
-            Button("Open Setup...", action: actions.openSetup)
+            Button("Open Setup…", action: actions.openSetup)
         }
     }
 

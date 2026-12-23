@@ -135,7 +135,7 @@ struct DayCard: View {
                     Text("Pause Longer…").fontWeight(.semibold).padding(.horizontal, 15).frame(minHeight: 32)
                         .onCard(in: .capsule)
                 }
-                .cardMenu()
+                .labelMenu()
             }
         }
         .controlSize(.large)

@@ -37,6 +37,7 @@ struct PopoverView: View {
                 ChooseAppsView(control: control, planID: id, planName: plan.name, chosen: $chosenApps) {
                     choosingFor = nil
                 }
+                .buttonBorderShape(.capsule)
                 .padding(Self.inset)
             } else {
                 let status = control.status

@@ -7,10 +7,10 @@ extension View {
     /// A standard bordered button or menu as a capsule.
     func lightPill() -> some View { buttonStyle(.bordered).buttonBorderShape(.capsule) }
 
-    /// A menu that lies on a card. A bordered one draws a grey fill there that no tint changes.
-    func cardMenu() -> some View { menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize() }
+    /// A menu that shows its label and nothing else.
+    func labelMenu() -> some View { menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize() }
 
-    /// The white under the label of a menu on a card.
+    /// The white under the label of a menu on a card, where a bordered one is grey whatever its tint.
     func onCard(in shape: some Shape) -> some View {
         background(.white.opacity(0.42), in: shape).contentShape(shape)
     }

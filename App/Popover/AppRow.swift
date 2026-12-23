@@ -1,46 +1,61 @@
 import LeashCore
 import SwiftUI
 
-/// One app: its icon and name, today's bytes, its state as an icon pop-up, and why it is cut.
+/// One app: its icon and name, today's bytes, its state menu, and why it is cut.
 struct AppRow: View {
+    static let height: CGFloat = 38
+    /// How far a menu reaches past the row, which puts its arrow near the edge.
+    static let menuOverhang: CGFloat = 4
+
     let line: AppLine
     /// Today's allowance is used up, so Essential apps say they still work.
     let over: Bool
-    /// False when a notice or the used-up box above already says why the app stopped.
+    /// False when a notice or the card above already says why the app stopped.
     var showsStatus = true
+    /// Room for the menus of the whole list, so the figures stand in one column.
+    let menuWidth: CGFloat
     let planName: String
     let control: FilterControl
     let focus: FocusState<AppKey?>.Binding
     @State private var editingLimit = false
 
     private var wording: Wording { .current }
-    private static let iconSize: CGFloat = 24
 
     var body: some View {
         let presentation = AppPresentation.of(line.app)
         let newApps = control.policy(for: control.currentPlanID)
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                Image(nsImage: presentation.icon).resizable().frame(width: Self.iconSize, height: Self.iconSize)
-                Text(presentation.name).lineLimit(1)
-                Spacer(minLength: 8)
-                Text(wording.bytes(line.today)).monospacedDigit().foregroundStyle(.secondary)
-                StateMenu(
-                    line: line, newApps: newApps, onChange: set,
-                    onLimit: { editingLimit = true }, onTopUp: addTopUp, iconOnly: true
-                )
-                .help(StateMenu.title(of: line.rule?.state))
-                .focused(focus, equals: line.app)
+        let status = showsStatus ? line.status(over: over, wording: wording) : nil
+        HStack(spacing: 10) {
+            Image(nsImage: presentation.icon).resizable().frame(width: 24, height: 24)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(presentation.name).fontWeight(.medium).lineLimit(1)
+                if let status, line.today > 0 {
+                    Text(status).font(.subheadline).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
-            // The status runs under the figure and the menu too, so a reason is read whole.
-            if showsStatus, let status = line.status(over: over, wording: wording) {
-                Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, Self.iconSize + 10)
+            Spacer(minLength: 8)
+            // An app with no data today says when it tried in place of a zero.
+            if let status, line.today == 0 {
+                Text(status).font(.callout).foregroundStyle(.secondary).monospacedDigit()
+            } else {
+                RowFigure(bytes: line.today)
             }
+            StateMenu(
+                line: line, newApps: newApps, onChange: set,
+                onLimit: { editingLimit = true }, onTopUp: addTopUp, isCompact: true
+            )
+            .frame(width: menuWidth, alignment: .trailing)
+            .padding(.trailing, -Self.menuOverhang)
+            .help(StateMenu.title(of: line.rule?.state))
+            .focused(focus, equals: line.app)
         }
+        .padding(.vertical, 4)
+        .frame(minHeight: Self.height)
         .popover(isPresented: $editingLimit, arrowEdge: .trailing) {
-            LimitEditor(appName: presentation.name, planName: planName, limit: line.rule?.dailyLimit) { limit in
+            LimitEditor(
+                appName: presentation.name, icon: presentation.icon, planName: planName, limit: line.rule?.dailyLimit
+            ) { limit in
                 editingLimit = false
                 Task { await control.setLimit(limit, for: line.app) }
             }

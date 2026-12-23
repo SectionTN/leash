@@ -16,7 +16,7 @@ struct MoreMenu: View {
                 .frame(width: 28, height: 28)
                 .onCard(in: .circle)
         }
-        .cardMenu()
+        .labelMenu()
         .accessibilityLabel("More")
     }
 }
