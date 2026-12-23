@@ -1,141 +1,54 @@
 import LeashCore
 import SwiftUI
 
-/// The popover on a plan, top to bottom: where am I, how much is left, what needs me, who used what, what can I do.
+/// The popover on a plan, top to bottom: how much is left, what needs me, who used what, what can I do.
 struct OnPlanView: View {
-    /// Keeps the whole popover near 700 pt. Past it, the notices and apps scroll.
-    private static let listMaxHeight: CGFloat = 440
-
-    let digest: PlanDigest
+    let status: LeashStatus
     let control: FilterControl
     let actions: PopoverActions
-    @FocusState private var focused: AppKey?
-    @State private var listHeight: CGFloat = 0
+    let maxHeight: CGFloat
+    @State private var cardHeight: CGFloat = 0
+    @State private var footerHeight: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var wording: Wording { .current }
+    private var isPaused: Bool { if case .paused = status { true } else { false } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            PopoverHeader(title: digest.plan.name, subtitle: digest.headerLine(wording)) {
-                MoreMenu(actions: actions)
+        let digest = if case .onPlan(let digest) = status { digest } else { control.lastDigest }
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                DayCard(status: status, digest: digest, control: control, actions: actions)
+                PopoverWarnings(control: control)
             }
-            GaugeView(digest: digest)
-            if digest.countOnly { CountOnlyBox(control: control) }
-            if digest.isOver, !digest.countOnly { overBox }
-            ScrollViewReader { reader in
-                ScrollView {
-                    lists.onGeometryChange(for: CGFloat.self, of: \.size.height) { listHeight = $0 }
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { cardHeight = $0 }
+            if let digest {
+                PlanList(
+                    digest: digest, control: control, actions: actions,
+                    room: maxHeight - 2 * PopoverView.padding - cardHeight - footerHeight, isFolded: isPaused)
+            }
+            footer(digest).onGeometryChange(for: CGFloat.self, of: \.size.height) { footerHeight = $0 }
+        }
+        // The card, the list and the footer move as one.
+        .animation(reduceMotion ? nil : PopoverView.resizing, value: DayCard.height(for: status))
+    }
+
+    /// A pause counts nothing, so only Open Leash stays.
+    private func footer(_ digest: PlanDigest?) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !isPaused {
+                if digest?.counting == .statistics {
+                    statisticsBox.padding(.horizontal, PopoverView.boxInset).padding(.bottom, 14)
                 }
-                .onKeyPress(phases: [.down, .repeat]) { key in navigate(key, reader: reader) }
+                Divider().padding(.horizontal, PopoverView.inset)
             }
-            .frame(height: min(listHeight, Self.listMaxHeight))
-            .scrollBounceBehavior(.basedOnSize)
-            if digest.counting == .statistics { statisticsBox }
-            Divider()
-            // The used-up box has its own Add Data button.
-            PopoverFooter(control: control, actions: actions, offersTopUp: !digest.isOver || digest.countOnly)
+            // A used-up day has its Add Data button on the card.
+            PopoverFooter(
+                control: control, actions: actions,
+                offersTopUp: !isPaused && digest.map { !$0.isOver || $0.countOnly } == true, offersPause: !isPaused
+            )
+            .padding(.top, isPaused ? 16 : 10)
+            .padding([.horizontal, .bottom], PopoverView.inset)
         }
-    }
-
-    private func navigate(_ key: KeyPress, reader: ScrollViewProxy) -> KeyPress.Result {
-        guard let focused, key.modifiers.intersection([.command, .control, .option]).isEmpty else {
-            return .ignored
-        }
-        let move: AppNavigation
-        switch key.key {
-        case .upArrow: move = .previous
-        case .downArrow: move = .next
-        default:
-            guard let letter = key.characters.first, letter.isLetter else { return .ignored }
-            move = .letter(letter)
-        }
-        let rows = (digest.apps + digest.blocked).map(\.app)
-        guard let app = move.target(in: rows, after: focused, name: { AppPresentation.of($0).name }) else {
-            return .ignored
-        }
-        self.focused = app
-        reader.scrollTo(app)
-        return .handled
-    }
-
-    /// A notice or the used-up box already says why the app stopped, so its row doesn't say it again.
-    private func appRow(_ line: AppLine) -> some View {
-        let said = line.cut == .allowance || digest.notices.contains { $0.app == line.app }
-        return AppRow(
-            line: line, over: digest.isOver, showsStatus: !said, planName: digest.plan.name, control: control,
-            focus: $focused
-        )
-        .id(line.app)
-    }
-
-    private var lists: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if !digest.notices.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    heading("Needs you")
-                    ForEach(digest.notices) { NoticeRow(notice: $0, control: control) }
-                }
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    heading("Using data today")
-                    Spacer()
-                    Text(wording.bytes(digest.used)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                        .accessibilityLabel(wording.forVoiceOver.bytes(digest.used))
-                }
-                if let note = digest.newAppsLine {
-                    Text(note).font(.callout).foregroundStyle(.secondary)
-                }
-                ForEach(digest.apps) { appRow($0) }
-                systemRow
-            }
-            if !digest.blocked.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    heading("Blocked today")
-                    ForEach(digest.blocked) { appRow($0) }
-                }
-            }
-            // Open Leash already opens the window, so the link shows only to name the blocked apps the list leaves out.
-            if digest.moreBlocked > 0 {
-                Button("All Apps, \(digest.moreBlocked) More Blocked…") { actions.openApps(.blocked) }
-                    .buttonStyle(.link)
-            }
-        }
-    }
-
-    private func heading(_ title: String) -> some View {
-        Text(title)
-            .font(.caption.weight(.semibold))
-            .textCase(.uppercase)
-            .foregroundStyle(.secondary)
-            .accessibilityAddTraits(.isHeader)
-    }
-
-    private var systemRow: some View {
-        HStack(spacing: 10) {
-            Image(nsImage: NSImage(named: NSImage.computerName) ?? NSImage()).resizable().frame(width: 24, height: 24)
-            Text("macOS")
-            Spacer(minLength: 8)
-            Text(wording.bytes(digest.systemAndOther)).monospacedDigit().foregroundStyle(.secondary)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            "macOS, \(wording.forVoiceOver.bytes(digest.systemAndOther)) today. What your Mac needs to stay online."
-        )
-    }
-
-    /// The one fixing action when today's allowance is used up.
-    private var overBox: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Today's data is used up").bold()
-                Text("Apps are stopped until midnight. Always Allowed apps still work.").foregroundStyle(.secondary)
-                Button(AddDataAmount.title) { Task { await control.addTopUp() } }.buttonStyle(.borderedProminent)
-                    .accessibilityLabel(AddDataAmount.accessibilityTitle)
-            }
-        }
-        .modifier(Boxed())
     }
 
     private var statisticsBox: some View {

@@ -20,6 +20,12 @@ final class FilterControl {
             configured: filterConfigured, enabled: filterEnabled,
             extensionActive: setup.isChanging && !setup.replacesActive ? nil : setup.isActive, reachable: reachable)
     }
+    /// `skippedPlan` is the answer the setup window keeps when the user adds no plan.
+    func setupChecklist(skippedPlan: Bool) -> SetupChecklist {
+        SetupChecklist(
+            phase: setup.phase, filterEnabled: filterEnabled, filterHealth: filterCheck.health,
+            hasPlan: !configuration.plans.isEmpty, skippedPlan: skippedPlan)
+    }
     private(set) var configuration: FilterConfiguration
     private(set) var filterEnabled = false
     private(set) var turnedOffByLeash = false

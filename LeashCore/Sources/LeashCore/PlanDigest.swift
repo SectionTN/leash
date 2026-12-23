@@ -127,17 +127,22 @@ public struct PlanDigest: Equatable, Sendable {
         systemAndOther = snapshot.apps.filter { system.contains($0.app) }.reduce(0) { $0.saturatingAdd($1.today.total) }
     }
 
-    /// "Wi‑Fi · renews 14 Dec". The popover's own box says when Leash is just counting.
+    /// "Wi‑Fi · renews 14 Dec". The line under the figure says when Leash is just counting.
     public func headerLine(_ wording: Wording) -> String {
         let head = network.interfaceType.displayName
         return period.map { head + " · renews \(wording.day($0.end))" } ?? head
     }
 
+    /// Why no app is blocked on a count-only day, or why apps are stopped on a used-up one.
+    public var note: String? {
+        if countOnly { return "Just counting, no app is blocked." }
+        return isOver ? "Apps are stopped until midnight. Always Allowed apps still work." : nil
+    }
+
     /// "left of 1 GB until midnight", with the big figure of what's left today.
     public func leftLine(_ wording: Wording) -> String {
-        if countOnly { return "left of \(wording.bytes(limit)). Just counting, no app is blocked." }
-        if isOver { return "Apps are stopped until midnight. Always Allowed apps still work." }
-        return "left of \(wording.bytes(limit)) until midnight"
+        guard let note else { return "left of \(wording.bytes(limit)) until midnight" }
+        return countOnly ? "left of \(wording.bytes(limit)). \(note)" : note
     }
 
     public func usedLine(_ wording: Wording) -> String {

@@ -21,6 +21,10 @@ struct DayStage: Equatable {
         var leading = 0.0
         /// From the start of the day to the meter. A dog without a day to walk rests right of it.
         var meter = 35.1
+
+        /// The strip over a state without a plan, 368 by 150.
+        static let strip = Style(
+            scale: 0.6, band: 17, icon: 0, sunRise: 94, sunRadius: 26, hills: 50, meter: 32.5)
     }
 
     var size: CGSize
@@ -159,7 +163,9 @@ private struct MovingDay: View {
                 let now = runs ? frame.date : .now
                 let motion = player.motion(at: now, on: day, track: stage.track, still: still, showsDog: showsDog)
                 let next = motion.next ?? .infinity
-                Canvas { context, _ in
+                Canvas { context, size in
+                    // A card changes height in steps this view never sees, and the ground stays at its bottom.
+                    let stage = DayStage(size: size, style: style)
                     DayPainter(stage: stage, day: day, frame: motion.frame, showsDog: showsDog).paint(context)
                 }
                 .onChange(of: Beat(date: frame.date, runs: next <= Self.everyFrame), initial: true) { _, beat in

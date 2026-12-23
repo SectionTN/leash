@@ -36,6 +36,9 @@ public enum DayPath {
 }
 
 extension PlanDigest {
+    /// The part of the allowance used, 1 at most. A day with no allowance has nothing left.
+    var usedShare: Double { used < limit ? Double(used) / Double(limit) : 1 }
+
     /// Today's data by app, largest first, then the rest. The shares add up to the part of the allowance used, 1 at most.
     public var path: [DayPart] {
         guard used > 0 else { return [] }
@@ -43,7 +46,7 @@ extension PlanDigest {
         let listed: Bytes = parts.reduce(0) { $0.saturatingAdd($1.bytes) }
         if used > listed { parts.append(DayPart(app: nil, bytes: used - listed, share: 0)) }
 
-        let whole = used < limit ? Double(used) / Double(limit) : 1
+        let whole = usedShare
         let counted = Double(max(used, listed))
         var placed = 0.0
         for index in parts.indices.dropLast() {

@@ -1,88 +1,49 @@
 import LeashCore
 import SwiftUI
 
-/// The states with one message and one fix: setup not finished, filter off, not connected, network not identified.
+/// The states with one message and one fix: the filter is off, no connection, or a network Leash can't identify.
 struct StatusMessageView: View {
     let status: LeashStatus
     let control: FilterControl
     let actions: PopoverActions
 
     var body: some View {
-        switch status {
-        case .setupNeeded:
-            PopoverFrame(title: "Leash", subtitle: "", actions: actions) {
-                setup
-            } leading: {
-                EmptyView()
-            }
-        case .filterOff:
-            PopoverFrame(title: "Leash", subtitle: "", actions: actions) {
-                ContentUnavailableView {
-                    Label {
-                        Text("Leash is off")
-                    } icon: {
-                        GlyphIcon(glyph: .off)
+        PopoverFrame(actions: actions) {
+            switch status {
+            case .filterOff:
+                StatusCard(
+                    title: "Leash is off", message: "Leash isn't counting or blocking on any network.",
+                    control: control, actions: actions
+                ) {
+                    Button {
+                        Task { await control.setEnabled(true) }
+                    } label: {
+                        PillTitle(title: "Turn On Leash", height: 30)
                     }
-                } description: {
-                    Text(
-                        "Leash isn't counting or blocking on any network."
-                    )
-                } actions: {
-                    Button("Turn On Leash") { Task { await control.setEnabled(true) } }
-                        .buttonStyle(.borderedProminent)
-                        .keyboardShortcut(.defaultAction)
-                }
-                Text("macOS may ask you to allow Leash again.").font(.caption).foregroundStyle(.secondary)
-            } leading: {
-                EmptyView()
-            }
-        case .notConnected:
-            PopoverFrame(title: "Leash", subtitle: "", actions: actions) {
-                ContentUnavailableView(
-                    "You're not connected", systemImage: "wifi.slash",
-                    description: Text("Join your hotspot or Wi‑Fi, and Leash checks it."))
-            } leading: {
-                EmptyView()
-            }
-        default:
-            PopoverFrame(title: "Leash", subtitle: "", actions: actions) {
-                ContentUnavailableView {
-                    Label("Leash can't identify this network", systemImage: "questionmark.circle")
-                } description: {
-                    Text("Wait a moment or reconnect.")
-                } actions: {
-                    Button("Try Again") { Task { await control.refresh() } }
-                }
-            } leading: {
-                EmptyView()
-            }
-        }
-    }
-
-    /// The three setup steps with their state, and the way back into the setup window.
-    private var setup: some View {
-        let done = [
-            control.setup.phase == .active, control.filterCheck.health == .ok, !control.configuration.plans.isEmpty,
-        ]
-        let steps = ["Turn on Leash in System Settings", "Allow Leash to filter network content", "Add your data plan"]
-        return VStack(alignment: .leading, spacing: 10) {
-            Text("Finish setting up Leash").font(.headline)
-            Text("Nothing is counted or blocked yet.").foregroundStyle(.secondary)
-            ForEach(steps.indices, id: \.self) { index in
-                Label {
-                    Text(steps[index])
-                } icon: {
-                    Image(systemName: done[index] ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(done[index] ? .green : .secondary)
-                }
-                .accessibilityValue(done[index] ? "Done" : "Not done")
-            }
-            HStack {
-                Spacer()
-                let continuing = done.contains(true) || control.setup.isStarted
-                Button(continuing ? "Continue Setup" : "Set Up Leash", action: actions.openSetup)
-                    .buttonStyle(.borderedProminent)
+                    .inkPill()
                     .keyboardShortcut(.defaultAction)
+                }
+                Text("macOS may ask you to allow Leash again.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 11)
+                    .padding(.horizontal, PopoverView.inset)
+            case .notConnected:
+                StatusCard(
+                    title: "You're not connected", message: "Join your hotspot or Wi‑Fi, and Leash checks it.",
+                    control: control, actions: actions)
+            default:
+                StatusCard(
+                    title: "Leash can't identify this network", message: "Wait a moment or reconnect.",
+                    control: control, actions: actions
+                ) {
+                    Button {
+                        Task { await control.refresh() }
+                    } label: {
+                        PillTitle(title: "Try Again", height: 30)
+                    }
+                    .inkPill()
+                }
             }
         }
     }

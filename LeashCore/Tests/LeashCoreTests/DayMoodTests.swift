@@ -52,4 +52,14 @@ struct DayMoodTests {
         // Nothing is wrong before setup is done, so it looks like a fresh day.
         #expect(LeashStatus.setupNeeded.mood == .room)
     }
+
+    @Test func onlyAnUnusualDayHasANote() throws {
+        #expect(try digest(used: 600).note == nil)
+        #expect(try digest(used: 999).note == nil)
+        #expect(
+            try digest(used: 1_000).note
+                == "Apps are stopped until midnight. Always Allowed apps still work.")
+        #expect(try digest(used: 600, countOnly: true).note == "Just counting, no app is blocked.")
+        #expect(try digest(used: 1_000, countOnly: true).note == "Just counting, no app is blocked.")
+    }
 }

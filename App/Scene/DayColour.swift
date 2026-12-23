@@ -19,6 +19,9 @@ enum DayColour {
         }
     }
 
+    /// The smaller words on a field. Red is darker than the others, so they are darker there too.
+    static func secondary(_ mood: DayMood) -> Color { ink.opacity(mood == .spent ? 0.9 : 0.8) }
+
     /// The same light lies over every field, so only the field changes with the day.
     static let light = LinearGradient(
         stops: [

@@ -46,3 +46,28 @@ public struct DayPicture: Equatable, Sendable {
     /// The dog looks up when a new app asks, and when it waits by the meter.
     var isAlert: Bool { asks || pose == .stand }
 }
+
+extension LeashStatus {
+    /// What the scene shows in this state. `digest` holds the day from before a pause.
+    public func picture(at clock: Double, before digest: PlanDigest? = nil) -> DayPicture {
+        func day(_ digest: PlanDigest?, asks: Bool = false, pose: DayPicture.Pose) -> DayPicture {
+            DayPicture(
+                parts: digest?.path ?? [], used: digest?.usedShare ?? 0, clock: clock, mood: mood, asks: asks,
+                pose: pose)
+        }
+        func waiting(_ pose: DayPicture.Pose, by face: DayPicture.Face?) -> DayPicture {
+            DayPicture(clock: clock, mood: mood, pose: pose, face: face)
+        }
+        return switch self {
+        // A used-up day comes before a new app, as in the menu bar icon.
+        case .onPlan(let digest): day(digest, asks: digest.newAppCount > 0 && mood != .spent, pose: .walk)
+        case .paused: day(digest, pose: .nap)
+        case .filterOff: waiting(.nap, by: nil)
+        case .notPlan: waiting(.sit, by: nil)
+        case .notConnected: waiting(.sit, by: .offline)
+        case .loading, .checkingNetwork, .unidentified: waiting(.sit, by: .unknown)
+        case .unreachable: waiting(.stand, by: .unknown)
+        case .setupNeeded: waiting(.stand, by: .wifi)
+        }
+    }
+}
