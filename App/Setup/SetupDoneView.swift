@@ -33,7 +33,7 @@ struct SetupDoneView: View {
 
     /// The middle of the image stands in the middle of the letters.
     private var icon: Text {
-        Text(Image(glyph.rawValue, label: Text("the Leash icon"))).foregroundStyle(.primary).baselineOffset(-4)
+        Text(Image(glyph.rawValue, label: Text("the Leash icon"))).foregroundStyle(.primary).baselineOffset(-2.5)
     }
 
     private var switches: some View {
