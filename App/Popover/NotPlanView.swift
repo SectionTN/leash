@@ -19,7 +19,7 @@ struct NotPlanView: View {
             if showsForm {
                 SceneStrip(control: control, actions: actions)
                 PopoverWarnings(control: control)
-                MarkPlanFields(control: control, network: network, draft: $draft, marking: marking)
+                MarkPlanFields(control: control, network: network, draft: $draft)
                     .buttonBorderShape(.capsule)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 16)

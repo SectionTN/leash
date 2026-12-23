@@ -6,7 +6,6 @@ struct MarkPlanFields: View {
     let control: FilterControl
     let network: NetworkID
     @Binding var draft: PlanDraft
-    let marking: PlanMarking
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -27,10 +26,6 @@ struct MarkPlanFields: View {
             Text((draft.newApps ?? control.newAppPolicy).planNote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            if marking == .failed && !draft.usageNeedsReview(at: control.now) {
-                Text("Leash couldn't save this plan. Check the network and try again.")
-                    .foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
-            }
         }
     }
 }

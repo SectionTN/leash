@@ -1,12 +1,12 @@
 import LeashCore
 import SwiftUI
 
-/// How far saving a new plan has come. Its fields and its buttons both follow it.
+/// How far saving a new plan has come.
 enum PlanMarking {
     case editing, saving, failed
 }
 
-/// Cancels a new plan or saves it.
+/// Cancels a new plan or saves it, and says when that failed.
 struct MarkPlanButtons: View {
     let control: FilterControl
     let network: NetworkID
@@ -17,13 +17,19 @@ struct MarkPlanButtons: View {
     let cancel: () -> Void
 
     var body: some View {
-        HStack {
-            Button(cancelTitle, action: cancel).keyboardShortcut(.cancelAction).disabled(marking == .saving)
-            Spacer()
-            Button("Add Data Plan", action: mark)
-                .keyboardShortcut(.defaultAction)
-                .buttonStyle(.borderedProminent)
-                .disabled(!draft.isValid() || draft.usageNeedsReview(at: control.now) || marking == .saving)
+        VStack(alignment: .leading, spacing: 10) {
+            if marking == .failed && !draft.usageNeedsReview(at: control.now) {
+                Text("Leash couldn't save this plan. Check the network and try again.")
+                    .foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Button(cancelTitle, action: cancel).keyboardShortcut(.cancelAction).disabled(marking == .saving)
+                Spacer()
+                Button("Add Data Plan", action: mark)
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!draft.isValid() || draft.usageNeedsReview(at: control.now) || marking == .saving)
+            }
         }
     }
 

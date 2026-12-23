@@ -13,7 +13,7 @@ struct MarkPlanView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            MarkPlanFields(control: control, network: network, draft: $draft, marking: marking)
+            MarkPlanFields(control: control, network: network, draft: $draft)
             MarkPlanButtons(
                 control: control, network: network, draft: draft, marking: $marking, cancelTitle: cancelTitle,
                 marked: marked, cancel: cancel)
