@@ -78,6 +78,10 @@ To check the warning when packet counting stops, launch the preview with sample 
 
 Check for an incomplete usage warning beside the app count at the bottom of the window. Open Leash Preview from the menu bar and select **Try Again**. Both warnings should disappear. This simulates recovery without changing the Mac's network settings.
 
+## See every screen on macOS 15 and 26
+
+On each pull request, CI opens every screen of the preview on macOS 15 and macOS 26. The job fails when Leash quits by itself. The pictures stay on the page of the run for a week, as `screens-macos-15` and `screens-macos-26`. [The script](scripts/open-preview.sh) saves pictures of the whole screen, so run it only on a Mac that shows nothing private.
+
 ## Check signing settings
 
 ```sh
