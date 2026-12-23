@@ -257,20 +257,47 @@
         }
     }
 
-    /// A new version found on its own, shown above the popover's and the window's content.
+    /// News or a question about updates, laid out like the warnings it stands with.
+    private struct UpdateBox<Actions: View>: View {
+        let symbol: String
+        let title: String
+        var text = ""
+        /// In a window the buttons stand beside the words.
+        let isWide: Bool
+        @ViewBuilder let actions: () -> Actions
+
+        var body: some View {
+            HStack(alignment: isWide ? .center : .top, spacing: isWide ? 12 : 8) {
+                Image(systemName: symbol)
+                    .font(.title3)
+                    .foregroundStyle(.tint)
+                    .frame(width: 24)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).bold()
+                    if !text.isEmpty { Text(text).font(.callout).foregroundStyle(.secondary) }
+                    if !isWide { actions().lightPill().padding(.top, 5) }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                if isWide {
+                    Spacer(minLength: 12)
+                    actions().lightPill()
+                }
+            }
+            .modifier(Boxed())
+        }
+    }
+
+    /// A new version found on its own, shown with the popover's and the window's warnings.
     struct UpdateBanner: View {
+        var isWide = false
         private let updates = Updates.shared
 
         var body: some View {
             if let version = updates.session.availableVersion {
-                HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: "arrow.down.circle").foregroundStyle(.tint).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Leash \(version) is available").bold()
-                        Button("Show Update…") { updates.checkForUpdates() }
-                    }
+                UpdateBox(symbol: "arrow.down.circle", title: "Leash \(version) is available", isWide: isWide) {
+                    Button("Show Update…") { updates.checkForUpdates() }
                 }
-                .modifier(Boxed())
             }
         }
     }
@@ -278,27 +305,23 @@
     /// Asks about automatic checks when setup's Done screen never got an answer, inside the user's own click.
     struct AutomaticChecksBanner: View {
         let control: FilterControl
+        var isWide = false
         private let updates = Updates.shared
 
         var body: some View {
             if UpdateSession.asksInBanner(
                 saved: updates.savedAutomaticChecks, status: control.status, setupOpen: control.isShowing(.setup))
             {
-                HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(.tint).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Check for updates automatically?").bold()
-                        Text("On a data plan, Leash checks only when you choose Check for Updates.")
-                            .font(.callout).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        // Large text stacks the two buttons instead of cutting their titles.
-                        ViewThatFits(in: .horizontal) {
-                            HStack { buttons }
-                            VStack(alignment: .leading) { buttons }
-                        }
+                UpdateBox(
+                    symbol: "arrow.triangle.2.circlepath", title: "Check for updates automatically?",
+                    text: "On a data plan, Leash checks only when you choose Check for Updates.", isWide: isWide
+                ) {
+                    // Large text stacks the two buttons instead of cutting their titles.
+                    ViewThatFits(in: .horizontal) {
+                        HStack { buttons }
+                        VStack(alignment: .leading) { buttons }
                     }
                 }
-                .modifier(Boxed())
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Automatic update checks")
             }
@@ -317,15 +340,16 @@
         @State private var showing = false
 
         var body: some View {
-            Button("Acknowledgments…") { showing = true }
-                .buttonStyle(.link)
-                .sheet(isPresented: $showing) {
-                    TextSheet(
-                        title: "Acknowledgments",
-                        text: bundledText("SparkleLicense")
-                            ?? "Leash couldn't open the acknowledgments. Reinstall the app to restore the missing file."
-                    )
-                }
+            LabeledContent("Leash updates itself with Sparkle.") {
+                Button("Acknowledgments…") { showing = true }
+                    .sheet(isPresented: $showing) {
+                        TextSheet(
+                            title: "Acknowledgments",
+                            text: bundledText("SparkleLicense")
+                                ?? "Leash couldn't open the acknowledgments. Reinstall the app to restore the missing file."
+                        )
+                    }
+            }
         }
     }
 #endif

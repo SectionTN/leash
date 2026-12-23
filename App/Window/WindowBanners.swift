@@ -24,8 +24,8 @@ struct WindowWarnings: View {
         }
         #if DIRECT
             Group {
-                UpdateBanner()
-                AutomaticChecksBanner(control: control)
+                UpdateBanner(isWide: true)
+                AutomaticChecksBanner(control: control, isWide: true)
             }
             .padding(.horizontal, 18)
             .padding(.top, 12)
