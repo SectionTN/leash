@@ -521,7 +521,7 @@ final class FilterControl {
         UsageHistory, HistoryFailure
     > {
         #if DEBUG
-            if Demo.isOn { return .success(Demo.history(request, configuration: configuration, at: now)) }
+            if Demo.isOn { return await Demo.answer(request, configuration: configuration, at: now) }
         #endif
         if let failure = HistoryFailure.beforeSending(to: source ?? snapshot) { return .failure(failure) }
         do {

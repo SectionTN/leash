@@ -116,9 +116,15 @@ public struct PlanHistory: Equatable, Sendable {
         // The live count includes today even when the plan starts later.
         let firstShown = isCurrent && today.isBefore(firstDay) ? today : firstDay
         let from = firstShown.start(in: calendar)
+        // A year holds 8,760 hours, so the calendar is asked once a day and not once an hour.
+        var day = firstShown
+        var dayHours = from..<from
         for hour in history.hours where hour.start >= from && hour.start < period.end {
-            let day = CalendarDay(hour.start, calendar: calendar)
-            perDay[day] = (perDay[day] ?? 0).saturatingAdd(max(0, hour.totals.total))
+            if !dayHours.contains(hour.start), let next = calendar.dateInterval(of: .day, for: hour.start) {
+                day = CalendarDay(hour.start, calendar: calendar)
+                dayHours = next.start..<next.end
+            }
+            perDay[day, default: 0] = perDay[day, default: 0].saturatingAdd(max(0, hour.totals.total))
         }
         if let live { perDay[today] = max(0, live.todayTotal.total) }
         let shownThrough = isCurrent && today.isBefore(lastDay) ? today : lastDay

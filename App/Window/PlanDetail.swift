@@ -45,13 +45,13 @@ struct PlanDetail: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button(AddDataAmount.title) { Task { await control.addTopUp(plan: plan.id) } }
-                    .environment(\.colorScheme, .light)
+                    .inToolbarOverScene()
                     .accessibilityLabel(AddDataAmount.accessibilityTitle)
                     .disabled(!isCurrent)
             }
             ToolbarItem(placement: .primaryAction) {
                 Button("Edit Data Plan…") { edit() }
-                    .environment(\.colorScheme, .light)
+                    .inToolbarOverScene()
             }
         }
         .searchable(text: $search, placement: .toolbar, prompt: "Search apps")

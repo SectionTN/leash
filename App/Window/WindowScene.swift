@@ -1,8 +1,36 @@
 import LeashCore
 import SwiftUI
 
-/// A scene across the top of the window, edge to edge under the toolbar and on behind the sidebar, with words over it.
-/// The view around it ignores the top safe area and turns on `sceneUnderToolbar`.
+/// The room a page with a scene has.
+struct PageRoom {
+    let width: Double
+    /// Height of the whole window.
+    let height: Double
+    /// Height of the toolbar the scene starts under. 0 when the scene runs on behind it.
+    let toolbar: Double
+}
+
+/// A page with a scene at its top. On macOS 26 the scene runs on behind the toolbar and the sidebar.
+/// Before that it starts under a standard toolbar and ends at the sidebar.
+struct ScenePage<Content: View>: View {
+    @ViewBuilder let content: (PageRoom) -> Content
+
+    var body: some View {
+        // The page's own minimum is the window's, whatever its words ask for.
+        GeometryReader { page in
+            let toolbar = page.safeAreaInsets.top
+            let height = page.size.height + toolbar
+            if #available(macOS 26, *) {
+                content(PageRoom(width: page.size.width, height: height, toolbar: 0))
+                    .ignoresSafeArea(.container, edges: .top)
+            } else {
+                content(PageRoom(width: page.size.width, height: height, toolbar: toolbar))
+            }
+        }
+    }
+}
+
+/// A scene across the top of a page, with words over it.
 struct WindowScene<Scene: View, Words: View>: View {
     let mood: DayMood
     /// The size of the hills and the ground, which run on behind the sidebar.
@@ -28,7 +56,6 @@ struct WindowScene<Scene: View, Words: View>: View {
     }
 }
 
-/// Runs a scene on behind a sidebar that lets it through. Before macOS 26 the scene ends at the sidebar.
 private struct BehindSidebar: ViewModifier {
     func body(content: Content) -> some View {
         if #available(macOS 26, *) {
@@ -40,10 +67,19 @@ private struct BehindSidebar: ViewModifier {
 }
 
 extension View {
-    /// Shows a scene through the toolbar, with the title and the controls in their light colours while it does.
-    func sceneUnderToolbar(_ isOn: Bool) -> some View {
-        toolbarBackgroundVisibility(isOn ? .hidden : .automatic, for: .windowToolbar)
-            .background { TitleBarColours(isLight: isOn).accessibilityHidden(true) }
+    /// Clears the toolbar over a scene that runs on behind it, and gives its title the light look.
+    @ViewBuilder func toolbarOverScene(_ isOn: Bool) -> some View {
+        if #available(macOS 26, *) {
+            toolbarBackgroundVisibility(isOn ? .hidden : .automatic, for: .windowToolbar)
+                .background { TitleBarColours(isLight: isOn).accessibilityHidden(true) }
+        } else {
+            self
+        }
+    }
+
+    /// The light look for a control of the toolbar over a scene.
+    @ViewBuilder func inToolbarOverScene() -> some View {
+        if #available(macOS 26, *) { environment(\.colorScheme, .light) } else { self }
     }
 }
 

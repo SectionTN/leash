@@ -35,19 +35,34 @@
             isOn ? value(after: "-LeashDemoState", else: nil) ?? (screen == .off ? .off : .room) : .room
 
         /// The height the popover may take, as on a smaller screen.
-        static let room: CGFloat? = {
+        static let room: CGFloat? = text(after: "-LeashDemoRoom").flatMap(Double.init).map { CGFloat($0) }
+
+        /// The size the main window opens at, written as 760x950.
+        static let windowSize: CGSize? = text(after: "-LeashDemoSize").flatMap { size in
+            let sides = size.split(separator: "x").compactMap { Double($0) }
+            return sides.count == 2 ? CGSize(width: sides[0], height: sides[1]) : nil
+        }
+
+        /// The length of the hotspot plan's periods. A plan with its own length also has an earlier period.
+        private static let days: Int? = text(after: "-LeashDemoDays").flatMap { Int($0) }.map { min(365, max(1, $0)) }
+
+        /// How a read of the saved hours ends.
+        private enum Reads: String {
+            case empty, slow, failed, unsupported
+        }
+
+        private static let reads: Reads? = value(after: "-LeashDemoHistory", else: nil)
+
+        /// What stands after a flag on the command line of a demo.
+        private static func text(after flag: String) -> String? {
             let arguments = ProcessInfo.processInfo.arguments
-            guard isOn, let flag = arguments.firstIndex(of: "-LeashDemoRoom"), flag + 1 < arguments.count else {
-                return nil
-            }
-            return Double(arguments[flag + 1]).map { CGFloat($0) }
-        }()
+            guard isOn, let index = arguments.firstIndex(of: flag), index + 1 < arguments.count else { return nil }
+            return arguments[index + 1]
+        }
 
         /// A flag's value. `other` stands in for a missing flag, never for a misspelt value.
         private static func value<Value: RawRepresentable<String>>(after flag: String, else other: Value?) -> Value? {
-            let arguments = ProcessInfo.processInfo.arguments
-            guard let index = arguments.firstIndex(of: flag), index + 1 < arguments.count else { return other }
-            return Value(rawValue: arguments[index + 1])
+            text(after: flag).map { Value(rawValue: $0) } ?? other
         }
 
         private static let started = Date()
@@ -113,8 +128,8 @@
             }
             let hotspot = Plan(
                 id: hotspotID, name: state == .long ? longName : "iPhone hotspot",
-                size: state == .long ? longSize : 30 * .gigabyte, periodDays: 30,
-                startDay: day(dayUnits.count),
+                size: state == .long ? longSize : Bytes(days ?? 30) * .gigabyte, periodDays: days ?? 30,
+                startDay: day(hotspotDays),
                 networks: [hotspotNetwork])
             let home = Plan(
                 id: homeID, name: "Home router", size: 100 * .gigabyte, periodDays: 30, startDay: day(homeDays),
@@ -151,6 +166,8 @@
 
         /// Units of 1/70 GB, 17 GB over the first 17 days.
         private static let dayUnits: [Bytes] = [56, 84, 42, 98, 63, 70, 77, 49, 91, 70, 63, 84, 56, 77, 70, 63, 77]
+        /// The days before today: 17, or 17 thirtieths of a period with a whole period before it.
+        private static let hotspotDays = days.map { $0 + $0 * dayUnits.count / 30 } ?? dayUnits.count
         /// The hours of a sample day that carry its bytes, with their eighteenths.
         private static let hourShares: [(hour: Int, share: Bytes)] = [
             (9, 2), (11, 3), (14, 4), (16, 2), (20, 5), (22, 2),
@@ -188,12 +205,27 @@
         /// Editing the billing dates changes which days count, never the traffic on those days.
         private static func pastDays(for id: UUID, before today: Date, calendar: Calendar) -> [(Date, Bytes)] {
             guard id == hotspotID || id == homeID else { return [] }
-            let count = id == hotspotID ? dayUnits.count : homeDays
+            let count = id == hotspotID ? hotspotDays : homeDays
             let scale: Bytes = id == hotspotID ? 1 : 3
             return (0..<count).compactMap { index in
                 guard let date = calendar.date(byAdding: .day, value: index - count, to: today) else { return nil }
-                return (calendar.startOfDay(for: date), dayUnits[index] * scale * .gigabyte / 70)
+                let units = dayUnits[index % dayUnits.count]
+                return (calendar.startOfDay(for: date), units * scale * .gigabyte / 70)
             }
+        }
+
+        /// The extension's answer to a request for a plan's saved hours.
+        static func answer(_ request: HistoryRequest, configuration: FilterConfiguration, at now: Date) async
+            -> Result<UsageHistory, HistoryFailure>
+        {
+            switch reads {
+            case .empty: return .success(UsageHistory(hours: [], apps: [], firstHour: nil))
+            case .failed: return .failure(.refused("The sample history can't be read."))
+            case .unsupported: return .failure(.unsupported)
+            case .slow: try? await Task.sleep(for: .seconds(6))
+            case nil: break
+            }
+            return .success(history(request, configuration: configuration, at: now))
         }
 
         /// What the extension's store would hold for a sample plan: every past day of the plan, and today so far.

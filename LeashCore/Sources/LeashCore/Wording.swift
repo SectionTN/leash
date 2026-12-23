@@ -72,6 +72,11 @@ public struct Wording: Sendable {
         "\(bytes(plan.size)) · renews \(renewalDay(plan, on: now))"
     }
 
+    /// "Renews 14 Dec", where the figures of the period can't be shown.
+    public func renewalLine(_ plan: Plan, on now: Date) -> String {
+        "Renews \(renewalDay(plan, on: now))"
+    }
+
     /// "14 Dec", the day after the last day of the period that holds `now`.
     public func renewalDay(_ plan: Plan, on now: Date) -> String {
         day(CalendarDay(plan.period(containing: now, calendar: calendar).end, calendar: calendar))

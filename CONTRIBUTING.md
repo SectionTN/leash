@@ -46,6 +46,14 @@ Quit the preview between launches. Use `-LeashDemoLight` for light mode or omit 
 
 Add `-LeashDemoState` to choose how the sample day stands. Without it the preview shows `room`, a day with data left, or `off` with `-LeashDemoScreen off`. The other values are `low`, `spent`, `over`, `paused`, `countOnly`, `firstUse`, `long`, `noPlan`, `offline`, `off`, `unreachable` and `setupNeeded`. `long` has a long plan name and the longest figures.
 
+Add `-LeashDemoSize` with a width and a height, such as `760x950`, to open the window at any size. `760x660`, `760x950` and `860x950` are narrow for their height, where the main number is the first to run out of room.
+
+Add `-LeashDemoDays` with a number from 1 to 365 to change how long the periods of **iPhone hotspot** are. The plan then also has an earlier period to go back to in History. Add `-LeashDemoHistory` with `empty`, `slow`, `failed` or `unsupported` to see History while its hours are missing, or while a read takes six seconds. `empty` needs `-LeashDemoState firstUse`.
+
+```sh
+"build/Leash Preview.app/Contents/MacOS/Leash" -LeashDemoScreen history -LeashDemoDays 365
+```
+
 Add `-LeashDemoRoom` with a height in points to see the popover as on a smaller screen. `525` is the room on a screen 665 points tall and `660` on one of 800. Content that needs more scrolls, and the buttons under it stay in place.
 
 ```sh

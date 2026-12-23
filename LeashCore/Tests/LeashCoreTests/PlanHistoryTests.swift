@@ -53,6 +53,24 @@ struct PlanHistoryTests {
         #expect(history.correctionLine(w) == nil)
     }
 
+    @Test func theLastDayOfAPeriodHasNoDayToCome() {
+        let last = day("2026-12-13 23:59", sample.utc)
+        let history = PlanHistory(
+            plan: sample.plan, period: period, history: stored, snapshot: nil, now: last, calendar: sample.utc)
+        #expect(history.days.count == 30)
+        #expect(history.days.last?.isToday == true)
+        #expect(history.daysToCome == 0)
+    }
+
+    @Test func aOneDayPlanHasOnlyToday() {
+        let plan = Plan(name: "Day pass", size: .gigabyte, periodDays: 1, startDay: calendarDay("2026-11-14"))
+        let history = PlanHistory(
+            plan: plan, period: plan.period(containing: sample.now, calendar: sample.utc), history: stored,
+            snapshot: nil, now: sample.now, calendar: sample.utc)
+        #expect(history.days == [DayUsage(day: calendarDay("2026-12-01"), bytes: 0, isToday: true)])
+        #expect(history.daysToCome == 0)
+    }
+
     @Test func aCorrectionCountsOnlyInItsOwnPeriod() throws {
         let plan = corrected(2 * .gigabyte)
         let current = PlanHistory(

@@ -259,6 +259,7 @@ struct WordingTests {
     @Test func planLineGivesSizeAndRenewal() throws {
         let plan = try #require(sample.configuration.plans.first)
         #expect(w.planLine(plan, on: sample.now) == "30 GB · renews 14 Dec")
+        #expect(w.renewalLine(plan, on: sample.now) == "Renews 14 Dec")
     }
 
     @Test func planSummaryGivesSizePeriodAndNetworks() {

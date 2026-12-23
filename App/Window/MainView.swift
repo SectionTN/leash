@@ -29,33 +29,33 @@ struct MainView: View {
             )
             .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 300)
         } detail: {
-            // The page's own minimum is the window's, whatever its words ask for.
-            GeometryReader { window in
+            Group {
                 if showsHistory, !plans.isEmpty {
-                    VStack(spacing: 0) {
-                        WindowWarnings(control: control)
-                        StateBanner(control: control)
-                        HistoryView(control: control, sidebarPlan: shown)
-                    }
-                } else {
-                    let plan = plans.first { $0.id == shown }
-                    VStack(spacing: 0) {
-                        PlanHero(
-                            control: control, plan: plan,
-                            measures: .plan(height: window.size.height + window.safeAreaInsets.top))
-                        WindowWarnings(control: control)
-                        if let plan {
-                            PlanDetail(control: control, plan: plan, filter: $filter, search: $search) {
-                                sheet = .edit(plan.id)
-                            }
-                        } else {
-                            noPlans(offer)
+                    GeometryReader { _ in
+                        VStack(spacing: 0) {
+                            WindowWarnings(control: control)
+                            StateBanner(control: control)
+                            HistoryView(control: control, sidebarPlan: shown)
                         }
                     }
-                    .ignoresSafeArea(.container, edges: .top)
+                } else {
+                    ScenePage { room in
+                        let plan = plans.first { $0.id == shown }
+                        VStack(spacing: 0) {
+                            PlanHero(control: control, plan: plan, measures: .plan(in: room))
+                            WindowWarnings(control: control)
+                            if let plan {
+                                PlanDetail(control: control, plan: plan, filter: $filter, search: $search) {
+                                    sheet = .edit(plan.id)
+                                }
+                            } else {
+                                noPlans(offer)
+                            }
+                        }
+                    }
                 }
             }
-            .sceneUnderToolbar(!showsHistory)
+            .toolbarOverScene(!showsHistory)
             .frame(minWidth: AppsTable.minimumWidth)
             .navigationSplitViewColumnWidth(min: AppsTable.minimumWidth, ideal: AppsTable.minimumWidth)
         }

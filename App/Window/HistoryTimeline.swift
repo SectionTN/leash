@@ -13,6 +13,7 @@ struct HistoryTimeline: View {
         @State private var hourly = false
     #endif
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.controlActiveState) private var activity
 
     var body: some View {
         let now = control.now
@@ -20,6 +21,7 @@ struct HistoryTimeline: View {
         let request = position.request(plan: plan, now: now, calendar: .leash)
         let query = loader.query(
             request, reachable: control.reachable, snapshot: control.snapshot, now: now, retry: retry)
+        let reading = HistoryReading(query: query, inFront: activity != .inactive)
         let state = loader.state(for: request)
         VStack(alignment: .leading, spacing: 0) {
             if position.openDay != nil {
@@ -70,19 +72,7 @@ struct HistoryTimeline: View {
                 loader.observe(snapshot, for: plan.id, at: time)
             }
         }
-        .task(id: query) {
-            guard query.reachable != nil else { return }
-            var firstRead = true
-            repeat {
-                await loader.load(query) {
-                    guard query.reachable == true else { return .failure(.unreachable) }
-                    return await control.history(request)
-                }
-                guard let delay = query.refreshDelay(firstRead: firstRead, now: control.now) else { return }
-                firstRead = false
-                do { try await Task.sleep(for: delay) } catch { return }
-            } while !Task.isCancelled
-        }
+        .task(id: reading) { await loader.follow(query, control: control, inFront: reading.inFront) }
     }
 
     private func canGoBack(_ state: HistoryLoader.State, period: PlanPeriod) -> Bool {
@@ -193,7 +183,8 @@ struct HistoryTimeline: View {
         @State private var visible = false
 
         var body: some View {
-            Group {
+            // An empty group would never start the task.
+            ZStack {
                 if visible { ProgressView("Loading history…") }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -26,8 +26,13 @@ struct PlanHero: View {
                         words(of: notice, digest: digest)
                     } else if let plan, let digest {
                         PeriodReader(control: control, plan: plan) { reading in
-                            PeriodDays(control: control, plan: plan) { days in
-                                today(digest, reading: reading, days: days)
+                            // The bar of a one day period would only repeat the large figure.
+                            if measures.isSmall || plan.periodDays == 1 {
+                                today(digest, reading: reading, days: .unavailable)
+                            } else {
+                                PeriodDaysReader(control: control, plan: plan) { days in
+                                    today(digest, reading: reading, days: days)
+                                }
                             }
                         }
                     } else if let plan {
@@ -74,19 +79,17 @@ struct PlanHero: View {
     /// Where smaller words start, level with the top of the large figure's digits.
     private func top(_ size: Double) -> Double { baseline(of: measures.number) - (measures.number - size) * 0.705 }
 
-    private var periodSize: Double { measures.isSmall ? 22 : 32 }
-
-    private func today(_ digest: PlanDigest, reading: PeriodReading, days: PlanHistory?) -> some View {
+    private func today(_ digest: PlanDigest, reading: PeriodReading, days: PeriodDays) -> some View {
         row(digest.todayFigure(wording)) { isNarrow in
             if let period = digest.periodFigure(wording) {
                 VStack(alignment: .leading, spacing: 10) {
                     periodFigure(period, isNarrow: isNarrow)
-                    if !measures.isSmall { PeriodBars(history: days) }
+                    PeriodBars(days: days, isNarrow: isNarrow)
                 }
                 .fixedSize(horizontal: true, vertical: false)
-                .standing(on: top(periodSize))
+                .standing(on: top(measures.secondNumber))
             } else {
-                missing(reading).standing(on: top(14))
+                missing(digest.plan, reading: reading).standing(on: top(14))
             }
         }
     }
@@ -104,7 +107,7 @@ struct PlanHero: View {
                     .standing(on: top(14))
             }
         } missing: {
-            missing(reading).standing(on: top(14))
+            missing(plan, reading: reading).standing(on: top(14))
         }
     }
 
@@ -118,7 +121,9 @@ struct PlanHero: View {
                 // Holds the top of the scene, which the others count their baselines from.
                 Color.clear.frame(width: 0, height: measures.hero)
                 if let figure {
-                    large(figure, linesWrap: linesWrap)
+                    SceneFigure(bytes: figure.left, lines: figure.lines, size: measures.number, linesWrap: linesWrap)
+                        .standing(on: baseline(of: measures.number), by: .lastTextBaseline)
+                        .spoken(figure.spoken, help: figure.help)
                 } else {
                     missing()
                 }
@@ -133,46 +138,28 @@ struct PlanHero: View {
         }
     }
 
-    private func large(_ figure: PlanFigure, linesWrap: Bool) -> some View {
-        HStack(alignment: .lastTextBaseline, spacing: 13) {
-            LargeFigure(bytes: figure.left, size: measures.number).foregroundStyle(DayColour.ink)
-                // The room over the digits would reach into the toolbar. Only the width shrinks the figure.
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(height: measures.number * 0.96, alignment: .bottom)
-            VStack(alignment: .leading, spacing: 1) {
-                ForEach(figure.lines, id: \.self) { Text($0) }
-            }
-            .sceneWords()
-            .frame(width: linesWrap ? 132 : nil, alignment: .leading)
-        }
-        .standing(on: baseline(of: measures.number), by: .lastTextBaseline)
-        .spoken(figure)
-    }
-
     private func periodFigure(_ figure: PlanFigure, isNarrow: Bool) -> some View {
         let layout =
             isNarrow
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
             : AnyLayout(HStackLayout(alignment: .lastTextBaseline, spacing: 8))
         return layout {
-            LargeFigure(bytes: figure.left, size: periodSize).foregroundStyle(DayColour.ink)
+            LargeFigure(bytes: figure.left, size: measures.secondNumber).foregroundStyle(DayColour.ink)
             Text(figure.lines.joined(separator: " ")).sceneWords()
         }
-        .spoken(figure)
+        .spoken(figure.spoken, help: figure.help)
     }
 
-    /// Stands in for a figure while it is read, or says why it can't be.
-    @ViewBuilder
-    private func missing(_ reading: PeriodReading) -> some View {
-        if let message = reading.note, reading.source != .offline {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(message).sceneWords()
-                if reading.state == .failed {
-                    Button("Try Again") { reading.retry() }.lightPill()
-                }
+    /// Stands in for a figure while it is read, or says why it can't be. The renewal is known without the read.
+    private func missing(_ plan: Plan, reading: PeriodReading) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            if let message = reading.note, reading.source != .offline { Text(message).sceneWords() }
+            Text(wording.renewalLine(plan, on: control.now)).sceneWords()
+            if reading.state == .failed {
+                Button("Try Again") { reading.retry() }.lightPill().padding(.top, 7)
             }
-            .frame(maxWidth: 260, alignment: .leading)
         }
+        .frame(maxWidth: 260, alignment: .leading)
     }
 
     private func words(of notice: StateNotice, digest: PlanDigest?) -> some View {
@@ -197,24 +184,5 @@ struct PlanHero: View {
             }
             .standing(on: baseline(of: size))
         }
-    }
-}
-
-extension View {
-    /// Puts a line of the words `y` points under the top of the stack around them.
-    fileprivate func standing(on y: Double, by line: VerticalAlignment = .firstTextBaseline) -> some View {
-        alignmentGuide(.top) { $0[line] - y }
-    }
-
-    /// The smaller words on a scene.
-    fileprivate func sceneWords() -> some View {
-        font(.system(size: 14, weight: .semibold)).monospacedDigit().fixedSize(horizontal: false, vertical: true)
-    }
-
-    /// One element that reads the whole figure, with the numbers behind it in its help tag.
-    fileprivate func spoken(_ figure: PlanFigure) -> some View {
-        // The shape keeps the ring of VoiceOver on the digits, whose line box is taller.
-        accessibilityElement(children: .ignore).accessibilityLabel(figure.spoken).help(figure.help)
-            .contentShape(.accessibility, .rect)
     }
 }
