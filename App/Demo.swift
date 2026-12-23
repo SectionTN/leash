@@ -66,7 +66,7 @@
         /// Every save fails, as on a full disk.
         static let savesFail = isOn && ProcessInfo.processInfo.arguments.contains("-LeashDemoSaveFails")
 
-        /// The height the popover may take, as on a smaller screen. Setup leaves its card out when it is too low.
+        /// The height the popover, setup and the sheets of a plan may take, as on a smaller screen.
         static let room: CGFloat? = text(after: "-LeashDemoRoom").flatMap(Double.init).map { CGFloat($0) }
 
         /// The size the main window opens at, written as 760x950.

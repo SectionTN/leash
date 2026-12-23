@@ -52,7 +52,7 @@ struct PlanStep: View {
             Spacer()
             // Only a plan the app holds can be edited, so a lost copy shows no button that does nothing.
             if let held {
-                Button("Edit Data Plan...") {
+                Button("Edit Data Plan…") {
                     WindowPresenter.show(.main, route: MainRoute(plan: held.id, editing: true), using: openWindow)
                 }
             }

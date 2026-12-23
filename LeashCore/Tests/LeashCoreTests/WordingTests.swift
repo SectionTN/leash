@@ -54,6 +54,24 @@ struct WordingTests {
         #expect(try #require(sample.digest(snapshot)).leftLine(w) == "left of 1.2 GB until midnight")
     }
 
+    /// The sheet that adds the plan rounds its daily amount down too.
+    @Test(
+        arguments: [
+            (50 * .gigabyte / 30, "1.6 GB", "1.6 gigabytes"), (.gigabyte, "1 GB", "1 gigabyte"),
+            (999_900_000, "999 MB", "999 megabytes"),
+        ] as [(Bytes, String, String)])
+    func aPlanHasOneDailyAmount(limit: Bytes, shown: String, spoken: String) throws {
+        var snapshot = sample.snapshot
+        snapshot.todayTotal = .zero
+        snapshot.todayLimit = limit
+        let digest = try #require(sample.digest(snapshot))
+        #expect(digest.leftLine(w) == "left of \(shown) until midnight")
+        #expect(digest.todayFigure(w).lines == ["left of \(shown)", "until midnight"])
+        #expect(digest.todayFigure(w).spoken.hasPrefix("Today: 0 megabytes used of \(spoken). \(spoken) left."))
+        let sum = PlanSum(left: 0, days: 1, perDay: limit)
+        #expect(sum.sentence(w).hasSuffix("About \(shown) a day."))
+    }
+
     @Test func leftLineSaysWhatStoppedOnceTheDataIsUsedUp() throws {
         var snapshot = sample.snapshot
         snapshot.todayTotal = UsageTotals(bytesIn: .gigabyte, bytesOut: 0)

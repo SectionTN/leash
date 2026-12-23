@@ -9,7 +9,7 @@ struct WelcomeScene: View {
     fileprivate static let clock = 0.605
 
     @State private var opened: Date?
-    @State private var plays = true
+    @State private var plays = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var still: Bool { reduceMotion || !DogSettings.shared.walks }
@@ -28,19 +28,21 @@ struct WelcomeScene: View {
         // The title and the text under the scene say what the window is.
         .accessibilityHidden(true)
         .task {
-            opened = .now
+            (opened, plays) = (.now, true)
             try? await Task.sleep(for: .seconds(WelcomeFrame.length))
             if !Task.isCancelled { plays = false }
         }
-        // A window that opens again plays again.
-        .onDisappear { (opened, plays) = (nil, true) }
+        // A closed window keeps its views, so the timeline has to stop here. It starts again when the window opens.
+        .onDisappear { (opened, plays) = (nil, false) }
     }
 
     private func frame(at date: Date) -> WelcomeFrame {
         #if DEBUG
             if let seconds = Demo.welcomeSeconds { return WelcomeFrame(at: seconds) }
         #endif
-        return still || !plays ? .rest : WelcomeFrame(at: opened.map(date.timeIntervalSince) ?? 0)
+        if still { return .rest }
+        guard let opened else { return WelcomeFrame(at: 0) }
+        return plays ? WelcomeFrame(at: date.timeIntervalSince(opened)) : .rest
     }
 }
 

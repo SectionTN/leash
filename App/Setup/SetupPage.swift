@@ -9,8 +9,8 @@ struct SetupPage<Scene: View, Content: View>: View {
     @ViewBuilder let scene: () -> Scene
     @ViewBuilder let content: () -> Content
 
-    /// The title bar over the scene.
-    private static var titleBar: CGFloat { 32 }
+    /// The height of a title bar, which differs between versions of macOS.
+    private static var titleBar: CGFloat { NSWindow.frameRect(forContentRect: .zero, styleMask: .titled).height }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {

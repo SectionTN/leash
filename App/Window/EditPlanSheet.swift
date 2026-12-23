@@ -38,8 +38,6 @@ private struct PlanEditor: View {
     @State private var review = false
     @State private var saving = false
     @State private var saveFailure: PlanEditFailure?
-    /// The fields and networks need more room than the sheet gives them.
-    @State private var scrolls = false
 
     init(control: FilterControl, planID: UUID, close: @escaping () -> Void) {
         self.control = control
@@ -90,7 +88,7 @@ private struct PlanEditor: View {
                 sum: draft.sum(editing: plan, counted: used, today: usedToday(reading), now: control.now), pose: .sit
             )
             .padding([.horizontal, .top], 20)
-            Form {
+            PlanSheetForm {
                 PlanForm(
                     draft: $draft, now: control.now,
                     defaultPolicy: control.snapshot?.followsPlanPolicy == true ? control.newAppPolicy : nil,
@@ -118,18 +116,6 @@ private struct PlanEditor: View {
                     }
                 }
             }
-            .formStyle(.grouped)
-            .textFieldStyle(.roundedBorder)
-            .scrollContentBackground(.hidden)
-            // Two networks fit. More of them scroll, so the buttons stay on a small screen.
-            .frame(maxHeight: 470)
-            .fixedSize(horizontal: false, vertical: true)
-            .onScrollGeometryChange(for: Bool.self) {
-                $0.contentSize.height > $0.containerSize.height + 1
-            } action: {
-                scrolls = $1
-            }
-            .overlay(alignment: .bottom) { if scrolls { Divider() } }
             if let saveFailure {
                 Label {
                     Text(saveFailure.message).fixedSize(horizontal: false, vertical: true)
@@ -160,12 +146,11 @@ private struct PlanEditor: View {
             .lightPill()
             .controlSize(.large)
             .padding([.horizontal, .bottom], 20)
-            .padding(.top, scrolls ? 14 : 0)
         }
+        .planSheetSize()
         .onChange(of: draft) { saveFailure = nil }
         .onChange(of: removed) { saveFailure = nil }
         .disabled(saving)
-        .frame(width: PlanStrip.sheetWidth)
         .sheet(isPresented: $review) {
             PolicyReview(control: control, plans: [plan]) { choices in
                 save(plan, source: reading.source, allowing: choices)

@@ -80,6 +80,7 @@ struct SetupView: View {
             }
         }
         .fixedSize(horizontal: false, vertical: true)
+        .keepsWindowOnScreen()
         .onAppear { control.surface(.setup, visible: true) }
         .onDisappear {
             control.surface(.setup, visible: false)

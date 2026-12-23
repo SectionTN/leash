@@ -149,7 +149,8 @@ public struct PlanDigest: Equatable, Sendable {
 
     /// The same words in two rows, for a place beside the figure.
     func leftLines(_ wording: Wording) -> [String] {
-        let left = "left of \(wording.bytes(limit))"
+        // Rounded down like the figure beside it and the plan's daily amount.
+        let left = "left of \(wording.bytes(limit, rounding: .down))"
         if countOnly { return [left + ".", Self.countingNote] }
         return isOver ? Self.stoppedNotes : [left, "until midnight"]
     }
@@ -185,6 +186,7 @@ public struct PlanDigest: Equatable, Sendable {
     public func gaugeAccessibility(_ wording: Wording) -> String {
         let voice = wording.forVoiceOver
         let usedText = voice.usedFigure(used, of: limit)
-        return "Today: \(usedText) used of \(voice.bytes(limit)). \(voice.bytes(left, rounding: .down)) left."
+        let limitText = voice.bytes(limit, rounding: .down)
+        return "Today: \(usedText) used of \(limitText). \(voice.bytes(left, rounding: .down)) left."
     }
 }

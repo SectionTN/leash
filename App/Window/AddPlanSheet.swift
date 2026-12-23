@@ -47,7 +47,7 @@ struct AddPlanSheet: View {
                     SetupScene(moment: .asks, now: control.now).frame(height: 150).clipShape(.rect(cornerRadius: 18))
                     ChooseAppsView(control: control, planID: id, planName: plan.name, chosen: $chosenApps) { dismiss() }
                 }
-                .padding(20).frame(width: PlanStrip.sheetWidth).fixedSize(horizontal: false, vertical: true)
+                .padding(20).planSheetSize()
             } else {
                 Color.clear.frame(width: PlanStrip.sheetWidth, height: 1).onAppear { dismiss() }
             }
@@ -77,14 +77,7 @@ struct AddPlanSheet: View {
             .padding(.top, 14)
             .padding(.horizontal, 24)
             if canAddHere {
-                Form {
-                    if joining { joinSection } else { newSection }
-                }
-                .formStyle(.grouped)
-                .textFieldStyle(.roundedBorder)
-                .scrollContentBackground(.hidden)
-                .scrollDisabled(true)
-                .fixedSize(horizontal: false, vertical: true)
+                PlanSheetForm { if joining { joinSection } else { newSection } }
             }
             if failed && (joining || !draft.usageNeedsReview(at: control.now)) {
                 Text("Leash couldn't save this change. Check the network and try again.")
@@ -105,7 +98,7 @@ struct AddPlanSheet: View {
             .padding([.horizontal, .bottom], 20)
             .padding(.top, canAddHere ? 0 : 20)
         }
-        .frame(width: PlanStrip.sheetWidth)
+        .planSheetSize()
         .disabled(saving)
         // With nothing left to add to, the choice goes back to a new plan so it can't come back on its own.
         .onChange(of: targets.isEmpty) { _, empty in
