@@ -18,19 +18,52 @@
             case plans, history, hours, other, off, edit, add, setup, settings, notifications
         }
 
-        static let screen: Screen? = {
+        static let screen: Screen? = isOn ? value(after: "-LeashDemoScreen", else: isPreview ? .plans : nil) : nil
+
+        /// How the day and Leash stand.
+        enum State: String {
+            case room, low, spent, paused, countOnly, over, firstUse, noPlan, offline, off, unreachable, setupNeeded
+
+            /// The day is nearly over, so every request is answered and no app has a limit of its own.
+            fileprivate var isLate: Bool { self == .low || self == .spent || self == .over }
+            /// The filter has its permission.
+            var isSetUp: Bool { self != .setupNeeded }
+        }
+
+        static let state: State =
+            isOn ? value(after: "-LeashDemoState", else: nil) ?? (screen == .off ? .off : .room) : .room
+
+        /// The height the popover may take, as on a smaller screen.
+        static let room: CGFloat? = {
             let arguments = ProcessInfo.processInfo.arguments
-            guard isOn, let index = arguments.firstIndex(of: "-LeashDemoScreen"), index + 1 < arguments.count
-            else { return isPreview ? .plans : nil }
-            return Screen(rawValue: arguments[index + 1])
+            guard isOn, let flag = arguments.firstIndex(of: "-LeashDemoRoom"), flag + 1 < arguments.count else {
+                return nil
+            }
+            return Double(arguments[flag + 1]).map { CGFloat($0) }
         }()
+
+        /// A flag's value. `other` stands in for a missing flag, never for a misspelt value.
+        private static func value<Value: RawRepresentable<String>>(after flag: String, else other: Value?) -> Value? {
+            let arguments = ProcessInfo.processInfo.arguments
+            guard let index = arguments.firstIndex(of: flag), index + 1 < arguments.count else { return other }
+            return Value(rawValue: arguments[index + 1])
+        }
 
         private static let started = Date()
         private static let historyStatus = HistoryStatus()
-        private static let network = NetworkID(
+        private static let hotspotNetwork = NetworkID(
             interfaceType: .wifi, gatewayMACBytes: [0xa4, 0x83, 0xe7, 0x2b, 0x91, 0x1c])!
         private static let homeNetwork = NetworkID(
             interfaceType: .wifi, gatewayMACBytes: [0x3c, 0x52, 0xa1, 0x07, 0x6e, 0xd0])!
+        private static let cafeNetwork = NetworkID(
+            interfaceType: .wifi, gatewayMACBytes: [0x70, 0x4f, 0x57, 0x9d, 0x12, 0x33])!
+        /// The network the Mac is on.
+        private static let network: NetworkID? =
+            switch state {
+            case .offline: nil
+            case .noPlan: cafeNetwork
+            default: hotspotNetwork
+            }
         private static let hotspotID = UUID(uuidString: "6F9619FF-8B86-D011-B42D-00C04FC964FF")!
         private static let homeID = UUID(uuidString: "0E984725-C51C-4BF4-9960-E1C80E27ABA0")!
 
@@ -50,18 +83,26 @@
             [OpenApp(key: mail, name: "Mail"), OpenApp(key: safari, name: "Safari")]
         }
 
-        /// Megabytes used today, 600 in all.
-        private static let megabytes: [(app: AppKey, used: Bytes)] = [
-            (safari, 254), (xcode, 200), (mail, 74), (node, 22), (music, 20), (.other, 12), (dns, 9), (trustd, 5),
-            (apsd, 3), (timed, 1), (tv, 0),
-        ]
+        /// Megabytes used today: 860 when low, 1,000 when spent, 1,300 when over, none on the first use, else 600.
+        private static let megabytes: [(app: AppKey, used: Bytes)] = {
+            let used: [Bytes] =
+                switch state {
+                case .low: [390, 200, 150, 40, 30, 20, 15, 9, 5, 1, 0]
+                case .spent: [530, 200, 140, 50, 40, 17, 12, 6, 4, 1, 0]
+                case .over: [530, 200, 440, 50, 40, 17, 12, 6, 4, 1, 0]
+                case .firstUse: Array(repeating: 0, count: 11)
+                default: [254, 200, 74, 22, 20, 12, 9, 5, 3, 1, 0]
+                }
+            return Array(zip([safari, xcode, mail, node, music, .other, dns, trustd, apsd, timed, tv], used))
+        }()
         /// Apps that tried to connect, and how many minutes before launch.
-        private static let attempts: [(app: AppKey, minutesAgo: Double)] = [(podcasts, 5), (xcode, 16), (tv, 34)]
+        private static let attempts: [(app: AppKey, minutesAgo: Double)] =
+            state.isLate || state == .firstUse ? [] : [(podcasts, 5), (xcode, 16), (tv, 34)]
         private static let homeDays = 5
 
         /// A 30 GB plan 17 days in, so today's allowance is 1 GB, and a second plan the Mac isn't on.
         static var configuration: FilterConfiguration {
-            if screen == .setup { return .empty }
+            if screen == .setup || !state.isSetUp { return .empty }
             let calendar = Calendar.leash
             let day = { (daysAgo: Int) in
                 CalendarDay(calendar.date(byAdding: .day, value: -daysAgo, to: started) ?? started, calendar: calendar)
@@ -69,14 +110,18 @@
             let hotspot = Plan(
                 id: hotspotID, name: "iPhone hotspot", size: 30 * .gigabyte, periodDays: 30,
                 startDay: day(dayUnits.count),
-                networks: [network])
+                networks: [hotspotNetwork])
             let home = Plan(
                 id: homeID, name: "Home router", size: 100 * .gigabyte, periodDays: 30, startDay: day(homeDays),
                 networks: [homeNetwork])
+            // An always allowed app is what takes a day past its allowance.
+            let mailState: AppState = state == .over ? .essential : .allowed
             var rules: [AppKey: AppRule] = [
-                safari: AppRule(state: .allowed), xcode: AppRule(state: .allowed, dailyLimit: 200 * .megabyte),
-                mail: AppRule(state: .allowed), music: AppRule(state: .allowed),
-                node: AppRule(state: .allowed, dailyLimit: 50 * .megabyte), tv: AppRule(state: .blocked),
+                safari: AppRule(state: .allowed),
+                xcode: AppRule(state: .allowed, dailyLimit: state.isLate ? nil : 200 * .megabyte),
+                mail: AppRule(state: mailState), music: AppRule(state: .allowed),
+                node: AppRule(state: .allowed, dailyLimit: state.isLate ? nil : 50 * .megabyte),
+                tv: AppRule(state: .blocked),
             ]
             var homeRules: [AppKey: AppRule] = [
                 safari: AppRule(state: .allowed), mail: AppRule(state: .allowed), tv: AppRule(state: .allowed),
@@ -87,10 +132,16 @@
                 homeRules[app] = AppRule(state: .essential)
             }
             let savedOnly = screen == .add || screen == .off
+            let pause: Pause? =
+                switch state {
+                case .paused: Pause(mode: .full, until: started.addingTimeInterval(40 * 60))
+                case .countOnly: Pause(mode: .countOnly)
+                default: nil
+                }
             return FilterConfiguration(
                 plans: savedOnly ? [home] : [hotspot, home],
                 rules: savedOnly ? [homeID: homeRules] : [hotspotID: rules, homeID: homeRules], topUps: [],
-                countLocalTraffic: false)
+                countLocalTraffic: false, pause: pause)
         }
 
         /// Units of 1/70 GB, 17 GB over the first 17 days.
@@ -192,7 +243,7 @@
 
         /// What the extension would report for this configuration, worked out with the rules it uses.
         static func snapshot(for configuration: FilterConfiguration, at now: Date) -> FilterSnapshot {
-            guard let plan = configuration.plans.first(where: { $0.covers(network) }) else {
+            guard let network, let plan = configuration.plans.first(where: { $0.covers(network) }) else {
                 return FilterSnapshot(
                     configured: true, network: network, planID: nil, counting: .off, todayTotal: .zero,
                     todayLimit: nil, apps: [], blockedAttempts: [:], isExpensive: true, historyStatus: historyStatus)

@@ -108,8 +108,8 @@ struct AppsTable: View {
         }
         .sheet(item: $limitRequest) { request in
             LimitEditor(
-                appName: title(of: request.apps), planName: plan.name, limit: sharedLimit(of: request.apps),
-                showsCancel: true
+                appName: title(of: request.apps), icon: icon(of: request.apps), planName: plan.name,
+                limit: sharedLimit(of: request.apps), showsCancel: true
             ) { limit in
                 limitRequest = nil
                 setLimit(limit, for: request.apps, plan: request.plan)
@@ -357,6 +357,10 @@ struct AppsTable: View {
         guard editingLimit != edit else { return false }
         editingLimit = edit
         return true
+    }
+
+    private func icon(of targets: Set<AppKey>) -> NSImage? {
+        targets.count == 1 ? targets.first.map { AppPresentation.of($0).icon } : nil
     }
 
     private func title(of targets: Set<AppKey>) -> String {

@@ -12,20 +12,24 @@ struct NoticeRow: View {
         let presentation = AppPresentation.of(notice.app)
         HStack(spacing: 10) {
             Image(nsImage: presentation.icon).resizable().frame(width: 24, height: 24)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(notice.title(name: presentation.name, wording: wording)).lineLimit(1).truncationMode(.middle)
-                Text(notice.detail(wording)).font(.caption).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(notice.title(name: presentation.name, wording: wording))
+                    .fontWeight(.semibold).lineLimit(2).truncationMode(.middle)
+                Text(notice.detail(wording)).font(.subheadline).foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
-            switch notice {
-            case .newApp:
-                Button("Block") { set(.blocked) }
-                Button("Allow") { set(.allowed) }.buttonStyle(.borderedProminent)
-            case .limitReached:
-                Button(AddDataAmount.title) { addTopUp() }
+            HStack(spacing: 6) {
+                switch notice {
+                case .newApp:
+                    Button("Block") { set(.blocked) }.lightPill()
+                    Button("Allow") { set(.allowed) }.inkPill()
+                case .limitReached:
+                    Button(AddDataAmount.title) { addTopUp() }.lightPill()
+                }
             }
+            .fixedSize()
         }
-        .controlSize(.small)
+        .padding(.vertical, 8)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(notice.accessibilityLabel(name: presentation.name, wording: wording))
         .accessibilityActions {

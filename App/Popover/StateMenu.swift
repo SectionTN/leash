@@ -10,12 +10,23 @@ struct StateMenu: View {
     let onLimit: () -> Void
     /// Adds today's extra data to the app's own limit. Nil where today's data can't be added.
     var onTopUp: (() -> Void)?
-    /// The popover's rows show the state's shape alone.
-    var iconOnly = false
+    /// The popover's rows show an arrow, with the mark of every state but Allowed beside it.
+    var isCompact = false
+
+    /// The width a compact menu takes. A mark needs more.
+    static func compactWidth(marked: Bool) -> CGFloat { marked ? 34 : 24 }
 
     private var wording: Wording { .current }
 
     var body: some View {
+        if isCompact {
+            menu.labelMenu()
+        } else {
+            menu.fixedSize()
+        }
+    }
+
+    private var menu: some View {
         Menu {
             Toggle("Allowed", isOn: choosing(.allowed))
             Toggle(isOn: choosing(.essential)) {
@@ -37,8 +48,8 @@ struct StateMenu: View {
             Divider()
             Button(newApps.resetRuleTitle) { onChange(nil) }
         } label: {
-            if iconOnly {
-                icon
+            if isCompact {
+                arrow
             } else {
                 Label {
                     Text(Self.title(of: line.rule?.state))
@@ -47,7 +58,16 @@ struct StateMenu: View {
                 }
             }
         }
-        .fixedSize()
+    }
+
+    private var arrow: some View {
+        HStack(spacing: 2) {
+            if line.rule?.state != .allowed { icon }
+            Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+        }
+        .padding(.trailing, 7)
+        .frame(minWidth: Self.compactWidth(marked: false), minHeight: 24, alignment: .trailing)
+        .contentShape(.rect)
     }
 
     private var icon: some View {

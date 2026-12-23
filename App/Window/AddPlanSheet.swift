@@ -44,7 +44,7 @@ struct AddPlanSheet: View {
         if let id = choosingFor {
             if let plan = control.configuration.plans.first(where: { $0.id == id }), control.policy(for: id) == .block {
                 ChooseAppsView(control: control, planID: id, planName: plan.name, chosen: $chosenApps) { dismiss() }
-                    .padding(20).frame(width: 440)
+                    .padding(20).frame(width: 440).fixedSize(horizontal: false, vertical: true)
             } else {
                 Color.clear.frame(width: 440, height: 1).onAppear { dismiss() }
             }

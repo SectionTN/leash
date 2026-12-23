@@ -4,6 +4,8 @@ import SwiftUI
 /// What Daily Limit… asks: one figure in MB, No Limit, and Set Limit. A popover in the menu bar, a sheet in the window.
 struct LimitEditor: View {
     let appName: String
+    /// Nil when the limit is for several apps.
+    let icon: NSImage?
     let planName: String
     /// A sheet needs its own way out. A popover closes on a click outside it.
     let showsCancel: Bool
@@ -13,9 +15,11 @@ struct LimitEditor: View {
     @Environment(\.dismiss) private var dismiss
 
     init(
-        appName: String, planName: String, limit: Bytes?, showsCancel: Bool = false, set: @escaping (Bytes?) -> Void
+        appName: String, icon: NSImage?, planName: String, limit: Bytes?, showsCancel: Bool = false,
+        set: @escaping (Bytes?) -> Void
     ) {
         self.appName = appName
+        self.icon = icon
         self.planName = planName
         self.showsCancel = showsCancel
         self.set = set
@@ -28,8 +32,12 @@ struct LimitEditor: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Daily limit for \(appName)").font(.headline)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 9) {
+                if let icon { Image(nsImage: icon).resizable().frame(width: 26, height: 26).accessibilityHidden(true) }
+                Text("Daily limit for \(appName)").font(.system(size: 14, weight: .bold))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             HStack {
                 Text("Stop at")
                 TextField("MB", text: $text)
@@ -43,17 +51,17 @@ struct LimitEditor: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
-                Button("No Limit") { set(nil) }
+                Button("No Limit") { set(nil) }.lightPill()
                 Spacer()
-                if showsCancel { Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction) }
+                if showsCancel { Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).lightPill() }
                 Button("Set Limit") { limit.map { set($0) } }
-                    .buttonStyle(.borderedProminent)
+                    .inkPill()
                     .keyboardShortcut(.defaultAction)
                     .disabled(limit == nil)
             }
         }
         .padding()
-        .frame(width: 280)
+        .frame(width: 292)
         // Inside the menu bar popover this one gets the keyboard only when it takes it.
         .background(PopoverKeyFocus { dismiss() })
         // Esc in the focused field closes just this editor, even while the outer popover holds the key window.

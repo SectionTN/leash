@@ -41,11 +41,30 @@ struct WordingTests {
         #expect(try #require(sample.digest(nil, configuration)).headerLine(w) == "Wi\u{2011}Fi · renews 14 Dec")
     }
 
-    @Test func leftLine() throws {
-        #expect(try #require(sample.digest()).leftLine(w) == "left of 1 GB")
+    @Test func leftLineSaysHowLongTheDataLasts() throws {
+        #expect(try #require(sample.digest()).leftLine(w) == "left of 1 GB until midnight")
         var snapshot = sample.snapshot
         snapshot.todayLimit = 1_200 * .megabyte
-        #expect(try #require(sample.digest(snapshot)).leftLine(w) == "left of 1.2 GB")
+        #expect(try #require(sample.digest(snapshot)).leftLine(w) == "left of 1.2 GB until midnight")
+    }
+
+    @Test func leftLineSaysWhatStoppedOnceTheDataIsUsedUp() throws {
+        var snapshot = sample.snapshot
+        snapshot.todayTotal = UsageTotals(bytesIn: .gigabyte, bytesOut: 0)
+        #expect(
+            try #require(sample.digest(snapshot)).leftLine(w)
+                == "Apps are stopped until midnight. Always Allowed apps still work.")
+    }
+
+    @Test(arguments: [600, 1_300] as [Bytes])
+    func leftLineSaysThatCountOnlyBlocksNothing(megabytes: Bytes) throws {
+        var configuration = sample.configuration
+        configuration.pause = Pause(mode: .countOnly)
+        var snapshot = sample.snapshot
+        snapshot.todayTotal = UsageTotals(bytesIn: megabytes * .megabyte, bytesOut: 0)
+        #expect(
+            try #require(sample.digest(snapshot, configuration)).leftLine(w)
+                == "left of 1 GB. Just counting, no app is blocked.")
     }
 
     @Test func usedLine() throws {
@@ -85,6 +104,23 @@ struct WordingTests {
         #expect(
             try #require(sample.digest(nil, configuration)).topUpLine(w)
                 == "Includes 200 MB you added today. Tomorrow's data is worked out again from what's left.")
+    }
+
+    @Test func theHelpTagAddsTheTopUpAfterTheSum() throws {
+        #expect(try #require(sample.digest()).helpTag(w) == "13 GB left for 13 days, so 1 GB a day")
+        var configuration = sample.configuration
+        configuration.topUps = [
+            TopUp(planID: sample.planID, day: calendarDay("2026-12-01"), app: nil, bytes: .defaultTopUp)
+        ]
+        var snapshot = sample.snapshot
+        snapshot.todayLimit = 1_200 * .megabyte
+        let topUp = "Includes 200 MB you added today. Tomorrow's data is worked out again from what's left."
+        #expect(
+            try #require(sample.digest(snapshot, configuration)).helpTag(w)
+                == "13 GB left for 13 days, so 1 GB a day\n\(topUp)")
+        snapshot.period = nil
+        #expect(try #require(sample.digest(snapshot, configuration)).helpTag(w) == topUp)
+        #expect(try #require(sample.digest(snapshot)).helpTag(w) == "")
     }
 
     @Test func gaugeForVoiceOver() throws {

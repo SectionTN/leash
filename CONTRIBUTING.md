@@ -43,6 +43,14 @@ swift scripts/check-preview-layout.swift "$previewPID" off
 
 Quit the preview between launches. Use `-LeashDemoLight` for light mode or omit the appearance option to follow macOS. Other values for `-LeashDemoScreen` include `setup`, `plans`, `edit`, `add`, `history`, `hours`, `settings` and `notifications`.
 
+Add `-LeashDemoState` to choose how the sample day stands. Without it the preview shows `room`, a day with data left, or `off` with `-LeashDemoScreen off`. The other values are `low`, `spent`, `over`, `paused`, `countOnly`, `firstUse`, `noPlan`, `offline`, `off`, `unreachable` and `setupNeeded`.
+
+Add `-LeashDemoRoom` with a height in points to see the popover as on a smaller screen. `525` is the room on a screen 665 points tall and `660` on one of 800. Content that needs more scrolls, and the buttons under it stay in place.
+
+```sh
+"build/Leash Preview.app/Contents/MacOS/Leash" -LeashDemoState spent -LeashDemoRoom 525
+```
+
 To check the warning when packet counting stops, launch the preview with sample traffic.
 
 ```sh

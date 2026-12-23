@@ -1,7 +1,7 @@
 import LeashCore
 import SwiftUI
 
-/// The plan form for the network the Mac is on, shared by setup's step 3 and the popover's Mark as Plan….
+/// The plan form for the network the Mac is on, in setup's step 3. The popover uses its parts and keeps the buttons in place.
 struct MarkPlanView: View {
     let control: FilterControl
     let network: NetworkID
@@ -9,51 +9,14 @@ struct MarkPlanView: View {
     let cancelTitle: String
     var marked: ((UUID) -> Void)? = nil
     let cancel: () -> Void
-    @State private var marking = false
-    @State private var failed = false
+    @State private var marking = PlanMarking.editing
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Is this the network with the data limit? Tell Leash about its plan.")
-            if network.interfaceType == .other {
-                Text("You're on this network.")
-            } else {
-                Text("You're on **\(network.interfaceType.displayName)**.")
-            }
-            Form {
-                PlanForm(
-                    draft: $draft, now: control.now,
-                    defaultPolicy: control.snapshot?.followsPlanPolicy == true ? control.newAppPolicy : nil)
-            }
-            if let line = draft.sumLine(now: control.now, wording: .current) {
-                Text(line).bold().monospacedDigit()
-            }
-            Text((draft.newApps ?? control.newAppPolicy).planNote)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if failed && !draft.usageNeedsReview(at: control.now) {
-                Text("Leash couldn't save this plan. Check the network and try again.")
-                    .foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
-            }
-            HStack {
-                Button(cancelTitle, action: cancel).keyboardShortcut(.cancelAction).disabled(marking)
-                Spacer()
-                Button("Add Data Plan", action: mark)
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!draft.isValid() || draft.usageNeedsReview(at: control.now) || marking)
-            }
-        }
-    }
-
-    private func mark() {
-        guard !marking, draft.isValid() else { return }
-        marking = true
-        failed = false
-        Task { [draft] in
-            let id = await control.markPlan(network, draft: draft, marked: marked)
-            failed = id == nil
-            marking = false
+            MarkPlanFields(control: control, network: network, draft: $draft)
+            MarkPlanButtons(
+                control: control, network: network, draft: draft, marking: $marking, cancelTitle: cancelTitle,
+                marked: marked, cancel: cancel)
         }
     }
 }

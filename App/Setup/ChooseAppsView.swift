@@ -34,7 +34,8 @@ struct ChooseAppsView: View {
                     .tag(app.key)
                 }
                 .listStyle(.inset)
-                .frame(height: min(260, CGFloat(apps.count) * 36 + 12))
+                // On a small screen the popover gives it less, and it scrolls.
+                .frame(minHeight: min(100, listHeight), idealHeight: listHeight, maxHeight: listHeight)
                 .focused($listFocused)
                 .onAppear { listFocused = true }
                 .onKeyPress(.space, phases: .down) { _ in
@@ -65,6 +66,8 @@ struct ChooseAppsView: View {
             if apps.isEmpty { done() } else { selected = apps.first?.key }
         }
     }
+
+    private var listHeight: CGFloat { min(260, CGFloat(apps.count) * 36 + 12) }
 
     private func choice(for key: AppKey) -> Binding<Bool> {
         Binding {

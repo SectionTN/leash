@@ -9,11 +9,14 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     private let quit: () -> Void
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let popover = NSPopover()
+    /// The height the open popover may take.
+    private var room: CGFloat = 700
     private var shownGlyph: MenuBarGlyph?
     private var shownLabel: String?
     private var shownTitle: String?
     /// The app the user was in when the popover opened.
     private var frontApp: NSRunningApplication?
+    private var appearance: NSKeyValueObservation?
 
     init(control: FilterControl, quit: @escaping () -> Void) {
         self.control = control
@@ -23,6 +26,10 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         item.autosaveName = "me.sectiontn.leash"
         popover.behavior = .transient
         popover.delegate = self
+        // Without its own appearance the popover takes the menu bar's, which follows the desktop picture.
+        appearance = NSApp.observe(\.effectiveAppearance, options: .initial) { [popover] app, _ in
+            MainActor.assumeIsolated { popover.appearance = app.effectiveAppearance }
+        }
         guard let button = item.button else { return }
         button.target = self
         button.action = #selector(toggle)
@@ -47,15 +54,41 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
 
     func showPopover() {
         guard !popover.isShown, let button = item.button else { return }
-        let view = PopoverView(control: control, close: { [weak self] in self?.close() }, quit: quit)
+        room = Self.room(under: button)
+        let view = PopoverView(
+            control: control, maxHeight: room, resize: { [weak self] in self?.resize(to: $0) },
+            close: { [weak self] in self?.close() }, quit: quit)
         let host = NSHostingController(rootView: view)
-        // Without a preferred size the popover opens far below the icon.
-        host.sizingOptions = [.preferredContentSize]
+        host.sizingOptions = []
         popover.contentViewController = host
+        // Without a size of its own the popover opens far below the icon.
+        popover.contentSize = fitted(host.sizeThatFits(in: CGSize(width: CGFloat.infinity, height: .infinity)))
         frontApp = NSWorkspace.shared.frontmostApplication
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         // Key without activating Leash, so its shortcuts and Esc work while the front app stays in front.
         host.view.window?.makeKey()
+    }
+
+    /// The content moves on its own, so the popover must not animate its size too.
+    private func resize(to size: CGSize) {
+        popover.animates = false
+        popover.contentSize = fitted(size)
+        popover.animates = true
+    }
+
+    /// In whole points, and never past the room under the icon.
+    private func fitted(_ size: CGSize) -> CGSize {
+        CGSize(width: size.width, height: min(size.height.rounded(.up), room))
+    }
+
+    /// From the icon to the bottom of the usable screen, less the arrow and the edges AppKit adds around the content.
+    private static func room(under button: NSView) -> CGFloat {
+        #if DEBUG
+            if let room = Demo.room { return room }
+        #endif
+        // The icon hangs lower for a moment after launch, so the menu bar is no measure.
+        guard let icon = button.window, let screen = icon.screen else { return 700 }
+        return (icon.frame.minY - screen.visibleFrame.minY - 30).rounded(.down)
     }
 
     /// A fresh view for every open, so appear, disappear and tasks follow each open and close.

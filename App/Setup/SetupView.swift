@@ -8,13 +8,14 @@ struct SetupView: View {
     static let postponedKey = "setupPostponed"
     /// Set by Run Setup Again… in Settings, so the window skips the welcome until it closes.
     static let checklistKey = "setupShowsChecklist"
+    /// A skipped plan counts as added, so step 3 stays done at the next launch.
+    static let skippedPlanKey = "setupSkippedPlan"
 
     let control: FilterControl
     let notifier: Notifier
     @AppStorage(Self.postponedKey) private var postponed = false
     @AppStorage(Self.checklistKey) private var showsChecklist = false
-    /// A skip counts as finished, so step 3 stays done at the next launch.
-    @AppStorage("setupSkippedPlan") private var savedSkip = false
+    @AppStorage(Self.skippedPlanKey) private var savedSkip = false
     /// After the first Done, the login switch shows the real setting instead of turning it back on.
     @AppStorage("setupFinished") private var finishedBefore = false
     @Environment(\.dismissWindow) private var dismissWindow
@@ -40,32 +41,23 @@ struct SetupView: View {
         return notifier.authorization == .notDetermined ? .undecided : .denied
     }
 
-    private var done: [Bool] {
-        [
-            control.setup.phase == .active, control.filterCheck.health == .ok,
-            skippedPlan || !control.configuration.plans.isEmpty,
-        ]
-    }
+    private var checklist: SetupChecklist { control.setupChecklist(skippedPlan: skippedPlan) }
 
     private var needsFilterRecovery: Bool {
         control.setup.phase.needsFilterRecovery(filterEnabled: control.filterEnabled)
     }
 
-    private var filterTitle: String {
-        if needsFilterRecovery { return "The network filter is on" }
-        return control.filterEnabled ? "Connect to Leash" : "Allow Leash to filter network content"
-    }
-
     var body: some View {
+        let checklist = checklist
         Group {
             if let choosingFor, control.policy(for: choosingFor) == .block,
                 let plan = control.configuration.plans.first(where: { $0.id == choosingFor }),
-                done.allSatisfy({ $0 })
+                checklist.isDone
             {
                 ChooseAppsView(control: control, planID: plan.id, planName: plan.name, chosen: $chosenApps) {
                     self.choosingFor = nil
                 }.id(plan.id)
-            } else if done.allSatisfy({ $0 }) {
+            } else if checklist.isDone {
                 SetupDoneView(
                     glyph: control.status.glyph,
                     openAtLogin: Binding(
@@ -75,10 +67,10 @@ struct SetupView: View {
                         get: { notifications.selection(notificationChoice, firstSetup: !finishedBefore) },
                         set: { notificationChoice = $0 }),
                     notifications: notifications, done: finish)
-            } else if !started, !showsChecklist, !control.setup.isStarted, !needsFilterRecovery, !done.contains(true) {
+            } else if !started, !showsChecklist, !control.setup.isStarted, !needsFilterRecovery, !checklist.isUnderWay {
                 WelcomeView(notNow: postpone) { started = true }
             } else {
-                checklist
+                steps(checklist.steps)
             }
         }
         .padding(20)
@@ -99,30 +91,17 @@ struct SetupView: View {
         }
     }
 
-    private var checklist: some View {
+    private func steps(_ steps: [SetupChecklist.Step]) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            StepRow(
-                number: 1,
-                title: control.setup.phase == .checkFailed
-                    ? "Check the Leash extension" : "Turn on Leash in System Settings",
-                doneTitle: "The Leash extension is on",
-                state: state(0)
-            ) {
+            StepRow(step: steps[0]) {
                 ExtensionStep(setup: control.setup, later: postpone)
             }
             Divider()
-            StepRow(
-                number: 2, title: filterTitle, doneTitle: "The filter is on and responding",
-                state: needsFilterRecovery ? .current : state(1)
-            ) {
+            StepRow(step: steps[1]) {
                 FilterStep(control: control, later: postpone)
             }
             Divider()
-            StepRow(
-                number: 3, title: "Add your data plan",
-                doneTitle: control.configuration.plans.isEmpty ? "Skipped for now" : "Your data plan is added",
-                state: state(2)
-            ) {
+            StepRow(step: steps[2]) {
                 PlanStep(
                     control: control,
                     marked: { id in
@@ -141,12 +120,6 @@ struct SetupView: View {
                 }
             }
         }
-    }
-
-    /// The first step that isn't done is the current one.
-    private func state(_ index: Int) -> StepState {
-        if done[index] { return .done }
-        return done[..<index].allSatisfy({ $0 }) ? .current : .later
     }
 
     private func postpone() {

@@ -20,6 +20,12 @@ final class FilterControl {
             configured: filterConfigured, enabled: filterEnabled,
             extensionActive: setup.isChanging && !setup.replacesActive ? nil : setup.isActive, reachable: reachable)
     }
+    /// `skippedPlan` is the answer the setup window keeps when the user adds no plan.
+    func setupChecklist(skippedPlan: Bool) -> SetupChecklist {
+        SetupChecklist(
+            phase: setup.phase, filterEnabled: filterEnabled, filterHealth: filterCheck.health,
+            hasPlan: !configuration.plans.isEmpty, skippedPlan: skippedPlan)
+    }
     private(set) var configuration: FilterConfiguration
     private(set) var filterEnabled = false
     private(set) var turnedOffByLeash = false
@@ -59,7 +65,8 @@ final class FilterControl {
     @ObservationIgnored private var lastExtensionCheck: Date?
     #if DEBUG
         @ObservationIgnored private var demoUnreachable =
-            Demo.isOn && CommandLine.arguments.contains("-LeashDemoUnreachable")
+            Demo.isOn
+            && (Demo.state == .unreachable || CommandLine.arguments.contains("-LeashDemoUnreachable"))
         @ObservationIgnored private var demoStatistics =
             Demo.isOn && CommandLine.arguments.contains("-LeashDemoStatistics")
     #endif
@@ -197,8 +204,13 @@ final class FilterControl {
         #if DEBUG
             if Demo.isOn {
                 setup.showDemo()
-                filterEnabled = Demo.screen != .off
-                filterConfigured = true
+                filterEnabled = Demo.state != .off && Demo.state.isSetUp
+                filterConfigured = Demo.state.isSetUp
+                connected = Demo.state != .offline
+                if Demo.state == .unreachable {
+                    snapshot = Demo.snapshot(for: configuration, at: now)
+                    snapshotTime = now
+                }
             }
         #endif
         if !usingDemo {
@@ -307,6 +319,7 @@ final class FilterControl {
         #if DEBUG
             if Demo.isOn {
                 filterEnabled = enabled
+                if enabled { filterConfigured = true }
                 turnedOffByLeash = !enabled
                 return
             }
