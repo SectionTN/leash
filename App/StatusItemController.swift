@@ -69,15 +69,17 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     }
 
     /// The content moves on its own, so the popover must not animate its size too.
-    private func resize(to height: CGFloat) {
+    private func resize(to size: CGSize) {
         popover.animates = false
-        popover.contentSize.height = height
+        popover.contentSize = size
         popover.animates = true
     }
 
-    /// From the menu bar to the bottom of the usable screen, less the arrow and the edges AppKit adds around the content.
+    /// From the icon to the bottom of the usable screen, less the arrow and the edges AppKit adds around the content.
     private static func room(under button: NSView) -> CGFloat {
-        (button.window?.screen ?? NSScreen.main).map { $0.visibleFrame.height - 30 } ?? 700
+        // The icon hangs lower for a moment after launch, so the menu bar is no measure.
+        guard let icon = button.window, let screen = icon.screen else { return 700 }
+        return icon.frame.minY - screen.visibleFrame.minY - 30
     }
 
     /// A fresh view for every open, so appear, disappear and tasks follow each open and close.

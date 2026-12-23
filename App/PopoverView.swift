@@ -16,7 +16,7 @@ struct PopoverView: View {
     /// The room under the menu bar. A popover taller than that opens away from its icon.
     let maxHeight: CGFloat
     /// Called for every frame of a change, so the popover grows and shrinks with its content.
-    let resize: (CGFloat) -> Void
+    let resize: (CGSize) -> Void
     let close: () -> Void
     let quit: () -> Void
     /// 0 until the first layout, which shows the content as it is.
@@ -27,6 +27,8 @@ struct PopoverView: View {
     @Environment(\.openSettings) private var openSettings
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var width: CGFloat { typeSize.isAccessibilitySize ? 400 : 380 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -60,12 +62,12 @@ struct PopoverView: View {
             }
         }
         .padding(Self.padding)
-        .frame(width: typeSize.isAccessibilitySize ? 400 : 380, alignment: .leading)
+        .frame(width: width, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGFloat.self, of: \.size.height) { new in
             withAnimation(height == 0 || reduceMotion ? nil : Self.resizing) { height = new }
         }
-        .modifier(FollowedHeight(height: height, follow: resize))
+        .modifier(FollowedHeight(height: height) { resize(CGSize(width: width, height: $0)) })
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
             // A window opened from a menu shortcut comes in front, so the popover gets out of its way.
             if (note.object as? NSWindow)?.styleMask.contains(.titled) == true { close() }
