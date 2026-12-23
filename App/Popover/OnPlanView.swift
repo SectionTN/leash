@@ -13,7 +13,7 @@ struct OnPlanView: View {
     var body: some View {
         let digest = if case .onPlan(let digest) = status { digest } else { control.lastDigest }
         ScrollViewReader { reader in
-            PopoverScroll {
+            PopoverScroll(drawsEdge: isPaused || digest?.counting == .statistics) {
                 DayCard(status: status, digest: digest, control: control, actions: actions)
                 PopoverWarnings(control: control)
                 if let digest {

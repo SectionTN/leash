@@ -9,6 +9,8 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     private let quit: () -> Void
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let popover = NSPopover()
+    /// A long list scrolls instead of filling a tall display.
+    private static let tallest: CGFloat = 900
     /// The height the open popover may take.
     private var room: CGFloat = 700
     private var shownGlyph: MenuBarGlyph?
@@ -54,7 +56,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
 
     func showPopover() {
         guard !popover.isShown, let button = item.button else { return }
-        room = Self.room(under: button)
+        room = min(Self.room(under: button), Self.tallest)
         let view = PopoverView(
             control: control, maxHeight: room, resize: { [weak self] in self?.resize(to: $0) },
             close: { [weak self] in self?.close() }, quit: quit)
