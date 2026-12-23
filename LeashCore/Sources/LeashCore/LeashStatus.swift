@@ -42,7 +42,7 @@ public enum LeashStatus: Equatable, Sendable {
         }
     }
 
-    /// Leash counts nowhere until the user does something about it, so a window says why.
+    /// Leash counts nowhere in these states, so a window says why.
     public var isStopped: Bool {
         switch self {
         case .setupNeeded, .filterOff, .unreachable, .paused: true

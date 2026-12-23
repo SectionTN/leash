@@ -191,8 +191,8 @@ public struct PlanHistory: Equatable, Sendable {
 
     public var rankingTitle: String { "Top apps this period" }
 
-    /// "1 GB a day", over the dashed line.
-    public func paceLabel(_ wording: Wording) -> String { "\(wording.bytes(evenPace)) a day" }
+    /// "1 GB a day", over the dashed line. Rounded down like the plan's daily amount.
+    public func paceLabel(_ wording: Wording) -> String { "\(wording.bytes(evenPace, rounding: .down)) a day" }
 
     /// Explain the target without relying on the chart's colors.
     public func paceLine(_ wording: Wording) -> String {

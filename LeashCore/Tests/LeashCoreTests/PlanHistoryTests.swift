@@ -134,6 +134,16 @@ struct PlanHistoryTests {
         #expect(!history.isCurrent)
     }
 
+    /// The sheet that adds the plan says 1.6 GB a day.
+    @Test func theDashedLineRoundsDownLikeThePlansDailyAmount() {
+        let plan = Plan(name: "Phone", size: 50 * .gigabyte, periodDays: 30, startDay: calendarDay("2026-11-14"))
+        let history = PlanHistory(
+            plan: plan, period: plan.period(containing: sample.now, calendar: sample.utc), history: stored,
+            snapshot: nil, now: sample.now, calendar: sample.utc)
+        #expect(history.paceLabel(w) == "1.6 GB a day")
+        #expect(history.paceLine(w).hasPrefix("The dashed line marks 1.6 GB a day"))
+    }
+
     @Test func aPeriodInAnotherYearNamesItsYears() {
         let plan = Plan(name: "Box", size: 30 * .gigabyte, periodDays: 30, startDay: calendarDay("2025-11-20"))
         let lastWinter = plan.period(containing: day("2025-12-20", sample.utc), calendar: sample.utc)

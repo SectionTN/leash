@@ -68,7 +68,7 @@ Setup opens at its third step. Add `-LeashDemoSetup` to open it anywhere else: `
 
 The welcome plays once when its window opens. Add `-LeashDemoWelcome` with a time in seconds, such as `1.4`, to hold it there. Add `-LeashDemoSaveFails` to see what a plan or an app choice that can't be saved shows.
 
-`-LeashDemoRoom` also stands for the usable height of the screen. Under 710, setup says the plan's daily amount in words instead of on a card. Setup moves up when a step would run past that height, and the fields of the `add` and `edit` sheets scroll so their buttons stay in place.
+`-LeashDemoRoom` also stands for the usable height of the screen. Under 710, setup says the plan's daily amount in words instead of on a card. Setup moves up when a step would run past that height, and the fields of the `add` and `edit` sheets scroll so their buttons stay in place. Add `-LeashDemoApps` with a number up to 8 for a longer list of open apps on the page after a new plan.
 
 To check the warning when packet counting stops, launch the preview with sample traffic.
 

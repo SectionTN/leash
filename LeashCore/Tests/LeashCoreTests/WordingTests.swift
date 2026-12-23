@@ -224,7 +224,7 @@ struct WordingTests {
         #expect(dropbox.ruleAccessibilityLabel(name: "Dropbox") == "Dropbox, new.")
     }
 
-    @Test func setupSumLine() {
+    @Test func aPlansSumReadsAsOneSentence() {
         #expect(
             PlanSum(left: 13 * .gigabyte, days: 13, perDay: .gigabyte).sentence(w)
                 == "13 GB left for 13 days. About 1 GB a day.")

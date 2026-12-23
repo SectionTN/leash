@@ -1,14 +1,16 @@
 import LeashCore
 import SwiftUI
 
-/// The colour of a state, which fades to the next one.
+/// The colour of a state, which fades to the next one while the scenes may move.
 struct DayField: View {
     let mood: DayMood
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var still: Bool { reduceMotion || !DogSettings.shared.walks }
+
     var body: some View {
         // Only the colour takes this pace. The size of the field stays with the view around it.
-        Rectangle().animation(reduceMotion ? nil : .easeInOut(duration: 0.42)) {
+        Rectangle().animation(still ? nil : .easeInOut(duration: 0.42)) {
             $0.foregroundStyle(DayColour.field(mood))
         }
     }

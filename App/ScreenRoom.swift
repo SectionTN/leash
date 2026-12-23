@@ -13,6 +13,9 @@ enum ScreenRoom {
         return usable.minY...usable.maxY
     }
 
+    /// The height of a title bar, which differs between versions of macOS.
+    static var titleBar: CGFloat { NSWindow.frameRect(forContentRect: .zero, styleMask: .titled).height }
+
     /// The height on the screen with the keyboard focus.
     static var height: CGFloat {
         guard let screen = NSScreen.main else { return 700 }
@@ -22,7 +25,7 @@ enum ScreenRoom {
 }
 
 extension View {
-    /// Moves a window or a sheet up when it grows behind the Dock, since its top edge stays in place while it grows.
+    /// Moves a window or a sheet up when it grows behind the Dock, and keeps the centre of a window that changes its width.
     func keepsWindowOnScreen() -> some View { background { WindowKeeper().accessibilityHidden(true) } }
 }
 
@@ -32,6 +35,11 @@ private struct WindowKeeper: NSViewRepresentable {
     func updateNSView(_ view: KeeperView, context: Context) {}
 
     final class KeeperView: NSView {
+        /// The width before the last change. macOS changes a window from its top left corner.
+        private var width: Double?
+        /// macOS places a window before it shows the first time. After that a closed one keeps its centre too.
+        private var hasShown = false
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             NotificationCenter.default.removeObserver(self)
@@ -42,14 +50,25 @@ private struct WindowKeeper: NSViewRepresentable {
         }
 
         @objc private func keepOnScreen() {
-            guard let window, window.isVisible, let screen = window.screen else { return }
+            guard let window else { return }
+            let frame = window.frame
+            let old = width ?? frame.width
+            width = frame.width
+            hasShown = hasShown || window.isVisible
+            // A closed window is on no screen.
+            guard hasShown, let screen = window.screen ?? NSScreen.screens.first(where: { $0.frame.intersects(frame) })
+            else { return }
             let area = ScreenRoom.area(of: screen)
-            let up = WindowPlace.bottom(window.frame.minY, height: window.frame.height, on: area) - window.frame.minY
+            let up = WindowPlace.bottom(frame.minY, height: frame.height, on: area) - frame.minY
             // A sheet hangs from its window, so that window takes it along.
             let moved = window.sheetParent ?? window
-            let shift = min(up, area.upperBound - moved.frame.maxY)
-            guard shift > 0 else { return }
-            moved.setFrameOrigin(NSPoint(x: moved.frame.minX, y: moved.frame.minY + shift))
+            var origin = moved.frame.origin
+            origin.y += max(0, min(up, area.upperBound - moved.frame.maxY))
+            if moved === window {
+                let sides = screen.visibleFrame
+                origin.x = WindowPlace.left(frame.minX, width: frame.width, was: old, on: sides.minX...sides.maxX)
+            }
+            if origin != moved.frame.origin { moved.setFrameOrigin(origin) }
         }
     }
 }

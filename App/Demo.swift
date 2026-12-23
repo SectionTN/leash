@@ -131,8 +131,16 @@
         private static let apsd = AppKey.signed(team: "apple", identifier: "com.apple.apsd")
         private static let timed = AppKey.signed(team: "apple", identifier: "com.apple.timed")
 
+        /// The apps setup offers. Two of them, or as many as the command line asks for.
         static var openApps: [OpenApp] {
-            [OpenApp(key: mail, name: "Mail"), OpenApp(key: safari, name: "Safari")]
+            let apps = [
+                OpenApp(key: mail, name: "Mail"), OpenApp(key: safari, name: "Safari"),
+                OpenApp(key: music, name: "Music"), OpenApp(key: podcasts, name: "Podcasts"),
+                OpenApp(key: tv, name: "TV"), OpenApp(key: xcode, name: "Xcode"),
+                OpenApp(key: .signed(team: "apple", identifier: "com.apple.Notes"), name: "Notes"),
+                OpenApp(key: .signed(team: "apple", identifier: "com.apple.Maps"), name: "Maps"),
+            ]
+            return Array(apps.prefix(text(after: "-LeashDemoApps").flatMap { Int($0) }.map { max(0, $0) } ?? 2))
         }
 
         /// Megabytes used today: 860 when low, 1,000 when spent, 1,300 when over, none on the first use, else 600.

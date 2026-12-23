@@ -9,13 +9,10 @@ struct SetupPage<Scene: View, Content: View>: View {
     @ViewBuilder let scene: () -> Scene
     @ViewBuilder let content: () -> Content
 
-    /// The height of a title bar, which differs between versions of macOS.
-    private static var titleBar: CGFloat { NSWindow.frameRect(forContentRect: .zero, styleMask: .titled).height }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Color.clear
-                .frame(height: sceneHeight - Self.titleBar)
+                .frame(height: sceneHeight - ScreenRoom.titleBar)
                 .background { scene().ignoresSafeArea(.container, edges: .top) }
             content()
         }
