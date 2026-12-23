@@ -26,7 +26,7 @@ struct PlanSheetForm<Content: View>: View {
 extension View {
     /// The width of a plan's sheet, and never more height than the screen has under the toolbar it hangs from.
     func planSheetSize() -> some View {
-        frame(maxHeight: ScreenRoom.height - 60)
+        fitsScreen(less: 60)
             .frame(width: PlanStrip.sheetWidth)
             .fixedSize(horizontal: false, vertical: true)
             .keepsWindowOnScreen()

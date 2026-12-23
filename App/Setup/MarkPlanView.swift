@@ -14,7 +14,8 @@ struct MarkPlanView: View {
     /// The room the window needs with the card. A lower screen gets the sum in words, so the buttons stay on it.
     private static let cardRoom: CGFloat = 710
 
-    private var showsCard: Bool { ScreenRoom.height >= Self.cardRoom }
+    @Environment(\.screenRoom) private var room
+    private var showsCard: Bool { (room ?? ScreenRoom.height) >= Self.cardRoom }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Testing
 
 @testable import LeashCore
@@ -31,5 +32,14 @@ struct WindowPlaceTests {
         #expect(WindowPlace.left(20, width: 640, was: 380, on: 0...1_512) == 0)
         #expect(WindowPlace.left(1_100, width: 640, was: 380, on: 0...1_512) == 872)
         #expect(WindowPlace.left(-900, width: 640, was: 380, on: -1_000...0) == -1_000)
+    }
+
+    @Test func aWindowOverTwoScreensIsOnTheOneThatHoldsMostOfIt() {
+        let screens = [
+            CGRect(x: 0, y: 0, width: 1_512, height: 982), CGRect(x: 1_512, y: 200, width: 1_920, height: 1_080),
+        ]
+        #expect(WindowPlace.screen(of: CGRect(x: 1_400, y: 300, width: 380, height: 500), among: screens) == 1)
+        #expect(WindowPlace.screen(of: CGRect(x: 1_200, y: 300, width: 380, height: 500), among: screens) == 0)
+        #expect(WindowPlace.screen(of: CGRect(x: -900, y: 300, width: 380, height: 500), among: screens) == nil)
     }
 }

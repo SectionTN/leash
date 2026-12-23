@@ -28,7 +28,11 @@ struct PopoverView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var width: CGFloat { typeSize.isAccessibilitySize ? 400 : 380 }
+    /// Scroll bars that always show, as with a mouse, stand beside the content and get room of their own.
+    private var width: CGFloat {
+        let bar = NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)
+        return (typeSize.isAccessibilitySize ? 400 : 380) + (NSScroller.preferredScrollerStyle == .legacy ? bar : 0)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
