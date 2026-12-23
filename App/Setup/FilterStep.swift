@@ -75,7 +75,7 @@ struct FilterStep: View {
             } else {
                 Text("If macOS asks for permission, click Allow.")
                 Text(
-                    "Leash only counts and blocks on the network with your data plan. Everywhere else it lets everything through."
+                    "Leash only counts and blocks on the network with your data plan. Everywhere else it lets everything through. It never records the sites you visit."
                 )
                 .foregroundStyle(.secondary)
             }
