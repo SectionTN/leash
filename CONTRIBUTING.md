@@ -135,13 +135,20 @@ scripts/check-release.sh --direct build/Leash-Direct.xcarchive/Products/Applicat
 
 ## Build the DMG
 
-You need a Developer ID Application certificate in your keychain and two Developer ID profiles for its team. Name them `DeveloperID-App.provisionprofile` and `DeveloperID-Filter.provisionprofile`, and put them in `Config/profiles`. Apple checks the app and the DMG, so the script also needs an App Store Connect API key:
+You need a Developer ID Application certificate in your keychain and two Developer ID profiles for its team. Name them `DeveloperID-App.provisionprofile` and `DeveloperID-Filter.provisionprofile`, and put them in `Config/profiles`. Install [dmgbuild](https://github.com/dmgbuild/dmgbuild) with `uv tool install dmgbuild`. It lays out the installer window. Apple checks the app and the DMG, so the script also needs an App Store Connect API key:
 
 ```sh
 NOTARY_KEY=path/to/AuthKey.p8 NOTARY_KEY_ID=<key ID> NOTARY_ISSUER=<issuer ID> scripts/build-dmg.sh
 ```
 
 [The script](scripts/build-dmg.sh) signs the app, checks the signature of every program inside it, and uploads the app and then the DMG to Apple's notary service. It prints the path of the finished DMG. It doesn't install or publish anything.
+
+To change the installer window, edit `background.svg` or `volume.svg` in `scripts/dmg`, then draw the pictures again. If you move a picture's place for an icon, change `settings.py` to match. `scripts/package-dmg.sh` makes an unsigned DMG from an app you already have:
+
+```sh
+swift scripts/dmg/render.swift
+scripts/package-dmg.sh path/to/Leash.app build/Leash.dmg
+```
 
 ## Build settings and updater files
 

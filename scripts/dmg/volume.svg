@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<!-- The disk's icon: the dog in its carrier, before the walk home. -->
+<defs>
+<linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5FE891"/><stop offset="1" stop-color="#1EB159"/></linearGradient>
+<linearGradient id="ear" gradientUnits="userSpaceOnUse" x1="-36" y1="14" x2="10" y2="-6"><stop offset="0" stop-color="#5B5379"/><stop offset=".45" stop-color="#2F2A41"/><stop offset="1" stop-color="#15111D"/></linearGradient>
+<clipPath id="door"><path d="M196 840V600A250 250 0 0 1 446 350H578A250 250 0 0 1 828 600V840Z"/></clipPath>
+</defs>
+<path d="M356 262V214A84 84 0 0 1 440 130H584A84 84 0 0 1 668 214V262" fill="none" stroke="#110E17" stroke-width="62" stroke-linecap="round"/>
+<rect x="92" y="240" width="840" height="664" rx="150" fill="url(#body)"/>
+<path fill="#FFF3D6" d="M196 840V600A250 250 0 0 1 446 350H578A250 250 0 0 1 828 600V840Z"/>
+<g clip-path="url(#door)"><g transform="translate(-178 1000) scale(3.9)"><g transform="translate(100 0)">
+<path d="M4 -52L27 -96" fill="none" stroke="#110E17" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/><circle cx="-5" cy="-93" r="6" fill="none" stroke="#fff" stroke-width="4"/><path d="M-3 -86C8 -75 26 -68 43 -70" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="translate(35 -119) rotate(-9 -6 26) scale(1.13)">
+<path fill="#110E17" d="M-28 3C-29 -19 -13 -31 7 -30C21 -29 28 -19 35 -14.5C41 -11.5 50 -14 58 -12C69 -9 71 6 64 15C55 27 29 30 8 29C-13 30 -27 20 -28 3Z"/>
+<circle cx="67" cy="-13" r="7.6" fill="#110E17"/><ellipse cx="22" cy="-7" rx="5.6" ry="8.6" fill="#fff" transform="rotate(-20 22 -7)"/>
+<g transform="rotate(6 -8 -26)"><path fill="url(#ear)" d="M-13 -25C2 -29 10 -16 7 4C4 25 -5 46 -20 47C-36 48 -39 28 -34 8C-30 -9 -24 -22 -13 -25Z"/></g>
+</g>
+</g></g></g>
+<path d="M196 840H828" stroke="#110E17" stroke-width="52" stroke-linecap="round"/>
+</svg>

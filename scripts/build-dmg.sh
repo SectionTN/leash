@@ -16,6 +16,7 @@ for profile in "$app_profile" "$filter_profile"; do
 done
 [[ -f ${NOTARY_KEY-} && -n ${NOTARY_KEY_ID-} && -n ${NOTARY_ISSUER-} ]] \
   || fail "Set NOTARY_KEY, NOTARY_KEY_ID and NOTARY_ISSUER to an App Store Connect API key."
+command -v dmgbuild > /dev/null || fail "Install dmgbuild first: uv tool install dmgbuild"
 
 # Keep the build folder private and every file inside readable by others.
 umask 022
@@ -85,8 +86,7 @@ staple "$app" app
 release=$(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist")
 build=$(plutil -extract CFBundleVersion raw -o - "$app/Contents/Info.plist")
 image=$work/Leash-$release-$build.dmg
-ln -s /Applications "$work/stage/Applications"
-hdiutil create -volname Leash -srcfolder "$work/stage" -fs HFS+ -format UDZO -imagekey zlib-level=9 "$image" > /dev/null
+bash scripts/package-dmg.sh "$app" "$image"
 codesign --sign "$identity" --timestamp "$image"
 
 echo "Notarizing the DMG..."
