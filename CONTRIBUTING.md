@@ -150,6 +150,16 @@ swift scripts/dmg/render.swift
 scripts/package-dmg.sh path/to/Leash.app build/Leash.dmg
 ```
 
+## Publish an update
+
+Installed copies from the DMG read `https://sectiontn.github.io/leash/appcast.xml`. The feed is signed with Sparkle's private key, and Leash refuses a feed or a DMG signed with another one. Raise the build in `Config/Leash.xcconfig`, build the DMG, write the release notes in a Markdown file, then write the feed:
+
+```sh
+SPARKLE_KEY=path/to/sparkle.key scripts/build-feed.sh path/to/Leash.dmg notes.md v1.0
+```
+
+Upload the `Leash.dmg` it names to the GitHub release first. Then merge `site/appcast.xml` into `main`, which deploys it with the website. Don't edit the feed by hand, because that breaks its signature.
+
 ## Build settings and updater files
 
 Change build settings in the `Config` xcconfig files. Set the version and build in `Config/Leash.xcconfig`, which every configuration reads. Xcode's General tab and build settings editor write into the project file instead, and the [project check](scripts/check-project.sh) then fails. Put updater code in files named `App/Sparkle*.swift`, inside `#if DIRECT`, because the App Store configurations leave out only those files. Run the check before you commit:
