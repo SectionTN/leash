@@ -2,7 +2,7 @@ name: Site
 on:
   push:
     branches: [main]
-    paths: [site/**, App/PrivacyPolicy.txt, scripts/build-site.sh, .github/workflows/site.yml]
+    paths: [site/**, App/PrivacyPolicy.txt, App/SparklePrivacy.txt, scripts/build-site.sh, .github/workflows/site.yml]
   workflow_dispatch:
 permissions:
   contents: read

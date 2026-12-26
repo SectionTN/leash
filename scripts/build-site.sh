@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build the website into build/site, with the privacy policy the app shows.
+# Build the website into build/site, with the privacy policy both copies of the app show.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -8,7 +8,7 @@ rm -rf "$out"
 mkdir -p build
 cp -R site "$out"
 
-policy=$(sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' App/PrivacyPolicy.txt | awk 'NF { print "<p>" $0 "</p>" }')
+policy=$(sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' App/PrivacyPolicy.txt App/SparklePrivacy.txt | awk 'NF { print "<p>" $0 "</p>" }')
 page="$out/privacy/index.html"
 POLICY="$policy" awk '$0 == "<!-- policy -->" { print ENVIRON["POLICY"]; next } { print }' site/privacy/index.html > "$page"
 
