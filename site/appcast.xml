@@ -1,0 +1,27 @@
+<?xml version="1.0" standalone="yes"?><!-- sparkle-sign-warning:
+IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>Leash</title>
+        <sparkle:bundleIdentifier>me.sectiontn.leash</sparkle:bundleIdentifier>
+        <item>
+            <title>1.0</title>
+            <pubDate>Sun, 27 Dec 2026 12:08:08 +0100</pubDate>
+            <link>https://sectiontn.github.io/leash/</link>
+            <sparkle:version>9</sparkle:version>
+            <sparkle:shortVersionString>1.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"><![CDATA[Leash counts the data each app on your Mac uses on a hotspot or another data plan. Block an app, give it a daily limit, or only count.
+
+- Works on macOS 15 or later, on Macs with Apple silicon.
+- To install, open the DMG, drag Leash to Applications and open it from there. Setup asks you to allow its network filter.
+- This copy can check for new versions once a day. On a data plan it waits until you choose Check for Updates.
+]]></description>
+            <enclosure url="https://github.com/SectionTN/leash/releases/download/v1.0/Leash.dmg" length="5775573" type="application/octet-stream" sparkle:edSignature="jPgq3ZgAmaTF2ywXlV9TPGlkkGG3fdm8y/4akTfevped5tKTtCfefl5XPSnELkM6FMGIg/LwmynaEVqCvcHFAg=="></enclosure>
+        </item>
+    </channel>
+</rss><!-- sparkle-signatures:
+edSignature: L3B2v3V0KUra7l5VwDnQZQlqZ8Pe5CHjqiW9E8VfAG5V5CYZTRxL8rbEZNntZeU2E9+SJpnPbgvi5OA9XPdUAQ==
+length: 1746
+-->
