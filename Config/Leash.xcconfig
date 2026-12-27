@@ -11,5 +11,5 @@ COPY_PHASE_STRIP = NO
 ENABLE_STRICT_OBJC_MSGSEND = YES
 // The app and its extension always carry the same version and build.
 MARKETING_VERSION = 1.0
-CURRENT_PROJECT_VERSION = 9
+CURRENT_PROJECT_VERSION = 10
 #include? "Signing.xcconfig"
