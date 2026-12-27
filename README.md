@@ -11,6 +11,17 @@ Leash tracks data use from your Mac's menu bar. It counts downloads and uploads 
 - Alerts for blocked apps, limits and renewals
 - Daily and hourly usage charts with CSV export
 
+## Installation
+
+1. Download [Leash.dmg](https://github.com/SectionTN/leash/releases/latest/download/Leash.dmg).
+2. Open it and drag Leash to **Applications**.
+3. Open Leash from **Applications** and follow the setup checklist. Setup asks you to allow the network filter.
+
+Requirements:
+
+- macOS 15 or later
+- A Mac with Apple silicon
+
 ## Try the preview
 
 Build the preview from the repository root with Xcode 26 or later.
@@ -22,8 +33,6 @@ scripts/build-preview.sh
 Open `build/Leash Preview.app` on macOS 15 or later. The preview uses sample plans and its own preferences. It runs without the network filter.
 
 ## Usage
-
-The full app requires a signed system extension. Open Leash from the menu bar and follow the setup checklist.
 
 Connect to your metered network and choose **Add Data Plan**. Enter the plan size, renewal period, start date and any data you've already used. Choose which apps can connect.
 
