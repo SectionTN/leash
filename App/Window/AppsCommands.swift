@@ -4,7 +4,7 @@ import SwiftUI
 /// The apps selected in the main window's table, with what the Apps menu and the context menu do to them.
 @MainActor
 struct AppsSelection {
-    /// Only apps the user can give a state. What macOS itself needs is left out.
+    /// Only apps the user can give a state. What macOS needs and Leash itself are left out.
     let apps: Set<AppKey>
     let plan: UUID
     let control: FilterControl

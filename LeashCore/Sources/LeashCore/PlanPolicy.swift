@@ -27,23 +27,24 @@ extension FilterConfiguration {
         return plans.first { $0.id == id }?.newApps ?? newApps
     }
 
-    public func unruledUsage(_ usage: [AppUsage], plan: UUID) -> [AppUsage] {
+    public func unruledUsage(_ usage: [AppUsage], plan: UUID, leash: AppKey?) -> [AppUsage] {
         let rules = rules[plan] ?? [:]
         return usage.filter {
             $0.totals.total > 0 && $0.app != .other && !AppleBasics.essentials.contains($0.app)
-                && effectiveRule(for: $0.app, in: rules) == nil
+                && effectiveRule(for: $0.app, in: rules, leash: leash) == nil
         }.sorted { $0.totals.total > $1.totals.total }
     }
 
     /// Only promote selections on plans that are actually switching to blocking.
     public mutating func keepAllowed(
-        _ selections: [UUID: Set<AppKey>], changingFrom old: FilterConfiguration, snapshot: FilterSnapshot? = nil
+        _ selections: [UUID: Set<AppKey>], changingFrom old: FilterConfiguration, snapshot: FilterSnapshot? = nil,
+        leash: AppKey?
     ) {
         for (id, chosen) in selections {
             guard old.policy(for: id, snapshot: snapshot) == .allowAndCount,
                 policy(for: id, snapshot: snapshot) == .block
             else { continue }
-            let keys = newlyChosen(chosen, plan: id).subtracting(AppleBasics.essentials).subtracting([.other])
+            let keys = newlyChosen(chosen, plan: id, leash: leash).subtracting(AppleBasics.essentials.union([.other]))
             if !keys.isEmpty { setState(.allowed, for: keys, plan: id) }
         }
     }

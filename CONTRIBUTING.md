@@ -82,13 +82,24 @@ Check for an incomplete usage warning beside the app count at the bottom of the 
 
 On each pull request, CI opens every screen of the preview on macOS 15 and macOS 26. The job fails when Leash quits by itself. The pictures stay on the page of the run for a week, as `screens-macos-15` and `screens-macos-26`. [The script](scripts/open-preview.sh) saves pictures of the whole screen, so run it only on a Mac that shows nothing private.
 
+## Check the update controls
+
+Build the preview from the direct download build, then launch it with a waiting update:
+
+```sh
+scripts/build-preview.sh --direct
+"build/Leash Preview.app/Contents/MacOS/Leash" -LeashDemoScreen settings -LeashDemoUpdate
+```
+
+Check the two update switches in General settings, **Acknowledgments…** below the privacy policy, and **Check for Updates…** in the app menu. Open Leash Preview from the menu bar to see the **Leash 1.1 is available** banner and the menu item under the More button. The preview never starts the updater, so it doesn't make network requests. To go back to the App Store build, run `scripts/build-preview.sh` without `--direct`.
+
 ## Check signing settings
 
 ```sh
 swift scripts/check-signing.swift
 ```
 
-The [settings check](scripts/check-signing.swift) reads the Debug and Release settings for both targets. It checks bundle IDs, entitlement files, the sandbox, app group, Mach service name and permissions. It reports when the project has no development team.
+The [settings check](scripts/check-signing.swift) reads the Debug, Release, Debug-Direct and Release-Direct settings for both targets. It checks bundle IDs, entitlement files, the sandbox, app group, Mach service name and permissions. It reports when the project has no development team.
 
 If you have development profiles, put `App.provisionprofile` and `Filter.provisionprofile` in the ignored `Config/profiles` directory. Run the check with that directory to compare the teams, app IDs, expiration dates, capabilities and allowed signing certificates.
 
@@ -100,11 +111,59 @@ The check leaves the keychain and signing settings alone. A shared certificate i
 
 ## Inspect an unsigned archive
 
+Archive the App Store build and check it:
+
 ```sh
 xcodebuild -project Leash.xcodeproj -scheme Leash -configuration Release \
-  -destination 'generic/platform=macOS' -derivedDataPath build/dd \
+  -destination 'generic/platform=macOS' -derivedDataPath build/dd -onlyUsePackageVersionsFromResolvedFile \
   -archivePath build/Leash.xcarchive CODE_SIGNING_ALLOWED=NO archive
-scripts/check-release.sh build/Leash.xcarchive/Products/Applications/Leash.app
+scripts/check-release.sh --store build/Leash.xcarchive/Products/Applications/Leash.app
 ```
 
-The [archive check](scripts/check-release.sh) inspects both executables, versions, extension providers, the Mach service name, icon and privacy files. It runs without opening the app. A signed build still needs signature checks and a separate test of the installed extension.
+The [archive check](scripts/check-release.sh) inspects both executables, versions, extension providers, the Mach service name, icon and privacy files. It runs without opening the app. With `--store`, the default, it also fails when the app contains or links Sparkle or has updater settings. A signed build still needs signature checks and a separate test of the installed extension.
+
+The direct download build uses the `Release-Direct` configuration. Its check requires Sparkle's two update services, the feed address and a public signing key:
+
+```sh
+xcodebuild -project Leash.xcodeproj -scheme Leash -configuration Release-Direct \
+  -destination 'generic/platform=macOS' -derivedDataPath build/dd -onlyUsePackageVersionsFromResolvedFile \
+  -archivePath build/Leash-Direct.xcarchive CODE_SIGNING_ALLOWED=NO archive
+scripts/check-release.sh --direct build/Leash-Direct.xcarchive/Products/Applications/Leash.app
+```
+
+`-onlyUsePackageVersionsFromResolvedFile` builds with the Sparkle version pinned in `Package.resolved`.
+
+## Build the DMG
+
+You need a Developer ID Application certificate in your keychain and two Developer ID profiles for its team. Name them `DeveloperID-App.provisionprofile` and `DeveloperID-Filter.provisionprofile`, and put them in `Config/profiles`. Install [dmgbuild](https://github.com/dmgbuild/dmgbuild) with `uv tool install dmgbuild`. It lays out the installer window. Apple checks the app and the DMG, so the script also needs an App Store Connect API key:
+
+```sh
+NOTARY_KEY=path/to/AuthKey.p8 NOTARY_KEY_ID=<key ID> NOTARY_ISSUER=<issuer ID> scripts/build-dmg.sh
+```
+
+[The script](scripts/build-dmg.sh) signs the app, checks the signature of every program inside it, and uploads the app and then the DMG to Apple's notary service. It prints the path of the finished DMG. It doesn't install or publish anything.
+
+To change the installer window, edit `background.svg` or `volume.svg` in `scripts/dmg`, then draw the pictures again. If you move a picture's place for an icon, change `settings.py` to match. `scripts/package-dmg.sh` makes an unsigned DMG from an app you already have:
+
+```sh
+swift scripts/dmg/render.swift
+scripts/package-dmg.sh path/to/Leash.app build/Leash.dmg
+```
+
+## Publish an update
+
+Installed copies from the DMG read `https://sectiontn.github.io/leash/appcast.xml`. The feed is signed with Sparkle's private key, and Leash refuses a feed or a DMG signed with another one. Raise the build in `Config/Leash.xcconfig`, build the DMG, write the release notes in a Markdown file, then write the feed:
+
+```sh
+SPARKLE_KEY=path/to/sparkle.key scripts/build-feed.sh path/to/Leash.dmg notes.md v1.0
+```
+
+Upload the `Leash.dmg` it names to the GitHub release first. Then merge `site/appcast.xml` into `main`, which deploys it with the website. Don't edit the feed by hand, because that breaks its signature.
+
+## Build settings and updater files
+
+Change build settings in the `Config` xcconfig files. Set the version and build in `Config/Leash.xcconfig`, which every configuration reads. Xcode's General tab and build settings editor write into the project file instead, and the [project check](scripts/check-project.sh) then fails. Put updater code in files named `App/Sparkle*.swift`, inside `#if DIRECT`, because the App Store configurations leave out only those files. Run the check before you commit:
+
+```sh
+scripts/check-project.sh
+```

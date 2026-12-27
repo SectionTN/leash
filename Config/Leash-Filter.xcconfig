@@ -1,0 +1,9 @@
+// Settings of the filter extension target in every configuration.
+CODE_SIGN_ENTITLEMENTS = Config/LeashFilter.entitlements
+ENABLE_HARDENED_RUNTIME = YES
+GENERATE_INFOPLIST_FILE = NO
+INFOPLIST_FILE = Config/LeashFilter-Info.plist
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/../Frameworks @executable_path/../../../../Frameworks
+PRODUCT_BUNDLE_IDENTIFIER = me.sectiontn.leash.filter
+PRODUCT_NAME = $(PRODUCT_BUNDLE_IDENTIFIER)
+SKIP_INSTALL = YES

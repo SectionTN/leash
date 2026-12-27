@@ -6,6 +6,7 @@ import UserNotifications
 /// The Set Up Leash window: a welcome, then a three-step checklist read from the live state, then Done.
 struct SetupView: View {
     static let postponedKey = "setupPostponed"
+    static let finishedKey = "setupFinished"
     /// Set by Run Setup Again… in Settings, so the window skips the welcome until it closes.
     static let checklistKey = "setupShowsChecklist"
     /// A skipped plan counts as added, so step 3 stays done at the next launch.
@@ -19,7 +20,7 @@ struct SetupView: View {
     @AppStorage(Self.checklistKey) private var showsChecklist = false
     @AppStorage(Self.skippedPlanKey) private var savedSkip = false
     /// After the first Done, the login switch shows the real setting instead of turning it back on.
-    @AppStorage("setupFinished") private var finishedBefore = false
+    @AppStorage(Self.finishedKey) private var finishedBefore = false
     @Environment(\.dismissWindow) private var dismissWindow
     @State private var started = false
     @State private var choosingFor: UUID?
@@ -27,6 +28,9 @@ struct SetupView: View {
     @State private var chosenApps: Set<AppKey> = []
     @State private var loginChoice: Bool?
     @State private var notificationChoice: Bool?
+    #if DIRECT
+        @State private var updateChoice: Bool?
+    #endif
     #if DEBUG
         @State private var demoSkip = false
     #endif
@@ -73,7 +77,7 @@ struct SetupView: View {
                         wantsNotifications: Binding(
                             get: { notifications.selection(notificationChoice, firstSetup: !finishedBefore) },
                             set: { notificationChoice = $0 }),
-                        notifications: notifications, done: finish)
+                        notifications: notifications, checksForUpdates: updateSwitch, done: finish)
                 }
             } else if !started, !showsChecklist, !control.setup.isStarted, !needsFilterRecovery, !checklist.isUnderWay {
                 WelcomeView(notNow: postpone) { started = true }
@@ -90,6 +94,9 @@ struct SetupView: View {
             chosenApps = []
             loginChoice = nil
             notificationChoice = nil
+            #if DIRECT
+                updateChoice = nil
+            #endif
             #if DEBUG
                 demoSkip = false
             #endif
@@ -138,6 +145,21 @@ struct SetupView: View {
         }
     }
 
+    /// The Done screen's update switch, nil in the App Store build.
+    private var updateSwitch: Binding<Bool>? {
+        #if DIRECT
+            Binding(get: { checksForUpdates }, set: { updateChoice = $0 })
+        #else
+            nil
+        #endif
+    }
+
+    #if DIRECT
+        private var checksForUpdates: Bool {
+            UpdateSession.setupSwitch(choice: updateChoice, saved: Updates.shared.savedAutomaticChecks)
+        }
+    #endif
+
     private func postpone() {
         postponed = true
         dismissWindow(id: WindowID.setup.rawValue)
@@ -157,6 +179,9 @@ struct SetupView: View {
         } catch {
             FileHandle.standardError.write(Data("leash: open at login wasn't changed: \(error)\n".utf8))
         }
+        #if DIRECT
+            Updates.shared.setAutomaticallyChecks(checksForUpdates)
+        #endif
         finishedBefore = true
         postponed = false
         dismissWindow(id: WindowID.setup.rawValue)

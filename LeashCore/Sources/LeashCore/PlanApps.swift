@@ -12,7 +12,8 @@ public struct PlanApps: Equatable, Sendable {
     public var today: Bytes?
 
     public init(
-        plan: Plan, configuration: FilterConfiguration, snapshot: FilterSnapshot?, now: Date, calendar: Calendar
+        plan: Plan, configuration: FilterConfiguration, snapshot: FilterSnapshot?, now: Date, calendar: Calendar,
+        leash: AppKey?
     ) {
         let onThisPlan = snapshot?.planID == plan.id
         let rules = configuration.rules[plan.id] ?? [:]
@@ -25,7 +26,8 @@ public struct PlanApps: Equatable, Sendable {
         let extra = appTopUps(configuration.topUps, planID: plan.id, day: day)
         let newAppsWait = snapshot?.newAppsWait(for: configuration, at: now) ?? true
         func line(_ app: AppKey) -> AppLine {
-            var row = Self.line(for: app, rules: rules, snapshots: snapshots, extra: extra, attempts: attempts)
+            var row = Self.line(
+                for: app, rules: rules, snapshots: snapshots, extra: extra, attempts: attempts, leash: leash)
             if newAppsWait, row.rule == nil, row.triedAt != nil, app != .other { row.cut = .unknown }
             return row
         }
@@ -36,7 +38,7 @@ public struct PlanApps: Equatable, Sendable {
         lines = sorted(keys.map(line), by: .today, ascending: false, name: \.shortName)
         self.system = Self.systemOrder.map(line)
 
-        let newApps = newAppsWait ? attempts.keys.filter { effectiveRule(for: $0, in: rules) == nil } : []
+        let newApps = newAppsWait ? attempts.keys.filter { effectiveRule(for: $0, in: rules, leash: leash) == nil } : []
         let atLimit = snapshots.values.filter { $0.cut == .appLimit && line($0.app).limit != nil }.map(\.app)
         needsYou = Set(newApps).union(atLimit)
         today = onThisPlan ? snapshot?.todayTotal.total : nil
@@ -110,9 +112,9 @@ public struct PlanApps: Equatable, Sendable {
     /// One app's line, shared with the popover so both read the same figures.
     static func line(
         for app: AppKey, rules: [AppKey: AppRule], snapshots: [AppKey: AppSnapshot], extra: [AppKey: Bytes],
-        attempts: [AppKey: Date]
+        attempts: [AppKey: Date], leash: AppKey?
     ) -> AppLine {
-        let rule = effectiveRule(for: app, in: rules)
+        let rule = effectiveRule(for: app, in: rules, leash: leash)
         return AppLine(
             app: app, today: snapshots[app]?.today.total ?? 0, rule: rule,
             limit: rule?.dailyLimit.map { $0.saturatingAdd(extra[app] ?? 0) }, cut: snapshots[app]?.cut,

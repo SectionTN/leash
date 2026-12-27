@@ -79,13 +79,13 @@ struct PlanPolicyTests {
                 AppUsage(app: sample.dns, totals: UsageTotals(bytesIn: 100, bytesOut: 0)),
                 AppUsage(app: sample.safari, totals: UsageTotals(bytesIn: 100, bytesOut: 0)),
                 AppUsage(app: sample.dropbox, totals: .zero),
-            ], plan: sample.planID)
+            ], plan: sample.planID, leash: nil)
         #expect(candidates.map(\.app) == [app, blocked])
         config.setState(.blocked, for: [blocked], plan: sample.planID)
         let previous = config
         config.newApps = .block
         config.keepAllowed(
-            [sample.planID: [app, blocked, .other, sample.dns], other.id: [app]], changingFrom: previous)
+            [sample.planID: [app, blocked, .other, sample.dns], other.id: [app]], changingFrom: previous, leash: nil)
         #expect(config.rules[sample.planID]?[app]?.state == .allowed)
         #expect(config.rules[sample.planID]?[blocked]?.state == .blocked)
         #expect(config.rules[sample.planID]?[.other] == nil)
@@ -101,7 +101,7 @@ struct PlanPolicyTests {
         legacy.serviceVersion = 2
         let old = config
         config.newApps = .block
-        config.keepAllowed([sample.planID: [sample.dropbox]], changingFrom: old, snapshot: legacy)
+        config.keepAllowed([sample.planID: [sample.dropbox]], changingFrom: old, snapshot: legacy, leash: nil)
         #expect(config.rules[sample.planID]?[sample.dropbox]?.state == .allowed)
         #expect(config.plans[0].newApps == .block)
     }
@@ -140,5 +140,10 @@ struct PlanPolicyTests {
         blocks.reconfigure(from: old, to: config)
         #expect(blocks.attempts(on: sample.planID).isEmpty)
         #expect(blocks.attempts(on: other.id)[sample.dropbox] == sample.now)
+    }
+
+    @Test func unruledUsageLeavesOutLeash() {
+        let usage = [AppUsage(app: sample.leash, totals: UsageTotals(bytesIn: 4, bytesOut: 0))]
+        #expect(sample.configuration.unruledUsage(usage, plan: sample.planID, leash: sample.leash).isEmpty)
     }
 }

@@ -6,6 +6,10 @@ import NetworkExtension
 /// Turns the filter on and off, keeps the extension's configuration in step, and gathers what the app's status needs.
 @MainActor @Observable
 final class FilterControl {
+    /// Leash itself, as signed by this copy's team.
+    nonisolated static let ownKey = LeashItself.key(team: CodeSigning.ownTeamIdentifier())
+    /// Leash's key while the extension never cuts it, so its row can't be changed. Nil with an older extension.
+    var leash: AppKey? { snapshot?.alwaysAllowed(Self.ownKey) }
     /// The last thing that happened, for the diagnostics and the scripts.
     private(set) var lastMessage = "Idle"
     /// The last snapshot that arrived. It stays while the extension can't be reached, with its time.
@@ -35,6 +39,11 @@ final class FilterControl {
     /// The user clicked Don't Allow on Apple's prompt the last time the filter was turned on.
     private(set) var filterDeclined = false
     private(set) var connected = true
+    #if DIRECT
+        /// macOS marks the connection as costly or in Low Data Mode, so update checks nobody asked for wait.
+        private(set) var pathExpensive = false
+        private(set) var pathConstrained = false
+    #endif
     /// Moves on every refresh, so a pause shows as over when its time comes.
     private(set) var now = Date()
     /// Set when the saved configuration couldn't be read. The extension keeps its plan until the user edits one.
@@ -75,7 +84,8 @@ final class FilterControl {
         LeashStatus(
             StatusInputs(
                 extensionPhase: setup.phase, filterConfigured: filterConfigured, filterEnabled: filterEnabled,
-                reachable: reachable, snapshot: snapshot, configuration: configuration, connected: connected),
+                reachable: reachable, snapshot: snapshot, configuration: configuration, connected: connected,
+                leash: leash),
             now: now, calendar: .leash, name: { AppPresentation.of($0).name })
     }
 
@@ -88,7 +98,7 @@ final class FilterControl {
     var lastDigest: PlanDigest? {
         snapshot.flatMap {
             PlanDigest(
-                snapshot: $0, configuration: configuration, now: now, calendar: .leash,
+                snapshot: $0, configuration: configuration, now: now, calendar: .leash, leash: leash,
                 name: { AppPresentation.of($0).name })
         }
     }
@@ -232,6 +242,8 @@ final class FilterControl {
         }
     }
 
+    func isShowing(_ surface: Surface) -> Bool { visible.contains(surface) }
+
     /// The first surface to appear gets fresh numbers at once.
     func surface(_ surface: Surface, visible isVisible: Bool) {
         if isVisible {
@@ -264,7 +276,17 @@ final class FilterControl {
         let monitor = NWPathMonitor()
         monitor.pathUpdateHandler = { [weak self] path in
             let satisfied = path.status == .satisfied
-            MainActor.assumeIsolated { self?.connected = satisfied }
+            #if DIRECT
+                let expensive = path.isExpensive
+                let constrained = path.isConstrained
+            #endif
+            MainActor.assumeIsolated {
+                self?.connected = satisfied
+                #if DIRECT
+                    self?.pathExpensive = expensive
+                    self?.pathConstrained = constrained
+                #endif
+            }
         }
         monitor.start(queue: .main)
         pathMonitor = monitor
@@ -547,7 +569,7 @@ final class FilterControl {
         guard snapshot?.followsNewAppPolicy != false, policy != configuration.newApps else { return }
         var next = configuration
         next.newApps = policy
-        next.keepAllowed(choices, changingFrom: configuration, snapshot: snapshot)
+        next.keepAllowed(choices, changingFrom: configuration, snapshot: snapshot, leash: leash)
         await apply(next)
         await refresh()
     }
@@ -571,10 +593,10 @@ final class FilterControl {
         case .offline, .saving, .storageFailed, .unsupported:
             return nil
         }
-        return configuration.unruledUsage(usage, plan: plan.id)
+        return configuration.unruledUsage(usage, plan: plan.id, leash: leash)
     }
 
-    /// Apple's basics start Essential. Debug builds also allow this app and Claude Code, so development keeps working.
+    /// Apple's basics start Essential. Debug builds also allow Claude Code, so development keeps working.
     @discardableResult
     func markPlan(_ network: NetworkID, draft: PlanDraft, marked: ((UUID) -> Void)? = nil) async -> UUID? {
         guard reachable == true, snapshot?.network == network else { return nil }
@@ -660,7 +682,7 @@ final class FilterControl {
         guard networks.isEmpty || networks != original.networks else { return failed(.lastNetwork) }
         next.plans[index] =
             liveCorrection == nil ? edited.with(networks: edited.networks.subtracting(networks)) : edited
-        next.keepAllowed(choices, changingFrom: configuration, snapshot: snapshot)
+        next.keepAllowed(choices, changingFrom: configuration, snapshot: snapshot, leash: leash)
         var didSave = false
         await apply(next) {
             didSave = true
@@ -711,7 +733,7 @@ final class FilterControl {
     /// The rule for an app on this plan, read from the configuration so an edit shows before the extension answers.
     func rule(for app: AppKey) -> AppRule? {
         guard let planID = snapshot?.planID else { return nil }
-        return effectiveRule(for: app, in: configuration.rules[planID] ?? [:])
+        return effectiveRule(for: app, in: configuration.rules[planID] ?? [:], leash: leash)
     }
 
     /// One save for every app given. Nil removes the rule, so the app is new again, or Always Allowed for a basic.
@@ -780,16 +802,10 @@ final class FilterControl {
 
     #if DEBUG
         /// Claude Code gets one key when the sandbox can read its signature and another when it can't.
-        private static var allowedFromTheStart: [AppKey] {
-            var apps: [AppKey] = [
-                .identifier("com.anthropic.claude-code"),
-                .signed(team: "Q6L2SF6YDW", identifier: "com.anthropic.claude-code"),
-            ]
-            if let team = CodeSigning.ownTeamIdentifier() {
-                apps.append(.signed(team: team, identifier: LeashIDs.appBundleID))
-            }
-            return apps
-        }
+        private static let allowedFromTheStart: [AppKey] = [
+            .identifier("com.anthropic.claude-code"),
+            .signed(team: "Q6L2SF6YDW", identifier: "com.anthropic.claude-code"),
+        ]
     #endif
 
     private func update(_ change: (inout FilterConfiguration) -> Void) async {

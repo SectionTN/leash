@@ -46,7 +46,7 @@ public struct PlanDigest: Equatable, Sendable {
     /// Nil unless the snapshot is on a plan this configuration holds. Rules come from the configuration, so an edit shows at once.
     /// `name` gives the name the user sees, so lists sort the way they read.
     public init?(
-        snapshot: FilterSnapshot, configuration: FilterConfiguration, now: Date, calendar: Calendar,
+        snapshot: FilterSnapshot, configuration: FilterConfiguration, now: Date, calendar: Calendar, leash: AppKey?,
         name: (AppKey) -> String = { $0.shortName }
     ) {
         guard let planID = snapshot.planID, let network = snapshot.network, let limit = snapshot.todayLimit,
@@ -61,7 +61,7 @@ public struct PlanDigest: Equatable, Sendable {
         let extra = appTopUps(configuration.topUps, planID: planID, day: today)
         let snapshots = Dictionary(snapshot.apps.map { ($0.app, $0) }, uniquingKeysWith: { first, _ in first })
         func line(_ app: AppKey) -> AppLine {
-            PlanApps.line(for: app, rules: rules, snapshots: snapshots, extra: extra, attempts: attempts)
+            PlanApps.line(for: app, rules: rules, snapshots: snapshots, extra: extra, attempts: attempts, leash: leash)
         }
 
         // Each name is read once, so a name that changes while a list is sorted can't give the sort two answers.
@@ -85,21 +85,21 @@ public struct PlanDigest: Equatable, Sendable {
         // A new app waits as a notice, but count-only or Allow and Count lets it through, so its data shows in the list.
         let byUse = snapshot.apps.filter {
             !system.contains($0.app) && $0.today.total > 0
-                && (!newAppsWait || effectiveRule(for: $0.app, in: rules) != nil)
+                && (!newAppsWait || effectiveRule(for: $0.app, in: rules, leash: leash) != nil)
         }.sorted {
             $0.today.total != $1.today.total ? $0.today.total > $1.today.total : byName($0.app, $1.app)
         }
         let shown = byUse.prefix(Self.shownApps).map { line($0.app) }
         let shownApps = Set(shown.map(\.app))
         let blockedTried = attempts.filter {
-            !shownApps.contains($0.key) && effectiveRule(for: $0.key, in: rules)?.state == .blocked
+            !shownApps.contains($0.key) && effectiveRule(for: $0.key, in: rules, leash: leash)?.state == .blocked
         }.sorted { $0.value > $1.value }.map { line($0.key) }
 
         // A new app let through no longer waits for the user, even after an attempt from earlier or at the allowance.
         // Name order, so a retry never moves an Allow button under the pointer.
         let newApps =
             newAppsWait
-            ? attempts.filter { effectiveRule(for: $0.key, in: rules) == nil }
+            ? attempts.filter { effectiveRule(for: $0.key, in: rules, leash: leash) == nil }
                 .sorted { byName($0.key, $1.key) }
                 .map { Notice.newApp($0.key, triedAt: $0.value) }
             : []
@@ -110,7 +110,7 @@ public struct PlanDigest: Equatable, Sendable {
 
         newAppsUsingData =
             configuration.effectiveNewApps(for: snapshot) == .allowAndCount
-            ? byUse.count { effectiveRule(for: $0.app, in: rules) == nil } : 0
+            ? byUse.count { effectiveRule(for: $0.app, in: rules, leash: leash) == nil } : 0
         self.plan = plan
         self.network = network
         period = snapshot.period

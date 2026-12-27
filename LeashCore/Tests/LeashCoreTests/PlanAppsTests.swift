@@ -7,10 +7,12 @@ struct PlanAppsTests {
     let sample = SampleDay()
     let w = Wording(locale: Locale(identifier: "en_GB"), timeZone: TimeZone(identifier: "UTC")!)
 
-    func apps(_ snapshot: FilterSnapshot? = nil, _ configuration: FilterConfiguration? = nil) -> PlanApps {
+    func apps(
+        _ snapshot: FilterSnapshot? = nil, _ configuration: FilterConfiguration? = nil, leash: AppKey? = nil
+    ) -> PlanApps {
         PlanApps(
             plan: sample.plan, configuration: configuration ?? sample.configuration,
-            snapshot: snapshot ?? sample.snapshot, now: sample.now, calendar: sample.utc)
+            snapshot: snapshot ?? sample.snapshot, now: sample.now, calendar: sample.utc, leash: leash)
     }
 
     @Test func theSampleDayListsElevenApps() {
@@ -62,7 +64,7 @@ struct PlanAppsTests {
         #expect(apps.needsYou.isEmpty)
         let offline = PlanApps(
             plan: sample.plan, configuration: sample.configuration, snapshot: nil, now: sample.now,
-            calendar: sample.utc)
+            calendar: sample.utc, leash: nil)
         #expect(offline.lines.count == 5)
     }
 
@@ -160,5 +162,16 @@ struct PlanAppsTests {
         snapshot.planID = UUID()
         #expect(apps(snapshot).footer(w, counting: .packets) == "10 apps")
         #expect(apps(snapshot).footer(w, counting: .statistics) == "10 apps")
+    }
+
+    @Test func leashIsListedAlwaysAllowedAndNeverNeedsYou() {
+        var snapshot = sample.snapshot
+        snapshot.apps.append(sample.line(sample.leash, 3))
+        snapshot.blockedAttempts[sample.leash] = sample.at("14:30")
+        let apps = apps(snapshot, leash: sample.leash)
+        let row = apps.lines.first { $0.app == sample.leash }
+        #expect(row?.rule == AppRule(state: .essential))
+        #expect(row?.cut == nil)
+        #expect(!apps.needsYou.contains(sample.leash))
     }
 }

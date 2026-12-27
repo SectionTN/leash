@@ -30,6 +30,11 @@ enum WindowPresenter {
         if !hasOpenWindow(besides: alertWindow) { NSApp.setActivationPolicy(.accessory) }
     }
 
+    /// After an alert that another component ran and put away, an app with no window open goes back to the menu bar alone.
+    static func stayInMenuBarWithoutWindows() {
+        if !hasOpenWindow(besides: nil) { NSApp.setActivationPolicy(.accessory) }
+    }
+
     /// A menu opened in the popover activates Leash, so with no window open the keyboard goes back to the app the user was in.
     static func handBack(to app: NSRunningApplication?) {
         guard NSApp.isActive, !hasOpenWindow(besides: nil), let app, app != .current else { return }

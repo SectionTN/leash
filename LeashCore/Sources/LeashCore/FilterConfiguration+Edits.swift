@@ -14,7 +14,7 @@ extension FilterConfiguration {
     public mutating func setLimit(_ limit: Bytes?, for apps: Set<AppKey>, plan planID: UUID) {
         guard holds(planID) else { return }
         for app in apps {
-            let state = effectiveRule(for: app, in: rules[planID] ?? [:])?.state ?? .allowed
+            let state = storedRule(for: app, in: rules[planID] ?? [:])?.state ?? .allowed
             rules[planID, default: [:]][app] = AppRule(state: state, dailyLimit: limit)
         }
     }

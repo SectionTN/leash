@@ -7,7 +7,15 @@ fail() {
   exit 1
 }
 
-[[ $# == 1 && $1 == *.app ]] || fail "Pass the path to Leash.app inside the archive."
+channel=store
+case ${1-} in
+  --store) shift ;;
+  --direct)
+    channel=direct
+    shift
+    ;;
+esac
+[[ $# == 1 && $1 == *.app ]] || fail "Pass the path to Leash.app inside the archive, after --direct for the direct download build."
 bash "$(dirname "$0")/check-bundle-access.sh" "$1"
 app="$1/Contents"
 filter="$app/Library/SystemExtensions/me.sectiontn.leash.filter.systemextension/Contents"
@@ -73,5 +81,41 @@ plutil -lint "$manifest"
 plutil -extract NSPrivacyAccessedAPITypes xml1 -o - "$manifest" | grep -F '<string>CA92.1</string>' >/dev/null \
   || fail "Missing the reason for reading app preferences."
 
-printf 'Leash %s (%s) passed the bundle checks. Signing was not checked.\n' \
-  "$(value "$app" CFBundleShortVersionString)" "$(value "$app" CFBundleVersion)"
+linked=$(otool -L "$app/MacOS/$(value "$app" CFBundleExecutable)")
+sparkle="$app/Frameworks/Sparkle.framework"
+if [[ $channel == store ]]; then
+  found=$(find "$1" -iname '*sparkle*' -print -quit)
+  [[ -z $found ]] || fail "The App Store build must not contain an updater, found $found."
+  if grep -qi sparkle <<< "$linked"; then fail "The App Store build links Sparkle."; fi
+  keys=$(plutil -p "$app/Info.plist" | sed -nE 's/^  "(SU[A-Za-z]+)".*/\1/p' | paste -sd ' ' -)
+  [[ -z $keys ]] || fail "The App Store build has updater settings: $keys."
+  label="for the App Store"
+else
+  grep -qF '@rpath/Sparkle.framework/' <<< "$linked" || fail "The direct download build does not link Sparkle."
+  for service in Downloader Installer; do
+    [[ -d $sparkle/Versions/B/XPCServices/$service.xpc ]] || fail "Missing Sparkle's $service service."
+  done
+  expect_value "$app" SUFeedURL https://sectiontn.github.io/leash/appcast.xml
+  for key in SUEnableInstallerLauncherService SUEnableDownloaderService SUVerifyUpdateBeforeExtraction \
+    SURequireSignedFeed SURequireFeedBundleIdentifier; do
+    expect_value "$app" "$key" true
+  done
+  expect_value "$app" SUAllowsPackageUpdates false
+  for notice in SparklePrivacy.txt SparkleLicense.txt; do
+    [[ -s "$app/Resources/$notice" ]] || fail "Missing $notice, which the direct download build must show."
+  done
+  if [[ $(value "$app" SUAutomaticallyUpdate 2> /dev/null) == true ]]; then
+    fail "SUAutomaticallyUpdate must stay off in the direct download build."
+  fi
+  if value "$app" SUEnableAutomaticChecks > /dev/null 2>&1; then
+    fail "SUEnableAutomaticChecks must stay out of Info.plist. Setup's Done screen asks whether to check automatically."
+  fi
+  key=$(value "$app" SUPublicEDKey 2> /dev/null) || key=""
+  key_bytes=$(base64 -D <<< "$key" 2> /dev/null | wc -c | tr -d " ") || key_bytes=0
+  [[ $key_bytes == 32 ]] \
+    || fail "SUPublicEDKey must be the public key from Sparkle's generate_keys. Set it in Config/Leash-Direct-Info.plist."
+  label="for direct download"
+fi
+
+printf 'Leash %s (%s) passed the bundle checks %s. Signing was not checked.\n' \
+  "$(value "$app" CFBundleShortVersionString)" "$(value "$app" CFBundleVersion)" "$label"

@@ -12,11 +12,11 @@ public struct AppRule: Codable, Hashable, Sendable {
 /// Apps to cut now with the reason, idle apps holding kept flows included. `todayLimit` includes today's top-ups.
 public func appsToCut(
     rules: [AppKey: AppRule], appToday: [AppKey: Bytes], appsWithFlows: Set<AppKey>, appTopUps: [AppKey: Bytes],
-    todayBytes: Bytes, todayLimit: Bytes, newApps: NewAppPolicy = .block
+    todayBytes: Bytes, todayLimit: Bytes, newApps: NewAppPolicy = .block, leash: AppKey?
 ) -> [AppKey: DropReason] {
     var cut: [AppKey: DropReason] = [:]
     for app in Set(appToday.keys).union(rules.keys).union(appsWithFlows) where app != .other {
-        let rule = effectiveRule(for: app, in: rules)
+        let rule = effectiveRule(for: app, in: rules, leash: leash)
         let usage = UsageContext(
             todayBytes: todayBytes, todayLimit: todayLimit, appTodayBytes: appToday[app] ?? 0,
             appLimit: rule?.dailyLimit.map { $0.saturatingAdd(appTopUps[app] ?? 0) })
@@ -27,7 +27,12 @@ public func appsToCut(
     return cut
 }
 
+/// The rule that applies to the app. Leash itself, `leash` from `LeashItself.key(team:)`, is Essential whatever was stored.
+public func effectiveRule(for app: AppKey, in rules: [AppKey: AppRule], leash: AppKey?) -> AppRule? {
+    app == leash ? AppRule(state: .essential) : storedRule(for: app, in: rules)
+}
+
 /// The user's rule for the app, or Essential for Apple's basics when the user set none.
-public func effectiveRule(for app: AppKey, in rules: [AppKey: AppRule]) -> AppRule? {
+func storedRule(for app: AppKey, in rules: [AppKey: AppRule]) -> AppRule? {
     rules[app] ?? (AppleBasics.essentials.contains(app) ? AppRule(state: .essential) : nil)
 }

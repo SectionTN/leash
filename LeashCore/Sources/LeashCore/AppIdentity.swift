@@ -101,6 +101,15 @@ public enum AppleBasics {
         })
 }
 
+public enum LeashItself {
+    public static let identifier = "me.sectiontn.leash"
+
+    /// Leash as signed by `team`, the team that signed this copy. Nil without a team, so no app is treated as Leash.
+    public static func key(team: String?) -> AppKey? {
+        team.map { .signed(team: $0, identifier: identifier) }
+    }
+}
+
 /// At least three non-empty dot-separated parts, the first in lowercase ASCII letters: `com.anthropic.claude-code`, not `a.out`.
 private func isReverseDNS(_ identifier: String) -> Bool {
     let parts = identifier.split(separator: ".", omittingEmptySubsequences: false)
