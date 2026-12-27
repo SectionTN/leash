@@ -65,6 +65,7 @@ final class FilterControl {
     @ObservationIgnored private var packetFiltering: Bool?
     /// A packet switch that failed is tried again only when the wanted state or the filter changes.
     @ObservationIgnored private var failedPacketSwitch: Bool?
+    @ObservationIgnored private var packetSwitch = PacketSwitch()
     @ObservationIgnored private var filterObserver: (any NSObjectProtocol)?
     @ObservationIgnored private var pathMonitor: NWPathMonitor?
     @ObservationIgnored private var poller: Task<Void, Never>?
@@ -309,6 +310,7 @@ final class FilterControl {
     }
 
     private func recheckConnection() {
+        packetSwitch.restart()
         connection.reset()
         client.reconnect()
         queries.reconnect()
@@ -505,14 +507,16 @@ final class FilterControl {
             snapshotTime = Date()
             // An approval made while Leash runs, or an update from elsewhere, shows once the extension answers.
             if setup.isActive != true || setup.needsRecheck { checkExtension() }
-            let wanted = snapshot.planID != nil
-            if filterEnabled, packetFiltering != wanted, failedPacketSwitch != wanted {
+            if let wanted = packetSwitch.change(for: snapshot, at: Date()), filterEnabled, packetFiltering != wanted,
+                failedPacketSwitch != wanted
+            {
                 await setPacketFiltering(wanted)
             }
         } catch {
             // The extension may have been turned off, so its state is read again once on the way in.
             let wasReachable = reachable
             guard connection.finish(check, reachable: false) else { return }
+            packetSwitch.restart()
             if connection.expectedBuild != nil { client.reconnect() }
             if wasReachable != false {
                 await setup.check()
